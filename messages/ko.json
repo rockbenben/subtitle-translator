@@ -264,7 +264,7 @@
     "trustOpenSource": "무료 오픈소스",
     "trustLocalFirst": "로컬 브라우저 처리",
     "trustMultiEngine": "30+ AI 엔진",
-    "footerTagline": "무료 오픈소스 · 모든 처리는 브라우저에서 로컬로 실행됩니다",
+    "footerTagline": "무료 오픈소스 · 로컬 우선",
     "commandPaletteHint": "↑↓ 이동 · Enter 열기 · Esc 닫기",
     "progressProbing": "연결 확인 중…",
     "progressRateLimited": "요청 제한으로 대기 중…",

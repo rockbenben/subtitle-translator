@@ -108,6 +108,69 @@ body {
   font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+.ant-flex.site-header-inner,
+.site-main,
+.site-footer-inner {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 24px);
+}
+
+.site-main {
+  flex: 1;
+  padding-block: 20px 40px;
+  scroll-margin-block-start: 56px;
+}
+
+.site-footer {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.site-footer-inner,
+.site-footer-brand,
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.site-footer-inner {
+  gap: 12px 24px;
+  justify-content: space-between;
+  padding-block: 20px;
+  font-size: 13px;
+}
+
+.site-footer-brand {
+  gap: 4px 12px;
+  color: var(--text-tertiary);
+}
+
+.site-footer-brand a {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.site-footer-links {
+  gap: 8px 18px;
+  color: var(--text-secondary);
+}
+
+.site-footer-links a {
+  color: inherit;
+}
+
+.site-footer a {
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
 /* ─────────────────────────────────────────────────────────────
    Sticky frosted top header & navigation responsiveness
    ───────────────────────────────────────────────────────────── */
@@ -121,31 +184,36 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.nav-group-btn {
+.site-header-inner {
+  height: 56px;
+}
+
+.nav-brand {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding-inline: 10px;
-  border-radius: var(--radius-sm);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 0.16s ease, color 0.16s ease;
-}
-.nav-group-btn:hover {
-  background: var(--bg-subtle);
+  gap: 8px;
+  min-width: 32px;
+  max-width: 250px;
+  padding: 6px 4px;
   color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
 }
-.nav-group-btn[data-active="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
+
+.nav-brand-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nav-brand-mark {
+  display: inline-flex;
+}
+
+.nav-actions {
+  flex-shrink: 0;
 }
 
 /* Minimum touch target for nav icon buttons (WCAG 2.5.8). */
@@ -176,8 +244,11 @@ body {
 }
 
 @media (max-width: 343px) {
-  .ant-layout-header > .ant-flex {
-    padding-inline: 10px !important;
+  .ant-flex.site-header-inner {
+    padding-inline: 10px;
+  }
+  .nav-brand-mark:not(:only-child) {
+    display: none;
   }
 }
 
@@ -199,6 +270,7 @@ body {
   display: none;
   overflow-x: auto;
   overflow-y: hidden;
+  padding: 4px;
   scrollbar-width: none;
 }
 .nav-primary::-webkit-scrollbar {
@@ -206,7 +278,7 @@ body {
 }
 @media (min-width: 992px) {
   .nav-left {
-    gap: 20px;
+    gap: 12px;
   }
   .ant-btn.nav-burger {
     display: none;
@@ -220,57 +292,17 @@ body {
   }
 }
 
-.lang-btn > span:not(.ant-btn-icon),
-.nav-search-text,
-.nav-search-kbd {
-  display: none;
-}
-@media (min-width: 768px) {
-  .lang-btn > span:not(.ant-btn-icon),
-  .nav-search-text,
-  .nav-search-kbd {
-    display: inline-flex;
-    align-items: center;
-  }
-}
-
-.nav-search-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 36px;
-  padding-inline: 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 13px;
-  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
-}
-.nav-search-btn:hover {
-  border-color: var(--border-default);
-  color: var(--text-primary);
-}
 @media (max-width: 767px) {
-  .nav-search-btn {
-    border-color: transparent;
-    background: transparent;
-    justify-content: center;
-    min-height: 44px;
-    padding: 0;
+  .lang-btn > span:not(.ant-btn-icon),
+  .ant-btn .nav-search-label {
+    display: none;
   }
-}
-.nav-search-kbd {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1;
-  padding: 3px 5px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-tertiary);
+
+  .ant-layout-header :is(.lang-btn, .nav-search-btn) {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0;
+  }
 }
 
 /* Focus ring */
@@ -517,6 +549,90 @@ html.dark .skip-link {
 }
 
 /* ─────────────────────────────────────────────────────────────
+   FAQ disclosure list (Server Component, Craft Studio)
+   ───────────────────────────────────────────────────────────── */
+.faq-list {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.faq-item + .faq-item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.faq-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text-primary);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.faq-summary::-webkit-details-marker,
+.faq-summary::marker {
+  display: none;
+  content: "";
+}
+
+.faq-summary:hover {
+  background: var(--bg-subtle);
+}
+
+.faq-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.faq-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.16s ease;
+}
+
+.faq-summary:hover .faq-chevron,
+.faq-item[open] > .faq-summary .faq-chevron {
+  color: var(--accent-text);
+}
+
+.faq-item[open] > .faq-summary .faq-chevron {
+  transform: rotate(180deg);
+}
+
+.faq-answer {
+  margin: 0;
+  padding: 2px 16px 16px;
+  font-size: 14px;
+  line-height: 1.68;
+  overflow-wrap: break-word;
+  color: var(--text-secondary);
+}
+
+.faq-code {
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  padding: 1px 6px;
+  font-size: 0.9em;
+}
+
+.faq-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────
    Waline（反馈页）— 对齐 Craft Studio 色板与圆角
    ───────────────────────────────────────────────────────────── */
 [data-waline] {
@@ -608,7 +724,9 @@ html.dark .skip-link {
   .ant-card.ant-card-hoverable,
   .tool-card-arrow,
   .tool-pin-btn,
-  .nav-search-btn {
+  .nav-search-btn,
+  .faq-summary,
+  .faq-chevron {
     transition: none;
   }
   .tool-card:hover,

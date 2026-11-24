@@ -264,7 +264,7 @@
     "trustOpenSource": "無料・オープンソース",
     "trustLocalFirst": "ローカルブラウザ処理",
     "trustMultiEngine": "30+ AI エンジン",
-    "footerTagline": "無料・オープンソース · 処理はお使いのブラウザ内で完結",
+    "footerTagline": "無料・オープンソース · ローカル優先",
     "commandPaletteHint": "↑↓ 選択 · Enter 開く · Esc 閉じる",
     "progressProbing": "接続を確認中…",
     "progressRateLimited": "レート制限のため待機中…",

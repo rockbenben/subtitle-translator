@@ -150,7 +150,7 @@ export function LanguageSelector() {
   // 交给 isMobile 的话静态 HTML 永远出移动分支，hydrate 后桌面才补上语言名，头部会抖。
   // isMobile 只留面板形态（Drawer / Dropdown）的选择，那要点开才可见。
   const trigger = (
-    <Button className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={t("common.selectLanguage")} onClick={isMobile ? () => setLangOpen(true) : undefined}>
+    <Button className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={`${currentLanguage} · ${t("common.selectLanguage")}`} onClick={isMobile ? () => setLangOpen(true) : undefined}>
       {currentLanguage}
     </Button>
   );

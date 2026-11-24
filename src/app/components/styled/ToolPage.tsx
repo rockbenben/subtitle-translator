@@ -1,12 +1,10 @@
 "use client";
 
 import React, { useEffect } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Button, Typography } from "antd";
 import { QuestionCircleOutlined } from "@ant-design/icons";
-import { useLocale, useTranslations } from "next-intl";
-import { SITE_URL, TOOL_REGISTRY, groupOf, type ToolKey } from "@/app/lib/toolRegistry";
+import { useTranslations } from "next-intl";
+import { TOOL_REGISTRY, type ToolKey } from "@/app/lib/toolRegistry";
 import ExportFolderButton from "@/app/components/ExportFolder";
 import { setExportDirTool } from "@/app/utils";
 import { useRecentTools } from "@/app/hooks/useToolHistory";
@@ -34,26 +32,18 @@ interface ToolPageProps {
 }
 
 /**
- * Craft Studio tool-page shell — compact breadcrumb ("首页 / 分类"),
- * rounded icon badge + title + page-level actions on one row, and constrained
+ * Craft Studio tool-page shell with the icon, title and actions on one row, and a constrained
  * readable description so the workspace starts immediately above the fold.
  *
  * 颜色全部走 globals.css 的 CSS 变量（var(--text-*) / var(--accent-*) / var(--border-*)），
  * 避免随系统暗色模式预渲染时的水合色差。
  */
 const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, children }: ToolPageProps) => {
-  const locale = useLocale();
-  const pathname = usePathname();
   const t = useTranslations("common");
   const tTools = useTranslations("tools");
-  const tNav = useTranslations("navigation");
   const { recordVisit } = useRecentTools();
 
   const isRegistered = Object.prototype.hasOwnProperty.call(TOOL_REGISTRY, toolKey);
-  const group = isRegistered ? groupOf(toolKey as ToolKey) : null;
-  // In standalone tool repos, the locale root is the tool itself.
-  const localeRoot = `/${locale}`;
-  const homeHref = pathname === localeRoot || pathname === `${localeRoot}/` ? `${SITE_URL}${localeRoot}` : localeRoot;
 
   useEffect(() => {
     setExportDirTool(toolKey);
@@ -66,29 +56,6 @@ const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, chil
   return (
     <>
       <header style={{ marginBottom: 16 }}>
-        {group && (
-          <nav
-            aria-label="Breadcrumb"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 13,
-              color: "var(--text-tertiary)",
-              marginBottom: 8,
-            }}>
-            <Link href={homeHref} prefetch={false} style={{ color: "inherit", textDecoration: "none" }}>
-              {tNav("home")}
-            </Link>
-            <span aria-hidden style={{ opacity: 0.6 }}>
-              /
-            </span>
-            <Link href={`${homeHref}#group=${group}`} prefetch={false} style={{ color: "inherit", textDecoration: "none" }}>
-              {tNav(group)}
-            </Link>
-          </nav>
-        )}
-
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 20, rowGap: 10 }}>
           <Title
             level={1}
