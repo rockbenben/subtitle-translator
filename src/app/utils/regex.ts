@@ -38,6 +38,9 @@ export const CHAPTER_MARKERS = "章节卷集幕回部篇";
 // 数字标题正则
 export const numberTitleRegex = /^[ 　\t]{0,4}\d{1,5}([：:,.， 、_—\-]|【.{1,30}】).{0,30}$/;
 
+// 小数或每组三位的千位分组接货币单位时是金额，保留「1. 99元套餐」等编号标题。
+export const pricePrefix = /^(?:\d+[.．]\d+|\d{1,3}(?:[,，]\d{3})+(?:[.．]\d+)?)[ 　\t]*(?:[元圆圓块塊]|美元)/;
+
 // 标题严格正则：第 X 章
 export const chapterPattern = /^(第?\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}章)(.*)$/;
 
@@ -51,6 +54,18 @@ export const novelSectionHeaderRegex = /^(?:作者|(?:内容|作品)?简介|创�
 // 划在"真标题簇"与"正文句簇"之间的空档上：真标题最长 35 字，>40 字的命中行全是
 // 正文句。判错的代价是这一行不再当章节边界（正文并入上一章），不会删内容。
 export const CHAPTER_TITLE_MAX_LEN = 40;
+
+const surrogatePairRegex = /[\uD800-\uDBFF][\uDC00-\uDFFF]/;
+export const isChapterTitleTooLong = (text: string): boolean => {
+  if (text.length <= CHAPTER_TITLE_MAX_LEN) return false;
+  // A code point occupies at most two UTF-16 units. Count only the borderline case.
+  if (text.length > CHAPTER_TITLE_MAX_LEN * 2 || !surrogatePairRegex.test(text)) return true;
+  let length = 0;
+  for (const _char of text) {
+    if (++length > CHAPTER_TITLE_MAX_LEN) return true;
+  }
+  return false;
+};
 
 // 显式「第X标记」前缀，捕获标记用于区分「章」与其他（部/节/集/卷/回…）
 const chapterHeadRegex = /^第\s*[〇零一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟萬\d]{1,10}\s*([章节卷集幕回部篇])/;
@@ -81,11 +96,13 @@ const sectionLabelRegex = /^(?:序章|楔子|正文|终章|末章|后记|後记|
  * ⚠ 数单位时必须把句子样命中排除在外：一本 12 章的竞技文里 22 行比赛进程，
  * 一起数的话「节」以 22 > 12 把自己投成单位，一条都判不掉——正文比目录多正是这类书的样子。
  */
-export const detectChapterUnit = (lines: string[]): string | null => {
+export const detectChapterUnit = (lines: string[], normalizeTitle?: (line: string) => string): string | null => {
   const tally = new Map<string, number>();
   for (const raw of lines) {
-    const t = raw.trim();
-    if (!t || [...t].length > CHAPTER_TITLE_MAX_LEN) continue;
+    const trimmed = raw.trim();
+    // The optional, length-preserving normalization only applies to possible numbered headings.
+    if (!trimmed.startsWith("第") || isChapterTitleTooLong(trimmed)) continue;
+    const t = normalizeTitle ? normalizeTitle(trimmed) : trimmed;
     const head = t.match(chapterHeadRegex);
     if (!head) continue;
     // 句子样的不参与投票（它可能是正文，不是单位）。「章」要参与投票：
@@ -112,8 +129,8 @@ export const detectChapterUnit = (lines: string[]): string | null => {
 export const isChapterTitleLine = (line: string, unit?: string | null): boolean => {
   const t = line.trim();
   if (!t) return false;
-  if ([...t].length > CHAPTER_TITLE_MAX_LEN) return false;
-  if (!chapterTitleRegex.test(t) && !numberTitleRegex.test(t)) return false;
+  if (isChapterTitleTooLong(t)) return false;
+  if (!chapterTitleRegex.test(t) && (!numberTitleRegex.test(t) || pricePrefix.test(t))) return false;
   const head = t.match(chapterHeadRegex);
   // 没有「第X章」这类显式前缀、又以句号收尾 —— 是正文句，不是标题（裸栏目名除外）
   if (!head && sentenceEndRegex.test(t) && !sectionLabelRegex.test(t)) return false;

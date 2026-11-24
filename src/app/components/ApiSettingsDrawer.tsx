@@ -17,34 +17,56 @@ const TranslationSettings = dynamic(() => import("@/app/components/TranslationSe
   ),
 });
 
+const GlossaryDrawer = dynamic(() => import("@/app/components/glossaryManager/GlossaryDrawer"), {
+  loading: () => null,
+});
+
 /**
- * Right-side Drawer that wraps the full TranslationSettings surface
- * (provider chips, ServiceSettingsForm, prompt presets). Replaces the
- * previous "Advanced" Tab — main translation UI stays visible behind.
+ * Right-side Drawers for translation configuration:
+ * 1) Master-Detail TranslationSettings workbench (sidebar provider list, service config / global prompts tabs, pinned footer).
+ * 2) Dedicated GlossaryDrawer (enable toggle, preset CRUD, term table, TSV import/export).
  *
- * destroyOnHidden=false: keep unsaved form edits across open/close cycles.
- * hasOpened gate: avoids requesting TranslationSettings chunk on initial page load.
+ * destroyOnHidden=false on API settings keeps unsaved form edits across open/close cycles.
+ * hasOpened* gates avoid requesting heavy drawer chunks on initial page load.
  */
 const ApiSettingsDrawer = () => {
   const t = useTranslations("common");
   const isMobile = useIsMobile();
-  const { apiSettingsOpen, setApiSettingsOpen } = useTranslationContext();
-  const [hasOpened, setHasOpened] = useState(false);
-  if (apiSettingsOpen && !hasOpened) {
-    setHasOpened(true);
+  const { apiSettingsOpen, setApiSettingsOpen, glossaryOpen, setGlossaryOpen } = useTranslationContext();
+  const [hasOpenedApi, setHasOpenedApi] = useState(false);
+  if (apiSettingsOpen && !hasOpenedApi) {
+    setHasOpenedApi(true);
+  }
+
+  // Track false -> true transitions so GlossaryDrawer remounts cleanly each time it opens
+  // (re-reading targetLanguage and clearing search) while preserving close animation.
+  const [hasOpenedGlossary, setHasOpenedGlossary] = useState(false);
+  const [prevGlossaryOpen, setPrevGlossaryOpen] = useState(false);
+  const [glossarySessionKey, setGlossarySessionKey] = useState(0);
+  if (glossaryOpen !== prevGlossaryOpen) {
+    setPrevGlossaryOpen(glossaryOpen);
+    if (glossaryOpen) {
+      setHasOpenedGlossary(true);
+      setGlossarySessionKey((k) => k + 1);
+    }
   }
 
   return (
-    <Drawer
-      title={t("translationAPI")}
-      open={apiSettingsOpen}
-      onClose={() => setApiSettingsOpen(false)}
-      // 自适应:手机端拉满屏避免有效宽度被 90vw 浪费;桌面端封顶 1400px 同时
-      // 留 10% 给主翻译界面。antd 6 的 size 接受任意 CSS 字符串原样透传。
-      size={isMobile ? "100vw" : "min(1400px, 90vw)"}
-      destroyOnHidden={false}>
-      {hasOpened && <TranslationSettings />}
-    </Drawer>
+    <>
+      <Drawer
+        title={t("translationServiceSettings")}
+        open={apiSettingsOpen}
+        onClose={() => setApiSettingsOpen(false)}
+        size={isMobile ? "100vw" : "min(1040px, 92vw)"}
+        styles={{
+          header: isMobile ? { padding: "12px 16px" } : undefined,
+          body: { padding: 0, display: "flex", flexDirection: "column", minHeight: 0 },
+        }}
+        destroyOnHidden={false}>
+        {hasOpenedApi && <TranslationSettings />}
+      </Drawer>
+      {hasOpenedGlossary && <GlossaryDrawer key={glossarySessionKey} open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />}
+    </>
   );
 };
 

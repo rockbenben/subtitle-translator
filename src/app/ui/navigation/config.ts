@@ -12,5 +12,5 @@
 export const SOCIAL_LINKS = {
   discord: "https://discord.gg/PZTQfJ4GjX",
   telegram: "https://t.me/aishort_top",
-  qq: "https://qm.qq.com/q/uWsUSnyivm",
+  qq: "https://qm.qq.com/q/xBIoofc52w",
 } as const;

@@ -9,6 +9,22 @@
    再写一份 180px —— 那会变成第二份真相）。 */
 
 .canvas {
+  --ass-shadow-color: rgba(0, 0, 0, 0.85);
   border-radius: 8px;
   background: linear-gradient(135deg, #2b3a4a 0%, #1a2330 100%);
+}
+
+.swatch {
+  --ass-shadow-color: rgba(0, 0, 0, 0.85);
+  width: 100%;
+  height: 38px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #2b3a4a 0%, #1a2330 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  padding: 2px 4px;
 }

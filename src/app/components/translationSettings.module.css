@@ -1,0 +1,336 @@
+/* Craft Studio Master-Detail workbench for Translation API Settings */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow-y: auto;
+  background: var(--bg-surface);
+}
+
+.workbench {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding: 12px;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .workbench {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+    gap: 0;
+  }
+}
+
+@media (min-width: 960px) {
+  .workbench {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+}
+
+/* ── Desktop Left Provider Rail ─────────────────────────────────────── */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-end: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.sidebarHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sidebarFilterRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filterPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.filterPill:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.filterPillActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.sidebarList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.groupBlock {
+  margin-bottom: 8px;
+}
+
+.groupTitle {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  padding: 6px 8px 4px;
+  letter-spacing: 0.02em;
+}
+
+.providerItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.providerItem:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+.providerItemActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.providerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.statusDotConfigured {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.statusBadgeFree {
+  font-size: 10.5px;
+  line-height: 1.4;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.sidebarFooter {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── Mobile Provider Picker ─────────────────────────────────────────── */
+
+.mobilePicker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Right Detail Pane ──────────────────────────────────────────────── */
+
+.detailPane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
+.detailTopBar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.detailTopTabs {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.detailTopActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detailBody {
+  flex: 1;
+  container-type: inline-size;
+  padding: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .detailPane {
+    overflow: hidden;
+  }
+
+  .detailTopBar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 20px;
+  }
+
+  .detailTopActions {
+    margin-inline-start: auto;
+  }
+
+  .detailBody {
+    overflow-y: auto;
+    padding: 16px 20px;
+  }
+}
+
+.serviceBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.serviceTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.formSection {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.sectionTitle {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.paramGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .paramGrid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 460px) {
+  .paramGrid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.callParamsCollapse {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.callParamsHeader {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.callParamsSummary {
+  font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* ── Global Pinned Footer ───────────────────────────────────────────── */
+
+.globalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .globalFooter {
+    margin-top: 0;
+    padding: 10px 20px;
+  }
+}

@@ -34,12 +34,11 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
   const { message } = App.useApp();
   const { token } = theme.useToken();
 
-  const [inputValue, setInputValue] = useState("");
+  const [inputValue, setInputValue] = useState(() => (open ? targetLanguages.join(", ") : ""));
 
   // 打开【瞬间】播种输入框(render-time prev-state 模式,同 ApiStatusBlock /
-  // TranslateFailurePanel)。此前用 afterOpenChange:它等 ~0.3s 开启动画结束
-  // 才回写 —— 期间显示上次会话的旧内容(闪烁),且动画窗口内点预设按钮的
-  // 写入会被回写覆盖丢失(预设按钮就在输入框上方,一次点击即触发)。
+  // TranslateFailurePanel)。同时在 useState 初始化里按 open 播种，确保被
+  // `{open && <MultiLanguageSettingsModal open ... />}` 条件挂载时首帧也能拿到值。
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);

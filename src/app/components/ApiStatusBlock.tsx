@@ -2,9 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Select, Input, Button, Tag, Space, Flex, Typography, Tooltip, App, theme } from "antd";
-import { ApiOutlined, BookOutlined, DatabaseOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { ApiOutlined, BookOutlined, DatabaseOutlined, SettingOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
-import { getVisibleCategorizedOptions, findMethodLabel, getConfigStatus, isApiKeyOptional, supportsGlossary, testTranslationWithTimeout, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "@/app/lib/translation";
+import { getVisibleCategorizedOptions, findMethodLabel, getConfigStatus, isApiKeyOptional, LLM_MODELS, supportsGlossary, testTranslationWithTimeout, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "@/app/lib/translation";
 import { describeError } from "@/app/utils";
 import { pingSignature } from "@/app/hooks/translation/validation";
 import { useShowHiddenProviders } from "@/app/hooks/translation/useShowHiddenProviders";
@@ -26,10 +26,12 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
   const { message } = App.useApp();
   const { token } = theme.useToken();
   const isMobile = useIsMobile();
-  const { translationMethod, setTranslationMethod, getSelectedConfig, handleConfigChange, systemPrompt, userPrompt, setApiSettingsOpen, glossaryEnabled, activeGlossaryPreset, requestTimeoutSec, useCache, setUseCache } = useTranslationContext();
+  const { translationMethod, setTranslationMethod, getSelectedConfig, handleConfigChange, systemPrompt, userPrompt, setApiSettingsOpen, setGlossaryOpen, glossaryEnabled, activeGlossaryPreset, requestTimeoutSec, useCache, setUseCache } = useTranslationContext();
 
   const config = getSelectedConfig();
   const methodLabel = findMethodLabel(translationMethod);
+  const apiKey = t("apiKey");
+  const apiKeyLabel = `${methodLabel} ${apiKey}`;
   // hidden provider(订阅套餐端点)默认不在选择器里;开关本体在设置抽屉的
   // TranslationSettings,这里只共享同一个持久化值。当前选中值无条件保留。
   const [showHiddenProviders] = useShowHiddenProviders();
@@ -108,7 +110,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
 
   const tagColor: Record<StatusState, string> = {
     free: "default",
-    "needs-config": "warning",
+    "needs-config": "processing",
     configured: "default",
     testing: "processing",
     connected: "success",
@@ -124,41 +126,69 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
     failed: t("apiStatusFailed"),
   };
 
-  // Only color the section when there's an actual signal to convey:
-  // green = connected (proved working this session), warning = needs-config,
-  // error = failed. "free" and "configured" both stay neutral — the user
-  // hasn't verified connectivity yet, and Free APIs routinely get blocked
-  // regionally or rate-limited, so a default green would be misleading.
-  const sectionBg =
-    status === "connected" ? token.colorSuccessBg :
-    status === "needs-config" ? token.colorWarningBg :
-    status === "failed" ? token.colorErrorBg :
-    "transparent";
-
-  const sectionBorder =
-    status === "connected" ? token.colorSuccessBorder :
-    status === "needs-config" ? token.colorWarningBorder :
-    status === "failed" ? token.colorErrorBorder :
-    token.colorBorderSecondary;
+  // Craft Studio restrained surface: keep the container fill and perimeter
+  // neutral (colorFillQuaternary + colorBorderSecondary) instead of washing the
+  // entire card yellow/green/red, and signal active state with a 3px logical
+  // start accent bar paired with the semantic Tag:
+  //   - needs-config: cobalt guidance bar (missing credentials is a setup prompt, not a warning)
+  //   - connected: green bar (confirmed working this session)
+  //   - failed: red bar (last test failed)
+  // "free" and "configured" remain unaccented — connectivity is unverified.
+  const startAccentColor =
+    status === "connected" ? token.colorSuccess :
+    status === "needs-config" ? token.colorPrimary :
+    status === "failed" ? token.colorError :
+    undefined;
 
   // apiKey 输入框只对【真的需要 key】的服务显示,判据与保存校验、服务层同一个。
   const showApiKey = config?.apiKey !== undefined && !isApiKeyOptional(translationMethod);
+  const activeModel = LLM_MODELS.includes(translationMethod) && typeof config?.model === "string" ? config.model.trim() : "";
 
   return (
     <section
       style={{
-        background: sectionBg,
-        border: `1px solid ${sectionBorder}`,
-        borderRadius: token.borderRadiusLG,
+        background: token.colorFillQuaternary,
+        border: `1px solid ${token.colorBorderSecondary}`,
+        ...(startAccentColor ? { borderInlineStart: `3px solid ${startAccentColor}` } : {}),
+        borderRadius: token.borderRadius,
         padding: token.paddingSM,
         marginBottom: token.marginSM,
       }}>
-      <Flex justify="space-between" align="center" style={{ marginBottom: token.marginXS }}>
+      <Flex justify="space-between" align="center" wrap gap={6} style={{ marginBottom: token.marginXS }}>
         <Space size="small">
           <ApiOutlined />
           <Typography.Text strong>{t("translationAPI")}</Typography.Text>
-          <Tag color={tagColor[status]}>{tagText[status]}</Tag>
+          <Tag color={tagColor[status]} style={{ margin: 0 }}>{tagText[status]}</Tag>
         </Space>
+        {activeModel && (
+          <Tooltip title={activeModel}>
+            <Tag
+              className="font-mono"
+              role="button"
+              tabIndex={disabled ? -1 : 0}
+              aria-disabled={disabled}
+              onClick={disabled ? undefined : () => setApiSettingsOpen(true)}
+              onKeyDown={(e) => {
+                if (disabled) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setApiSettingsOpen(true);
+                }
+              }}
+              style={{
+                margin: 0,
+                maxWidth: 180,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                cursor: disabled ? "not-allowed" : "pointer",
+                opacity: disabled ? 0.5 : 1,
+                fontSize: 11.5,
+              }}>
+              {activeModel}
+            </Tag>
+          </Tooltip>
+        )}
       </Flex>
 
       {/* Mobile: stack Select on top, apiKey input below — 145px-each compact
@@ -178,12 +208,12 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
           {showApiKey && (
             <Input.Password
               autoComplete="off"
-              placeholder={`${methodLabel} API Key`}
+              placeholder={apiKeyLabel}
               value={config.apiKey as string | undefined}
               onChange={(e) => handleApiKeyChange(e.target.value)}
               style={{ width: "100%" }}
               disabled={disabled}
-              aria-label={`${methodLabel} API Key`}
+              aria-label={apiKeyLabel}
             />
           )}
         </Flex>
@@ -199,15 +229,15 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
             aria-label={t("translationAPI")}
           />
           {showApiKey && (
-            <Tooltip title={`${t("enter")} ${methodLabel} API Key`}>
+            <Tooltip title={`${t("enter")} ${apiKeyLabel}`}>
               <Input.Password
                 autoComplete="off"
-                placeholder="API Key"
+                placeholder={apiKey}
                 value={config.apiKey as string | undefined}
                 onChange={(e) => handleApiKeyChange(e.target.value)}
                 style={{ flex: 1, minWidth: 0 }}
                 disabled={disabled}
-                aria-label={`${methodLabel} API Key`}
+                aria-label={apiKeyLabel}
               />
             </Tooltip>
           )}
@@ -224,31 +254,32 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
             disabled={disabled || status === "needs-config" || status === "testing"}>
             {t("testConnection")}
           </Button>
-          {/* 术语表主页面入口 —— 此前唯一入口埋在设置抽屉深处,终端用户反馈
-              "非常隐蔽"。启用时显示词条数(绿),未启用显示灰色入口;点击都
-              进设置抽屉(术语表卡片就在 provider 表单下方)。仅在当前服务
-              有模型内术语通道时展示(supportsGlossary denylist 之外)。 */}
+          {/* 术语表主页面入口 —— 直接打开独立的术语表管理抽屉(setGlossaryOpen),
+              与「翻译服务设置」分离。启用时显示词条数(绿),未启用显示灰色入口。
+              仅在当前服务有模型内术语通道时展示(supportsGlossary denylist 之外)。 */}
           {supportsGlossary(translationMethod) && (
-          <Tag
-            color={glossaryEnabled && activeGlossaryPreset ? "success" : "default"}
-            role="button"
-            tabIndex={disabled ? -1 : 0}
-            aria-disabled={disabled}
-            aria-label={tGlossary("title")}
-            style={{ cursor: disabled ? "not-allowed" : "pointer", margin: 0, opacity: disabled ? 0.5 : 1 }}
-            onClick={disabled ? undefined : () => setApiSettingsOpen(true)}
-            onKeyDown={(e) => {
-              if (disabled) return;
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setApiSettingsOpen(true);
-              }
-            }}>
-            <BookOutlined style={{ marginInlineEnd: 4 }} />
-            {glossaryEnabled && activeGlossaryPreset
-              ? `${tGlossary("title")} · ${(activeGlossaryPreset.terms ?? []).filter((term) => term.source.trim() && term.target.trim()).length}`
-              : tGlossary("title")}
-          </Tag>
+            <Tooltip title={tGlossary("subtitle")}>
+              <Tag
+                color={glossaryEnabled && activeGlossaryPreset ? "success" : "default"}
+                role="button"
+                tabIndex={disabled ? -1 : 0}
+                aria-disabled={disabled}
+                aria-label={tGlossary("title")}
+                style={{ cursor: disabled ? "not-allowed" : "pointer", margin: 0, opacity: disabled ? 0.5 : 1 }}
+                onClick={disabled ? undefined : () => setGlossaryOpen(true)}
+                onKeyDown={(e) => {
+                  if (disabled) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setGlossaryOpen(true);
+                  }
+                }}>
+                <BookOutlined style={{ marginInlineEnd: 4 }} />
+                {glossaryEnabled && activeGlossaryPreset
+                  ? `${tGlossary("title")} · ${(activeGlossaryPreset.terms ?? []).filter((term) => term.source.trim() && term.target.trim()).length}`
+                  : tGlossary("title")}
+              </Tag>
+            </Tooltip>
           )}
           {/* 「缓存已关」—— 只在关闭时出现,点一下就开回来。
               关闭缓存现在会跨会话记住(translation-useCache 落盘),代价也跟着跨会话:
@@ -288,10 +319,11 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
         <Button
           type="link"
           size="small"
+          icon={<SettingOutlined aria-hidden />}
           disabled={disabled}
           onClick={() => setApiSettingsOpen(true)}
-          style={{ padding: 0, fontWeight: 500, textDecoration: "underline", textUnderlineOffset: "3px" }}>
-          {t("moreProviderSettings")} →
+          style={{ padding: 0, fontWeight: 500 }}>
+          {t("translationServiceSettings")}
         </Button>
       </Flex>
     </section>

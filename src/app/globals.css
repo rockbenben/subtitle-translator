@@ -1,47 +1,87 @@
 @import "tailwindcss";
 
 /* ─────────────────────────────────────────────────────────────
-   Interlingua — design tokens
-   Paper, ink, one Klein-blue accent. Swiss-international system:
-   visible graph grid, hairline rules, square corners, mono meta.
-   --accent 在这里的值是【hydration 前的兜底】，真值由 ThemesProvider 的
-   AccentSync 在运行时写回（antd 的 colorPrimary 是 seed，暗色算法会把它压暗，
-   两边手写必然分叉——细节见那个组件的注释）。其余色板（容器/边框/状态色）
-   只存在于 ThemesProvider。
+   Craft Studio (Scheme A) — Daylight Studio & Obsidian Studio.
+   三层表面色阶 + 同心圆角 + 克制钴蓝强调色，支持跟随系统与手动切换。
+   --accent 在这里的值是 hydration 前的兜底，真值由 ThemesProvider 的
+   AccentSync 在运行时从 antd 渲染出的 colorPrimary 写回。
    ───────────────────────────────────────────────────────────── */
 :root {
-  --bg-dark: #121110;
-  --bg-light: #f4f2ec;
-  --accent: #1d35f5; /* Klein blue (light mode) */
-  /* 种子蓝，供【容器底上的小号强调色文字】使用：--accent 会被 AccentSync 同步成
-     antd 暗色算法的派生值，那个值压在卡片底上够不到 WCAG AA 的 4.5:1，种子值两个
-     主题都够。别拿它去填色——那会绕开 AccentSync 的「只有一个蓝」同步。
-     ⚠ 值须与 ThemesProvider 的 BLUE_LIGHT/BLUE_DARK 保持一致。 */
-  --accent-text: #1d35f5;
-  --rule-dark: rgba(240, 237, 228, 0.1);
-  --rule-light: rgba(20, 19, 16, 0.12);
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #eff1f5;
+  --bg-header: rgba(246, 247, 249, 0.85);
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #5c6470;
+  --border-subtle: rgba(17, 24, 39, 0.08);
+  --border-default: rgba(17, 24, 39, 0.16);
+  --accent: #2563eb;
+  --accent-text: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.08);
+  --accent-border: rgba(37, 99, 235, 0.24);
+  --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-card-hover: 0 6px 18px rgba(17, 24, 39, 0.07);
+  --shadow-elevated: 0 12px 32px rgba(17, 24, 39, 0.12);
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --bg-canvas: #0e1116;
+    --bg-surface: #161b22;
+    --bg-elevated: #1e242e;
+    --bg-subtle: rgba(240, 243, 248, 0.045);
+    --bg-header: rgba(14, 17, 22, 0.85);
+    --text-primary: #f0f3f8;
+    --text-secondary: #9ca6b8;
+    --text-tertiary: #8590a3;
+    --border-subtle: rgba(240, 243, 248, 0.08);
+    --border-default: rgba(240, 243, 248, 0.16);
+    --accent: #6b9eff;
+    --accent-text: #6b9eff;
+    --accent-soft: rgba(107, 158, 255, 0.12);
+    --accent-border: rgba(107, 158, 255, 0.28);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.36);
+    --shadow-elevated: 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
 }
 
 html.dark {
   color-scheme: dark;
-  /* Periwinkle shift — pure Klein blue is illegible on ink. */
-  --accent: #7a8cff;
-  --accent-text: #7a8cff;
+  --bg-canvas: #0e1116;
+  --bg-surface: #161b22;
+  --bg-elevated: #1e242e;
+  --bg-subtle: rgba(240, 243, 248, 0.045);
+  --bg-header: rgba(14, 17, 22, 0.85);
+  --text-primary: #f0f3f8;
+  --text-secondary: #9ca6b8;
+  --text-tertiary: #8590a3;
+  --border-subtle: rgba(240, 243, 248, 0.08);
+  --border-default: rgba(240, 243, 248, 0.16);
+  --accent: #6b9eff;
+  --accent-text: #6b9eff;
+  --accent-soft: rgba(107, 158, 255, 0.12);
+  --accent-border: rgba(107, 158, 255, 0.28);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.36);
+  --shadow-elevated: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
+
 html.light {
   color-scheme: light;
 }
 
-/* Pre-paint body bg so the canvas is up before AntD CSS-in-JS lands.
-   Avoids the flash on cold reload that's especially visible with
-   defaultTheme="dark". */
 html,
 body {
-  background-color: var(--bg-dark);
-}
-html.light,
-html.light body {
-  background-color: var(--bg-light);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 body {
@@ -52,33 +92,8 @@ body {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   Graph-paper grid — the Interlingua backdrop. Fixed, faint,
-   behind everything; AntD Layout is transparent so it shows
-   through. A flat drafting surface, not an atmosphere.
+   Typography utilities
    ───────────────────────────────────────────────────────────── */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    linear-gradient(to right, rgba(240, 237, 228, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(240, 237, 228, 0.03) 1px, transparent 1px);
-  background-size: 72px 72px;
-}
-html.light body::before {
-  background-image:
-    linear-gradient(to right, rgba(20, 19, 16, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 19, 16, 0.035) 1px, transparent 1px);
-}
-
-/* ─────────────────────────────────────────────────────────────
-   Typography utilities — grotesk display voice + tracked mono
-   meta. CJK falls back to the system sans stack.
-   ───────────────────────────────────────────────────────────── */
-/* Display voice = the same grotesk, pushed heavy and tight at usage sites
-   (weight 700-800, negative tracking). One family, two registers. */
 .font-display {
   font-family: var(--font-sans), "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   letter-spacing: -0.02em;
@@ -88,9 +103,50 @@ html.light body::before {
   font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+/* 抬高权重防止被运行时注入的 .ant-typography 覆盖字体 */
+.font-mono.ant-typography {
+  font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
 /* ─────────────────────────────────────────────────────────────
-   AntD overrides — chrome polish only, no structural changes.
+   Sticky frosted top header & navigation responsiveness
    ───────────────────────────────────────────────────────────── */
+.ant-layout-header.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.nav-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding-inline: 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.nav-group-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+.nav-group-btn[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
 
 /* Minimum touch target for nav icon buttons (WCAG 2.5.8). */
 .ant-layout-header .ant-btn-icon-only {
@@ -98,18 +154,14 @@ html.light body::before {
   min-height: 44px;
 }
 
-/* CheckableTag 当按钮用（正则预设、语言芯片…）出厂只有 22px 高，差 2px 够不到
-   WCAG 2.2 SC 2.5.8 的 24×24，而芯片之间只隔 8px，间距豁免也用不上。
-   inline-flex 让 min-height 生效，字号与内边距不动。 */
+/* CheckableTag 触控高度兜底 ≥24px (WCAG 2.2 SC 2.5.8) */
 .ant-tag-checkable {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
 }
 
-/* allowClear 的 ✕ 实测 12×12（antd 出厂尺寸），是页面上最难点中的东西之一。
-   用一个透明的伪元素把命中区撑到 24×24（WCAG 2.2 SC 2.5.8），图标视觉不动，
-   也不动布局 —— 加内边距会把输入框的 suffix 撑宽。 */
+/* allowClear 的 ✕ 命中区撑到 24×24，不改变视觉排版 */
 .ant-input-clear-icon,
 .ant-select-clear,
 .ant-picker-clear {
@@ -123,51 +175,28 @@ html.light body::before {
   inset: -6px;
 }
 
-/* ≤343px（iPhone SE 一代的 320、部分折叠机外屏）：表头右侧四个图标按钮各自
-   min-width 44px（上面那条 WCAG 触控区规则），加上汉堡与 logo，合计比视口宽
-   3px —— 每一页都因此长出一条横向滚动条。实测 344px 起就够用，所以只在这个
-   区间把两侧留白从 16 收到 10。inline style 只有 !important 压得住。 */
 @media (max-width: 343px) {
   .ant-layout-header > .ant-flex {
     padding-inline: 10px !important;
   }
 }
 
-/* 设置抽屉宽 min(1400px, 90vw)（那个宽度是为了让主翻译界面留在身后可见，
-   不是因为表单需要）。表单里的控件出厂一律 w-full，于是「5000」「200」这类
-   数值躺在 1172px 的框里，标签在左、值在左、右边一千像素空着。
-   短控件封顶；textarea（提示词）与术语表仍吃满宽度，它们是真需要。 */
+/* 设置抽屉控件合理封顶宽度 */
 .ant-drawer .ant-form-vertical .ant-select,
 .ant-drawer .ant-form-vertical .ant-input-affix-wrapper,
 .ant-drawer .ant-form-vertical input.ant-input {
   max-width: 640px;
 }
-/* 数值再窄一档：分块大小 / 并发行数 / 延迟时间 / maxTokens 都是 3–6 位数。 */
 .ant-drawer .ant-form-vertical .ant-input-number {
   max-width: 320px;
 }
 
-/* 导航：汉堡 / 横排的取舍走 CSS 媒体查询，不走 JS 断点 —— antd 的
-   Grid.useBreakpoint() 在 SSR 返回 {}，而生产是 `output: "export"`、全站只有
-   一份预渲染 HTML，任何 JS 判据都必然有一侧首屏是错的（两侧都实测过：出移动
-   分支则禁 JS 时桌面只剩一个打不开抽屉的汉堡；出桌面分支则 390 视口首屏横向
-   溢出 399px）。
-   ⚠ 992 = antd 的 lg 断点，Navigation.tsx 里没有第二个判据，改断点只改这里。
-   ⚠ `.nav-burger` 必须提权：`.ant-btn` 由 CSS-in-JS 注入在本文件之后、权重
-     同为 (0,1,0)，平写 display:none 会被盖掉（同 `.font-mono` 那个坑）。 */
+/* 导航响应断点：CSS 媒体查询驱动，消除 SSR / hydration 抖动 */
 .nav-left {
   gap: 8px;
 }
 .nav-primary {
   display: none;
-  /* 装不下时【菜单自己横向滚动】，不要把整页顶出横向滚动条。
-     ⚠ 不能写 overflow:hidden：antd 的横排菜单项 flex:none 不可压缩，装不下全靠
-       rc-overflow 收进「⋯」，而折叠依赖 ResizeObserver —— RO 只在页面可见时投递，
-       首屏未 hydrate 与后台标签页两种情形下它不发生，hidden 会把尾部菜单项无声
-       裁掉（看不到也点不到，比滚动条更坏）。
-     ⚠ 也不能让菜单项可压缩：`.ant-menu-title-content` 是 inline 盒子，
-       text-overflow 不生效，压缩后文字直接压到邻居身上。
-     子菜单弹层 portal 到 body，不受这里的 overflow 影响。 */
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -177,148 +206,323 @@ html.light body::before {
 }
 @media (min-width: 992px) {
   .nav-left {
-    gap: 24px;
+    gap: 20px;
   }
   .ant-btn.nav-burger {
     display: none;
   }
   .nav-primary {
     display: flex;
+    align-items: center;
+    gap: 2px;
     flex: 1;
     min-width: 0;
   }
 }
 
-/* 语言名的显隐走 CSS，不走 Grid.useBreakpoint()：后者在 SSR 返回 {}，静态 HTML
-   永远出移动分支（只有图标），hydrate 后桌面才补上语言名，头部每次加载抖一下。
-   768 = antd 的 md 断点，与 LanguageSelector 里 `!screens.md` 的语义对齐。
-   ⚠ `:not(.ant-btn-icon)` 只藏文字那一层；不必补 gap，antd 6 的 Button 是
-     inline-flex + gap，文字 span 一旦 display:none 就不再是 flex 项。 */
-.lang-btn > span:not(.ant-btn-icon) {
+.lang-btn > span:not(.ant-btn-icon),
+.nav-search-text,
+.nav-search-kbd {
   display: none;
 }
 @media (min-width: 768px) {
-  .lang-btn > span:not(.ant-btn-icon) {
-    display: inline;
+  .lang-btn > span:not(.ant-btn-icon),
+  .nav-search-text,
+  .nav-search-kbd {
+    display: inline-flex;
+    align-items: center;
   }
 }
 
-/* Focus ring — the accent, not OS Highlight. Square, like everything else.
-   ⚠ 必须带 :root 前缀抬权重：antd 的 reset 注入 `a:focus-visible`、
-   `.ant-btn:focus-visible` 等规则（浅一档的 colorPrimaryBorder），平写同权重
-   会被后注入的 antd 盖掉 —— 与下面 `.font-mono.ant-typography` 那个坑同因。
-   antd 表单控件自己的 focus 规则权重更高，不受这条影响。 */
+.nav-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 36px;
+  padding-inline: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+.nav-search-btn:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+@media (max-width: 767px) {
+  .nav-search-btn {
+    border-color: transparent;
+    background: transparent;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0;
+  }
+}
+.nav-search-kbd {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+}
+
+/* Focus ring */
 :root :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Skip-to-content link — visually hidden until keyboard-focused, then pinned to
-   the inline-start corner so keyboard/SR users can jump past the nav to <main>.
-   Logical on purpose: on /ar the nav reads from the right, and a physical
-   `left` landed the link at the far end of the page from where focus starts. */
+/* Skip-to-content link */
 .skip-link {
   position: absolute;
   inset-inline-start: 8px;
   top: -48px;
   z-index: 1000;
   padding: 8px 16px;
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
   background: var(--accent);
-  /* 亮色的 accent 是 Klein blue,白字 7.29:1;暗色是 periwinkle,白字只有
-     2.99:1 —— 所以暗色下改用墨色字(6.31:1),而不是两边都写白。 */
   color: #fff;
   font-weight: 600;
   text-decoration: none;
   transition: top 0.18s ease;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .skip-link {
+    color: var(--bg-canvas);
+  }
+}
 html.dark .skip-link {
-  color: var(--bg-dark);
+  color: var(--bg-canvas);
 }
 .skip-link:focus,
 .skip-link:focus-visible {
   top: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .skip-link {
-    transition: none;
+
+/* ─────────────────────────────────────────────────────────────
+   Card & tool-surface hover language (Craft Studio)
+   ───────────────────────────────────────────────────────────── */
+.tool-card-wrap {
+  position: relative;
+  height: 100%;
+}
+
+.tool-card,
+.related-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.tool-card:hover,
+.related-card:hover,
+.ant-card.ant-card-hoverable:hover {
+  border-color: var(--accent-border) !important;
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+
+.tool-card-arrow {
+  font-size: 15px;
+  color: var(--text-tertiary);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.18s ease;
+  display: inline-block;
+}
+.tool-card:hover .tool-card-arrow,
+.related-card:hover .tool-card-arrow {
+  transform: translate(2px, -2px);
+  color: var(--accent-text);
+}
+[dir="rtl"] .tool-card-arrow {
+  transform: scaleX(-1);
+}
+[dir="rtl"] .tool-card:hover .tool-card-arrow,
+[dir="rtl"] .related-card:hover .tool-card-arrow {
+  transform: translate(-2px, -2px) scaleX(-1);
+}
+
+.tool-pin-btn {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+.tool-card-wrap:hover .tool-pin-btn,
+.tool-card-wrap:focus-within .tool-pin-btn,
+.tool-pin-btn[aria-pressed="true"] {
+  opacity: 1;
+}
+.tool-pin-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+.tool-pin-btn[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+@media (hover: none) {
+  .tool-pin-btn {
+    opacity: 0.75;
   }
 }
 
-/* Card hover — flat Swiss: no lift, no shadow. The accent rule draws in
-   along the bottom edge and the border sharpens. Color is the motion.
-   `.related-card` is the plain <a> in RelatedTools (a server component, so no
-   antd Card available) — it rides these same rules instead of owning a
-   second, drifting copy of the hover language. */
-.ant-card.ant-card-hoverable,
-.related-card {
-  position: relative;
-  transition: border-color 0.22s ease;
+/* ─────────────────────────────────────────────────────────────
+   Craft Studio UploadSourceCard
+   ───────────────────────────────────────────────────────────── */
+.upload-source-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.upload-source-card:has(.upload-source-editor:focus-within) {
+  border-color: var(--accent);
+}
+.upload-source-card.upload-source-card-dragging,
+.upload-drop-surface-dragging.ant-card {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: var(--accent-soft);
+}
+.upload-source-card > .ant-card-head > .ant-card-head-wrapper,
+.result-card > .ant-card-head > .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.upload-source-card > .ant-card-head .ant-card-head-title,
+.result-card > .ant-card-head .ant-card-head-title {
+  flex: 1 0 auto;
+  white-space: normal;
+}
+.upload-source-card > .ant-card-head .ant-card-extra,
+.result-card > .ant-card-head .ant-card-extra {
+  max-width: 100%;
+  min-width: 0;
+}
+.upload-source-card > .ant-card-body {
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.result-card {
+  display: flex;
+  flex-direction: column;
+  border-color: var(--accent-border);
+  transition: border-color 0.16s ease;
+}
+.result-card:has(.ant-input-borderless:focus-visible),
+.result-card:has(.ant-input-borderless:focus) {
+  border-color: var(--accent);
+}
+.result-card > .ant-card-body {
+  padding: 12px 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.result-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.upload-source-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.upload-source-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-default);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.upload-source-files-empty {
+  height: 0;
   overflow: hidden;
 }
-.ant-card.ant-card-hoverable::after,
-.related-card::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  bottom: 0;
-  height: 2px;
-  width: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.3s cubic-bezier(0.65, 0, 0.35, 1);
+.upload-source-files {
+  padding: 10px 16px;
 }
-/* The rule must draw in FROM the reading edge. `transform-origin` has no
-   logical keyword (and `transform` is physical regardless), so the mirror is
-   explicit — otherwise on /ar the accent sweeps in from the far side. */
-html[dir="rtl"] .ant-card.ant-card-hoverable::after,
-html[dir="rtl"] .related-card::after {
-  transform-origin: right;
+.upload-source-files .ant-upload-list-item-container:first-child .ant-upload-list-item {
+  margin-top: 0;
 }
-.ant-card.ant-card-hoverable:hover,
-.related-card:hover {
-  border-color: var(--accent) !important;
+.upload-source-editor {
+  padding: 12px 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
-.ant-card.ant-card-hoverable:hover::after,
-.related-card:hover::after {
-  transform: scaleX(1);
+.upload-source-files + .upload-source-editor {
+  border-top: 1px solid var(--border-subtle);
 }
-
-/* antd 给 <code>/<kbd> 写死了 3px 圆角(borderRadius token 管不到它),
-   而这套系统是直角。 */
-.ant-typography code,
-.ant-typography kbd,
-code.ant-typography,
-kbd.ant-typography {
-  /* !important：antd 的 Typography 样式由 CSS-in-JS 在运行时注入 <head>，
-     排在本文件之后，同权重对拼拼不过。 */
-  border-radius: 0 !important;
+.upload-source-editor:has(+ .upload-source-extra) {
+  padding-bottom: 0;
 }
-
-/* 同一个成因,另一处受害者:antd 注入的 `.ant-typography { font-family: … }`
-   与上面的 `.font-mono` 同权重 (0,1,0) 且排在后面 —— 于是
-   `<Text className="font-mono">` 会【静默】回落到正文 grotesk。工具页那条
-   「01 / 19 — 翻译工具」刊头序号就是这么丢掉等宽的:类名挂着、字距也调了,
-   渲染出来却不是 mono。多带一个类名把权重抬到 (0,2,0) 即可,不必 !important。 */
-.font-mono.ant-typography {
-  font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+.upload-source-extra {
+  padding: 0 16px 14px;
+}
+.upload-source-card .ant-input-affix-wrapper-borderless,
+.upload-source-card .ant-input-borderless,
+.result-card .ant-input-affix-wrapper-borderless,
+.result-card .ant-input-borderless {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.upload-source-card .ant-input-borderless:focus-visible,
+.upload-source-card .ant-input-affix-wrapper-borderless:focus-within,
+.result-card .ant-input-borderless:focus-visible,
+.result-card .ant-input-affix-wrapper-borderless:focus-within {
+  outline: none;
+  box-shadow: none;
+}
+.upload-source-multi-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
 }
 
 /* ─────────────────────────────────────────────────────────────
-   Waline（反馈页）—— 把第三方评论区接进本站的色板与直角语言。
-
-   它自带一整套绿色主题（#27ae60 / #2ecc71）和 4–12px 圆角，落在「只有一个
-   蓝、四角是直的」的系统里，整页读起来像另一个网站。配色它开在 CSS 变量上，
-   直接接到 antd 的 token 变量即可（Waline 容器在 antd Layout 里，css-var 作用域
-   解析得到——同 RelatedTools / ToolPage 的用法）；圆角与虚线边框是写死的，
-   只能按选择器压平。
-   ⚠ --waline-white 是主按钮在强调色底上的字色，不是「白」：暗色下白字压在
-   periwinkle 上只有 3.2:1，所以接页面底色（墨/纸），两个主题都够。
+   Waline（反馈页）— 对齐 Craft Studio 色板与圆角
    ───────────────────────────────────────────────────────────── */
 [data-waline] {
   --waline-theme-color: var(--accent);
   --waline-active-color: var(--accent);
-  --waline-white: var(--ant-color-bg-base);
+  --waline-white: var(--bg-canvas);
   --waline-color: var(--ant-color-text);
   --waline-bg-color: var(--ant-color-bg-container);
   --waline-bg-color-light: var(--ant-color-fill-quaternary);
@@ -327,41 +531,23 @@ kbd.ant-typography {
   --waline-dark-grey: var(--ant-color-text-secondary);
   --waline-light-grey: var(--ant-color-text-tertiary);
   --waline-info-color: var(--ant-color-text-tertiary);
-  /* 徽章（楼主/作者）字色：Waline 出厂是写死的 #3498db —— 系统里不该有第二个
-     蓝，且它压在纸底上够不到 WCAG AA。接种子蓝（两个主题都过 AA）。 */
   --waline-badge-color: var(--accent-text);
   --waline-info-bg-color: var(--ant-color-fill-quaternary);
   --waline-disable-bg-color: var(--ant-color-fill-quaternary);
   --waline-disable-color: var(--ant-color-text-disabled);
   --waline-bq-color: var(--ant-color-border-secondary);
   --waline-code-bg-color: var(--ant-color-fill-quaternary);
-  /* 代码字色：Waline 出厂按它自己的深色代码底写死浅灰，而本站把代码底接到了
-     跟随主题的 fill-quaternary —— 亮色下浅灰压浅底完全不可读。字色改接正文色，
-     两个主题都够对比度。!important 同 Waline 其余写死样式的原因（它排在本文件后）。 */
   --waline-code-color: var(--waline-color);
-  --waline-avatar-radius: 0;
+  --waline-avatar-radius: 50%;
   --waline-box-shadow: none;
 }
-/* 长链接。Waline 把评论里的 <a> 设成 inline-block —— intrinsic 宽度不肯收缩,
-   一条 GitHub 链接就能把 390px 的手机页撑出横向滚动(实测 scrollWidth 425)。 */
 [data-waline] a {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-/* 行内 code 的字色 Waline 不吃 --waline-code-color（pre 吃），仍写死按深色底
-   调的浅灰 —— 亮色下压在浅底上不可读。与圆角同理，!important 压平。 */
 [data-waline] .wl-content code {
   color: var(--waline-color) !important;
 }
-/* 直角。Waline 的圆角写死在它自己的规则里（.wl-panel .75em、.wl-btn .5em、
-   badge/meta 4px…），而它的样式表由组件 import、排在本文件之后，选择器权重
-   对拼没有意义 —— 一条 !important 覆盖全部，也覆盖它以后新增的。
-   头像另走 --waline-avatar-radius。 */
-[data-waline] * {
-  border-radius: 0 !important;
-}
-/* 分隔线：虚线 → 发丝线。Waline 把 2px dashed 和一个硬编码的浅灰写死在
-   自己的规则里，权重与本文件持平且排在后面，同样只能 !important。 */
 [data-waline] .wl-header,
 [data-waline] .wl-header-item,
 [data-waline] .wl-card,
@@ -376,62 +562,25 @@ kbd.ant-typography {
   border-bottom-width: 1px !important;
 }
 [data-waline] .wl-quote {
-  border-inline-start-width: 1px !important;
+  border-inline-start-width: 2px !important;
 }
 
-/* Square scrollbars — drafting-table hardware, not pill thumbs. */
+/* Sleek scrollbars */
 @media (pointer: fine) {
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--rule-dark);
-    border-radius: 0;
+    background: var(--border-default);
+    border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(240, 237, 228, 0.22);
+    background: var(--text-tertiary);
   }
-  html.light ::-webkit-scrollbar-thumb {
-    background: var(--rule-light);
-  }
-  html.light ::-webkit-scrollbar-thumb:hover {
-    background: rgba(20, 19, 16, 0.28);
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   Stagger fade-in for hero elements — used by home.tsx via
-   inline animation-delay. One orchestrated reveal on page load
-   beats scattered micro-interactions.
-   ───────────────────────────────────────────────────────────── */
-@keyframes editorial-rise {
-  from {
-    transform: translateY(10px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-.editorial-rise {
-  animation: editorial-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes editorial-rule {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-.editorial-rule {
-  transform: scaleX(0);
-  transform-origin: left;
-  animation: editorial-rule 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards;
 }
 
 @keyframes loading-pulse {
@@ -446,7 +595,6 @@ kbd.ant-typography {
   }
 }
 
-/* Blinking block caret — projection screen (subtitle progress preview). */
 @keyframes caret-blink {
   50% {
     opacity: 0;
@@ -454,14 +602,19 @@ kbd.ant-typography {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .editorial-rise,
-  .editorial-rule {
-    animation: none;
-    transform: none;
-  }
+  .skip-link,
+  .tool-card,
+  .related-card,
   .ant-card.ant-card-hoverable,
-  .related-card {
+  .tool-card-arrow,
+  .tool-pin-btn,
+  .nav-search-btn {
     transition: none;
+  }
+  .tool-card:hover,
+  .related-card:hover,
+  .ant-card.ant-card-hoverable:hover {
+    transform: none;
   }
   [style*="loading-pulse"],
   [style*="caret-blink"] {

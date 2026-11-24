@@ -78,6 +78,11 @@ Markdown files:
       --md-translate-frontmatter / --md-translate-code / --md-translate-latex
                             Translate those parts (default: protected).
       --md-no-link-text     Keep [link text](url) labels untranslated (default: translated).
+
+JSON files:
+      --json-placeholder-mode <auto|i18next|off>
+                            Check placeholders automatically (default), check
+                            only i18next {{...}}, or disable placeholder checking.
 `;
 
 const parseCliArgs = () =>
@@ -104,6 +109,7 @@ const parseCliArgs = () =>
       "md-translate-code": { type: "boolean" },
       "md-translate-latex": { type: "boolean" },
       "md-no-link-text": { type: "boolean" },
+      "json-placeholder-mode": { type: "string" },
       "api-key": { type: "string" },
       url: { type: "string" },
       model: { type: "string" },
@@ -406,6 +412,11 @@ const main = async (): Promise<number> => {
   }
   if (args.format && !CLI_FORMAT_HANDLERS.some((h) => h.id === args.format)) {
     console.error(`error: --format must be one of: ${CLI_FORMAT_HANDLERS.map((h) => h.id).join(" | ")}`);
+    return 2;
+  }
+  const jsonPlaceholderMode = args["json-placeholder-mode"];
+  if (jsonPlaceholderMode !== undefined && jsonPlaceholderMode !== "auto" && jsonPlaceholderMode !== "i18next" && jsonPlaceholderMode !== "off") {
+    console.error('error: --json-placeholder-mode must be "auto", "i18next", or "off".');
     return 2;
   }
   if (args["bilingual-format"] !== undefined && args["bilingual-format"] !== "ass" && args["bilingual-format"] !== "srt") {

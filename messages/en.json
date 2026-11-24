@@ -15,7 +15,7 @@
     "presetEmptyHint": "No glossary yet — click + to create",
     "presetNew": "New glossary",
     "presetRename": "Rename",
-    "presetDelete": "Delete",
+    "presetDelete": "Delete glossary",
     "presetDeleteConfirm": "Delete this glossary?",
     "presetNamePlaceholder": "Glossary name (e.g. a show)",
     "edit": "Edit terms",
@@ -50,14 +50,27 @@
     "ignoredSourceLangCodes": "Ignored target language codes identical to the source language: {codes}",
     "partialExportFailed": "Failed to export some languages: {items}",
     "userGuide": "User guide",
-    "apiKeyPrivacy": "Saved in this browser only — never synced to a server.",
+    "apiKeyPrivacy": "Saved in this browser and sent with requests to the selected service. If a built-in proxy or custom relay is used, it also receives the key and text.",
     "dragAndDropText": "Click or drag file here to upload",
+    "dropFilesHere": "Drop files here",
+    "uploadFile": "Upload",
     "supportedFormats": "Supported formats:",
+    "unsupportedFileFormat": "Unsupported file format: {files} (supported: {formats})",
     "configuration": "Configuration",
     "operation": "Operation",
     "optional": "Optional",
     "pleaseWait": "Please wait...",
-    "pasteUploadContent": "Or type/paste text here",
+    "batchProcessing": "Processing {current}/{total}: {fileName}",
+    "batchResult": "Batch complete. {exported} of {total} files output.",
+    "browserDownloadRequested": "Sent to the browser for download: {fileName}",
+    "emptyResult": "Processing complete. The result is empty.",
+    "loadExample": "Load example",
+    "fileEncoding": "File encoding",
+    "resetDefaults": "Reset defaults",
+    "selectPreset": "Select preset",
+    "lineCount": "{count} lines",
+    "apiKey": "API Key",
+    "pasteUploadContent": "Type or paste text, or drag and drop files here",
     "example": "Example",
     "sourceLanguage": "Source language",
     "targetLanguage": "Target language",
@@ -117,7 +130,7 @@
     "sameLanguageTarget": "Source and target languages are the same; automatically adjusted the target to",
     "sameLanguageSource": "Source and target languages are the same; automatically adjusted the source to",
     "enterApiKey": "Enter API key or switch to Free API.",
-    "enterApiUrl": "Please configure the API URL in 'More provider settings'.",
+    "enterApiUrl": "Please configure the API URL in 'Translation service settings'.",
     "serviceUnavailable": "{service} is temporarily unreachable — check your network and the service address, try again later, or switch to a different translation service.",
     "serviceUnavailableSwitched": "{service} is temporarily unreachable — switched automatically to {fallback}. Check it and switch back in settings if you want to keep using it.",
     "noFileUploaded": "Please upload a file to process first.",
@@ -125,7 +138,6 @@
     "noSourceText": "Please enter or paste text content.",
     "textExtracted": "Text extracted, ",
     "sourceArea": "Input area",
-    "resultArea": "Result area",
     "translationMode": "Translation mode",
     "textProcessed": "Processing complete",
     "updateCount": "Updated entries",
@@ -141,6 +153,9 @@
     "replaceText": "Replace text",
     "generateJson": "Generate JSON",
     "exportSettingTooltip": "Export configuration to file",
+    "exportSettingsShare": "Export shareable settings",
+    "exportSettingsBackup": "Back up with credentials",
+    "exportSettingsBackupWarning": "This file contains API keys and connection settings in plain text. Keep it private.",
     "importSettingTooltip": "Import configuration from file",
     "exportSettingSuccess": "Settings exported",
     "exportSettingError": "Export failed, please retry",
@@ -191,7 +206,7 @@
     "apiStatusFailed": "Connection failed",
     "apiStatusTimeout": "Connection timed out",
     "testConnection": "Test connection",
-    "moreProviderSettings": "More provider settings",
+    "translationServiceSettings": "Translation service settings",
     "networkUnavailable": "Translation service is temporarily unreachable — could be a network issue or the service is having a hiccup. Please try again later, or switch to a different translation service.",
     "translationTimeout": "Translation request timed out — could be a slow network or the service is taking too long to respond. Please try again later, or switch to a different translation service.",
     "translationTimeoutLocal": "Local model translation timed out. Common causes: concurrency higher than your local server's parallel slots, so requests queue there until they time out; or the model stuck in a repeat loop (usually a wrong source language). Lower this service's \"Call parameters → Concurrent lines\", or raise \"Advanced settings → Timeout\", and make sure the selected source language matches the actual text.",
@@ -221,14 +236,12 @@
     "errorHint429": "Rate limit exceeded, please retry later",
     "errorHint456": "Translation quota exhausted for this billing period",
     "errorHint5xx": "Server error, please retry later",
-    "errorHintRelay": "Network error (possibly CORS) — enable \"API relay\" under \"More provider settings\"",
-    "errorHintRelay403": "The API returned 403 Forbidden — enable \"API relay\" under \"More provider settings\"",
+    "errorHintRelay": "Network error (possibly CORS) — enable \"API relay\" under \"Translation service settings\"",
+    "errorHintRelay403": "The API returned 403 Forbidden — enable \"API relay\" under \"Translation service settings\"",
     "errorHintCors": "Can't reach this endpoint — check the address, and make sure the service allows cross-origin requests (CORS). Self-hosted gateways and local models have to enable it themselves, or use your own API relay",
     "errorHintGeminiKey": "Cannot reach Gemini: check your network first (some networks cannot reach Google services directly). If the network is fine, Google has been rejecting unrestricted API keys since June 19, 2026 — regenerate your key in AI Studio (restricted by default) or add a Gemini API restriction to the old key in Google Cloud Console",
     "rateLimitCooldown": "Rate limited — pausing briefly, will retry automatically",
     "faqHeading": "FAQ",
-    "homeIndexEyebrow": "Index",
-    "homeCategoryEyebrow": "{n} categories",
     "openNavigation": "Open navigation",
     "goHome": "Go to homepage",
     "primaryNav": "Primary navigation",
@@ -240,7 +253,24 @@
     "selectLanguage": "Select language",
     "noMatchFound": "No match",
     "backToTop": "Back to top",
-    "exportOptions": "Export options"
+    "exportOptions": "Export options",
+    "searchToolsPlaceholder": "Search tools or formats (SRT, Markdown, JSON)...",
+    "quickJump": "Quick jump",
+    "recentTools": "Recently used",
+    "pinnedTools": "Pinned",
+    "pinTool": "Pin tool",
+    "unpinTool": "Unpin tool",
+    "featuredTranslation": "AI Translation",
+    "trustOpenSource": "Free & open source",
+    "trustLocalFirst": "Local browser processing",
+    "trustMultiEngine": "30+ AI engines",
+    "footerTagline": "Free & open source · Processing runs locally in your browser",
+    "commandPaletteHint": "↑↓ Navigate · Enter Open · Esc Close",
+    "progressProbing": "Checking connection…",
+    "progressRateLimited": "Rate limited, pausing…",
+    "resumeTranslation": "Resume translation",
+    "retranslate": "Translate again",
+    "batchFilesExported": "{count} files exported"
   },
   "SubtitleTranslator": {
     "clientDescription": "Upload subtitles or paste content. Select target language for fast translation. Supports batch processing and retains timelines.",
@@ -276,8 +306,11 @@
     "assStyleTitle": "ASS style settings",
     "assPresetLabel": "Preset",
     "assPresetDefault": "Default",
+    "assPresetBilingual": "Dual-tone",
     "assPresetLarge": "Large",
     "assPresetCinematic": "Cinematic",
+    "assPresetAnime": "Anime blue",
+    "assPresetStreaming": "Streaming",
     "assPresetBoxed": "Boxed",
     "assPresetCustom": "Custom",
     "assGlobalGroup": "Global",
@@ -313,7 +346,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Latin / Cyrillic / Greek"
-    }
+    },
+    "subtitleCueCount": "{count} cues",
+    "outputModeLabel": "Output mode",
+    "bilingualOrderLabel": "Bilingual order",
+    "bilingualFormatLabel": "Bilingual format",
+    "assNativeModeLabel": "Native ASS style",
+    "reviewSearchPlaceholder": "Search source or translation...",
+    "reviewEditedCount": "{count} edited",
+    "reviewOnlyEdited": "Edited only ({count})",
+    "reviewResetRow": "Reset line",
+    "liveJumpLatest": "Jump to latest",
+    "viewRawSubtitle": "Subtitle source",
+    "liveCollapse": "Collapse",
+    "liveExpand": "Expand"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Configuration reset to defaults",
@@ -323,7 +369,6 @@
     "resetCache": "Clear cache",
     "resetCacheSuccess": "Translation cache cleared",
     "resetCacheFail": "Failed to clear translation cache",
-    "resetConfig": "Reset defaults",
     "testConfig": "Test API",
     "testConfigTooltip": "Verify current API configuration",
     "testConfigSuccess": "API config valid",
@@ -359,7 +404,7 @@
     "delayTime": "Delay time",
     "delayTimeExtra": "Wait time between consecutive requests. Increase it when you keep hitting rate limits",
     "useRelay": "API relay",
-    "useRelayTooltip": "Enable API relay if you encounter CORS or 403 errors. Requests then travel through the relay on the way to the provider — it forwards without storing anything.",
+    "useRelayTooltip": "When enabled, the translation request goes through the relay before reaching the provider.",
     "useRelayCustomUrl": "Custom endpoint in use: the built-in public relay only forwards endpoints it declares, so this address is never sent there — requests go direct. To relay a custom endpoint, turn this on and enter your own relay address below.",
     "useRelayLocalOnly": "Local or private-network address: only this computer can reach it, so a relay can never help — the switch has no effect on this endpoint.",
     "relayBase": "Relay address",
@@ -368,7 +413,6 @@
     "reasoningEffort": "Reasoning effort",
     "reasoningEffortExtra": "Off disables thinking (default); enabling is usually more accurate but slower and uses more tokens. Custom models also offer Auto = follow the model's built-in default (use only if Off triggers an API error).",
     "reasoningEffortNoOff": "This provider does not support turning reasoning off — Min sends its lowest level, which still reasons and still bills. Higher levels are usually more accurate but slower and costlier. Custom models also offer Auto = follow the model's own default.",
-    "presetSelect": "Select preset",
     "presetSave": "Save as new preset",
     "presetDelete": "Delete current preset",
     "presetNamePlaceholder": "Preset name (e.g. subtitles / technical docs)",
@@ -391,9 +435,12 @@
     "globalPrompts": "LLM prompts (global)",
     "globalPromptsExtra": "All LLM services share these prompts; switching services will not reset them",
     "credentialsGroup": "Credentials",
-    "modelGroup": "Model",
     "callParamsGroup": "Call parameters",
-    "temperature": "Temperature"
+    "temperature": "Temperature",
+    "serviceConfigTab": "Service config",
+    "searchProviders": "Search providers...",
+    "filterAll": "All",
+    "noMatchingProviders": "No matching providers"
   },
   "tools": {
     "subtitleTranslator": {
@@ -403,28 +450,20 @@
       "metaDescription": "AI subtitle translator SRT, ASS, SSA, VTT, SBV, LRC. 30+ engines: DeepSeek, Claude, GPT, DeepL. 130+ languages, timecodes, bilingual.",
       "faq": [
         {
+          "q": "How do I translate SRT into bilingual subtitles and keep the timing?",
+          "a": "Choose Bilingual and your target language, then export as SRT. Each cue contains the original and translated text and follows the source timing. Upload the SRT in YouTube Studio to publish it on YouTube."
+        },
+        {
           "q": "Which subtitle formats are supported? Can it translate SRT, ASS, SSA, VTT, SBV, and LRC?",
           "a": "Six formats supported: SRT, ASS, SSA, VTT, SBV, and LRC. SRT/VTT fit YouTube, HTML5 players, and creator dashboards (export YouTube captions with yt-dlp); ASS/SSA fits Aegisub and anime fansubs, with line-leading position tags (e.g. \\\\an8) auto-restored after translation; SBV is the native export format of YouTube Studio's caption editor; LRC fits music lyrics. File encoding (UTF-8 / UTF-16 / GBK / Shift-JIS) is auto-detected via jschardet. Complex inline ASS effect tags (colors, animation, karaoke) are simplified during translation."
         },
         {
-          "q": "Should I use machine translation or AI/LLM translation for subtitles? Which is best quality, which is cheapest?",
-          "a": "For low cost, use machine translation; for quality, use an AI/LLM. Machine translation (MT) is cheap or free but reads flat for dialogue: Google free tier costs nothing (long inputs get truncated); DeepL is top tier for European languages; Qwen-MT and Azure Translate are similar. AI/LLM bills per token but reads noticeably more natural — DeepSeek is the value pick for whole-season batches; Claude Sonnet or GPT-6 give the most natural dialogue; Gemini's 1M-token context handles book-length subtitles. Engine configs are shared with [JSON Translator](../json-translate) and [Markdown Translator](../md-translator)."
-        },
-        {
-          "q": "How do I create bilingual subtitles for YouTube or language learning?",
-          "a": "Select 'Bilingual' mode with your target language. Position translation above (for learning — focus on translation) or below (for consumption — primary is original). Export as ASS for colored dual-language subtitles, embed in Premiere/DaVinci Resolve, or upload to YouTube community subs, Vimeo, or any player supporting ASS format."
-        },
-        {
-          "q": "How many subtitle files can I batch translate at once? What about a whole season of episodes?",
-          "a": "Batch upload an entire season's subtitles for simultaneous translation with no hard file limit (actual limit depends on your translation engine's concurrency and API quota). Each file translates and caches independently (IndexedDB), so refreshing the page doesn't lose translated files. For shared terminology across episodes (character names, place names), put a glossary in the System Prompt — all files share the same context, ensuring consistent translations across the entire season."
-        },
-        {
           "q": "How do I preserve names, brands, and proper nouns in subtitles so they aren't mistranslated?",
-          "a": "Add a glossary in the System Prompt; AI/LLM engines will respect it. Example: \"Keep verbatim: iPhone, OpenAI, Premiere, person name John Smith.\" Especially recommended for TV series — all episodes share the same term dictionary, so the protagonist doesn't get called one name in episode 1 and a different one in episode 8. Machine translation (Google, DeepL, Qwen-MT) doesn't accept prompt customization, requires manual post-processing."
+          "a": "Enable glossary. Terms are grouped by target language: switch the language above to edit, and only the active target language's terms apply during translation. Once a term is added, its source word is automatically rendered as the specified translation — no need to put the glossary in your system prompt"
         },
         {
-          "q": "How do I convert SRT to VTT or ASS? Do I need a separate subtitle format converter?",
-          "a": "No separate tool needed. Pick your target language and export format during translation for one-click conversion: SRT ↔ VTT, SRT/VTT → ASS, plus bilingual ASS/SRT output. VTT-to-SRT auto-handles inline <c.classname> tags and <00:00:06.040> karaoke timestamps; ASS conversion preserves \\an8 position tags with default styling. Note: identical source and target language are blocked by validation, so format conversion currently requires an actual translation pass."
+          "q": "Which subtitle formats can I export?",
+          "a": "For SRT or VTT input, bilingual export supports ASS and SRT. Translation-only export keeps the source format."
         },
         {
           "q": "Can I convert subtitles to plain-text scripts? Or export only specific lines?",
@@ -432,16 +471,16 @@
         },
         {
           "q": "How do I fix subtitle timing mismatch or encoding (□□□) issues after translation?",
-          "a": "The tool only translates text and never modifies timecodes. Timing mismatches after translation usually stem from framerate inconsistencies (23.976 vs 25 fps) in the source — fix with Aegisub or Subtitle Edit. For encoding, jschardet auto-detects UTF-8/UTF-16/GBK/Shift-JIS; if detection fails it defaults to UTF-8, so re-save source as UTF-8 via Notepad++ or VS Code before uploading."
+          "a": "Exports follow the source timing and may normalize timecodes. ASS uses hundredths of a second. If the file encoding cannot be detected, save the file as UTF-8 and try again."
         },
         {
           "q": "Are subtitle files uploaded to your server? Is it private and secure?",
-          "a": "Fully client-side: subtitle file reading, parsing, and translation requests all happen in your browser — original content never touches our servers. LLM engine requests go directly from your browser to your configured API endpoint (OpenAI, DeepSeek, etc.), and API keys are stored only in local browser storage. Translation cache uses browser IndexedDB and persists across sessions."
+          "a": "The browser reads and parses the file. Subtitle text and any required API key are sent to the selected service. If you use a built-in proxy or a custom relay, it also receives them. The translation cache is stored in this browser’s IndexedDB."
         }
       ],
       "features": [
         "Supports SRT, ASS, SSA, VTT, SBV, LRC subtitle formats, preserving ASS position tags (\\\\an8 etc.) after translation",
-        "Timecodes untouched — tool only translates text, original timing preserved",
+        "Exports follow the source timing",
         "UTF-8/UTF-16/GBK encoding auto-detection",
         "Bilingual subtitle position: above (learning) or below (viewing)",
         "30+ translation engines: Google free, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -474,7 +513,7 @@
     },
     "dataBatch": {
       "title": "Batch Data Processor",
-      "description": "Excel batch data processing — dedup, column extraction, text merge, custom rules chained in sequence"
+      "description": "Paste table data to deduplicate by the first two columns and extract the third. When the second column is Approved, the third column is also used to identify duplicates."
     },
     "textJoiner": {
       "title": "Text Joiner",
@@ -514,7 +553,7 @@
     },
     "dataParserImgPrompt": {
       "title": "IMGPrompt Data Gen",
-      "description": "Batch generate IMGPrompt JSON data"
+      "description": "Batch generate and preview IMGPrompt JSON tag libraries"
     },
     "textDiff": {
       "title": "Text Diff",
@@ -544,7 +583,7 @@
     "title": "ToolsByAI | Free Open Source AI Translation & Data Tools",
     "description": "ToolsByAI: 20 free open-source tools for subtitle, Markdown, JSON i18n translation and text/JSON batch processing. 30+ AI engines.",
     "homeTitle": "ToolsByAI Toolset",
-    "homeDescription": "20 tools for translation, text, JSON, and data conversion. Boost efficiency for developers and creators.",
+    "homeDescription": "Work through text and files in batches, saving time on line-by-line edits and repeated copying and pasting.",
     "ogTitle": "ToolsByAI | Free Open Source AI Translation & Data Tools",
     "ogDescription": "ToolsByAI: 20 free open-source tools for subtitle, Markdown, JSON i18n translation and text/JSON batch processing. 30+ AI engines."
   },
@@ -709,7 +748,6 @@
   },
   "NotFound": {
     "title": "Page not found",
-    "description": "The page you visited doesn't exist or has been moved.",
-    "goHome": "Back to home"
+    "description": "The page you visited doesn't exist or has been moved."
   }
 }

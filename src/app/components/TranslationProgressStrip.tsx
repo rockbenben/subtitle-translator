@@ -1,9 +1,11 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import { Button, ConfigProvider, Progress, Typography, theme } from "antd";
-import { CloseOutlined } from "@ant-design/icons";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, ConfigProvider, Progress, Tooltip, Typography, theme } from "antd";
+import { CheckCircleFilled, CloseOutlined, ExclamationCircleFilled, PlayCircleOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
+import type { BatchRunSummary, RunContextInfo } from "@/app/hooks/useTranslationProgress";
+import styles from "./translationProgress.module.css";
 
 const { Text } = Typography;
 
@@ -14,6 +16,8 @@ interface TranslationProgressStripProps {
   percent: number;
   /** Cancel the in-flight run (requestCancel from the hook) */
   onCancel?: () => void;
+  /** Resume or re-run when stopped */
+  onResume?: () => void;
   /** Dismiss the held DONE / STOPPED state (resets progress so the strip closes) */
   onDismiss?: () => void;
   /**
@@ -44,133 +48,279 @@ interface TranslationProgressStripProps {
    * 就是在陈述一件没发生的事,而失败面板此时又是空的(没有解释、没有重试入口)。
    */
   lineFailures?: boolean;
+  cancelled?: boolean;
+  /** Current phase, file, target language and timing from useTranslationProgress */
+  runContext?: RunContextInfo;
+  /** Localized display label for the currently active target language */
+  currentLangLabel?: string;
+  /** Multi-file batch completion summary */
+  batchSummary?: BatchRunSummary | null;
+  /** Embedded live results slot rendered seamlessly inside the running dock */
+  children?: ReactNode;
 }
 
+const formatElapsed = (sec: number): string => {
+  const safe = Math.max(0, Math.floor(sec));
+  const mins = Math.floor(safe / 60);
+  const rem = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+};
+
 /**
- * 内联翻译进度条 —— 前身是全屏的 TranslationProgressModal,砍掉遮罩改为内联,
- * 是「翻译中界面不再锁死 + 可取消」反馈的落点:进度就长在翻译按钮下方,旁边是
- * 取消按钮,页面其余部分保持可交互。
- *
- * 三态【纯派生】自 (isTranslating, percent) —— 没有内部 state / effect / timer,
- * 完成不会被错过,也不会跟自己竞态:
+ * Craft Studio「一体化翻译运行舱 (Run Dock)」：
+ * 三态纯派生自 (isTranslating, cancelled, percent)，没有跨轮竞态：
  *   running = isTranslating
- *   done    = !isTranslating && percent >= 100
- *   stopped = !isTranslating && 0 < percent < 100   (取消,或整轮失败)
- *   showing = isTranslating || percent > 0
+ *   done    = !isTranslating && !cancelled && percent >= 100
+ *   stopped = !isTranslating && (cancelled || (0 < percent < 100))
+ *   showing = isTranslating || stopped || percent > 0
  *
- * stopped 是这条 strip 的要点:**取消后它不消失,而是变成一张续跑凭据** ——
- * 停在第几行、还能不能续,都留在原地。逐行缓存本来就是断点,但那件事此前只在
- * 一闪而过的 toast 里说过一次,界面上不留痕,用户没有理由相信「再点一次不会
- * 从头再来」。done / stopped 都保持到用户点 ✕(onDismiss 复位进度即关闭)。
+ * 运行中支持阶段感知（检测 / 翻译 / 限流冷却）、当前文件与语种胶囊、轻量计时器，
+ * 并可作为容器承接实时译文流；停止态直接作为可操作续跑凭据，保留缓存承诺与一键续跑。
  */
-const TranslationProgressStrip = ({ isTranslating, percent, onCancel, onDismiss, resumable = true, multiLanguageMode = false, targetLanguageCount = 0, currentCount, totalCount, failed = false, lineFailures = false }: TranslationProgressStripProps) => {
+const TranslationProgressStrip = ({
+  isTranslating,
+  percent,
+  onCancel,
+  onResume,
+  onDismiss,
+  resumable = true,
+  multiLanguageMode = false,
+  targetLanguageCount = 0,
+  currentCount,
+  totalCount,
+  failed = false,
+  lineFailures = false,
+  cancelled = false,
+  runContext,
+  currentLangLabel,
+  batchSummary,
+  children,
+}: TranslationProgressStripProps) => {
   const t = useTranslations("common");
   const { token } = theme.useToken();
+  const [elapsedTick, setElapsedTick] = useState<{ startedAt: number; sec: number } | null>(null);
 
-  const done = !isTranslating && percent >= 100;
-  const stopped = !isTranslating && percent > 0 && percent < 100;
-  // 跑完但有软失败:进度上是 100%(每行都试过了),结果上不是成功 —— 绿色
-  // 的「翻译完成」会盖过下方失败面板。降级成琥珀 + 明说几行没成。
+  const startedAt = runContext?.startedAt;
+  useEffect(() => {
+    if (!isTranslating || !startedAt) return;
+    const timer = setInterval(() => {
+      setElapsedTick({ startedAt, sec: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isTranslating, startedAt]);
+  const liveElapsedSec = isTranslating && startedAt && elapsedTick?.startedAt === startedAt ? elapsedTick.sec : 0;
+
+  const done = !isTranslating && !cancelled && percent >= 100;
+  const stopped = !isTranslating && (cancelled || (percent > 0 && percent < 100));
   const doneWithFailures = done && failed;
-  if (!isTranslating && percent <= 0) return null;
+
+  if (!isTranslating && !stopped && percent <= 0) return null;
 
   // Show at least 1% once translation has kicked off, so the bar moves even
   // while the first batch is still in-flight and no lines have returned yet.
   const displayPercent = percent >= 100 ? 100 : percent > 0 ? Math.min(Math.max(1, Math.floor(percent)), 99) : 0;
   const hasCountInfo = typeof currentCount === "number" && typeof totalCount === "number" && totalCount > 0;
-  const accent = doneWithFailures || stopped ? token.colorWarning : done ? token.colorSuccess : token.colorPrimary;
-  const marker = doneWithFailures ? "INCOMPLETE" : done ? "DONE" : stopped ? "STOPPED" : "IN PROGRESS";
-  const headline = doneWithFailures ? (lineFailures ? t("translateDonePartial") : t("translateDoneIncomplete")) : done ? t("translateDone") : stopped ? t("translationStopped") : t("translating");
-  // 副文案分两种承诺,都只在缓存开着时说 —— 缓存关掉就没有断点,别撒谎。
-  // 运行中:先给出取消的底气;停下后:告诉他怎么续。
-  const subline = !resumable ? null : stopped ? t("resumeFromCache") : !done ? t("cancelKeepsProgress") : null;
+  const phase = runContext?.phase ?? (isTranslating ? "translating" : "idle");
+  const isRateLimited = isTranslating && phase === "rateLimited";
+  const isProbing = isTranslating && phase === "probing";
 
-  const monoCaps: CSSProperties = { fontSize: 11, letterSpacing: "0.18em", textTransform: "uppercase" };
+  const stateAttr = doneWithFailures ? "incomplete" : done ? "done" : stopped ? "stopped" : "running";
+  const accent = doneWithFailures || stopped || isRateLimited ? token.colorWarning : done ? token.colorSuccess : token.colorPrimary;
+
+  const headline = doneWithFailures
+    ? lineFailures
+      ? t("translateDonePartial")
+      : t("translateDoneIncomplete")
+    : done
+      ? t("translateDone")
+      : stopped
+        ? t("translationStopped")
+        : isProbing
+          ? t("progressProbing")
+          : isRateLimited
+            ? t("progressRateLimited")
+            : t("translating");
+
+  const hasFileContext = Boolean(runContext?.fileName && runContext.totalFiles && runContext.totalFiles > 1);
+  const hasMultiLangIndex = Boolean(currentLangLabel && runContext?.targetCount && runContext.targetCount > 1);
+  const showLangFallback = isTranslating && !hasMultiLangIndex && multiLanguageMode && targetLanguageCount > 0;
+
+  const elapsedDisplaySec = isTranslating ? (liveElapsedSec >= 1 ? liveElapsedSec : 0) : (runContext?.elapsedSec ?? 0);
+
+  // 结束态（完成或部分失败）：收成紧凑的一行 Craft Studio 状态条。
+  // 跑完但有软失败：不留任何「已完成」的信号（无进度条、无百分比、无计数、无任何数字），
+  // 避免与下方 TranslateFailurePanel 的计数和行动重复或自相矛盾。
+  if (done) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-state={stateAttr}
+        className={styles.dockCompact}
+        style={{
+          borderColor: doneWithFailures ? token.colorWarningBorder : token.colorSuccessBorder,
+          borderInlineStart: `3px solid ${accent}`,
+          marginTop: 12,
+        }}>
+        <span className={styles.compactMain}>
+          {doneWithFailures ? (
+            <ExclamationCircleFilled aria-hidden style={{ color: token.colorWarning, fontSize: 15, flexShrink: 0 }} />
+          ) : (
+            <CheckCircleFilled aria-hidden style={{ color: token.colorSuccess, fontSize: 15, flexShrink: 0 }} />
+          )}
+          <Text strong style={{ fontSize: 13 }}>
+            {headline}
+          </Text>
+          {!doneWithFailures && (
+            <span className={styles.contextPills}>
+              <span dir="ltr" className={styles.contextPill}>
+                <span className={styles.pillCount}>100%</span>
+              </span>
+              {hasCountInfo && (
+                <span dir="ltr" className={styles.contextPill}>
+                  <span className={styles.pillCount}>
+                    {currentCount} / {totalCount}
+                  </span>
+                </span>
+              )}
+              {elapsedDisplaySec > 0 && (
+                <span dir="ltr" className={styles.contextPill}>
+                  <span className={styles.pillCount}>{formatElapsed(elapsedDisplaySec)}</span>
+                </span>
+              )}
+              {batchSummary && batchSummary.totalFiles > 1 && (
+                <span className={styles.contextPill}>{t("batchFilesExported", { count: batchSummary.succeededFiles })}</span>
+              )}
+            </span>
+          )}
+        </span>
+        {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={t("dismiss")} style={{ flexShrink: 0 }} />}
+      </div>
+    );
+  }
+
+  const hintText = isRateLimited
+    ? t("rateLimitCooldown")
+    : !resumable
+      ? null
+      : stopped
+        ? t("resumeFromCache")
+        : t("cancelKeepsProgress");
 
   return (
     <div
       role="status"
       aria-live="polite"
+      data-state={stateAttr}
+      className={styles.dock}
       style={{
-        border: `1px solid ${stopped || doneWithFailures ? token.colorWarningBorder : token.colorBorderSecondary}`,
-        borderRadius: token.borderRadiusLG,
-        background: token.colorBgContainer,
-        padding: "12px 14px",
+        borderColor: stopped || isRateLimited ? token.colorWarningBorder : undefined,
+        borderInlineStart: `3px solid ${accent}`,
         marginTop: 12,
       }}>
-      {/* 结束且有失败:这条 strip 收成【一行状态标记】。
-          进度在这一刻已经没有职责了 —— 结果与行动都归下方的失败面板(它就在
-          十几像素外,已经说了「翻译失败 N 行」和怎么办)。而进度条本身是喊
-          「全完成了」最大声的元素:去掉百分比数字后,满格的琥珀色长条照样在
-          说同一句谎。计数也不在这里重复,免得同屏两处报同一个数;右上角那个
-          ✕ 就只有「关闭」一个含义。 */}
-      {!doneWithFailures && (
-        <>
-          {/* Status marker + count */}
-          <div className="font-mono flex items-center justify-between" style={{ ...monoCaps, color: token.colorTextTertiary, marginBottom: 10 }} aria-live="off">
-            <span className="flex items-center" style={{ gap: 7 }}>
-              {/* Static status marker — the bar's `active` shimmer carries the motion. */}
-              <span aria-hidden style={{ width: 7, height: 7, background: accent, display: "inline-block" }} />
-              {marker}
-              <span className="font-display" style={{ fontSize: 15, fontWeight: 700, letterSpacing: 0, textTransform: "none", color: done ? token.colorSuccess : token.colorText, fontVariantNumeric: "tabular-nums" }}>
-                {displayPercent}%
-              </span>
-            </span>
-            {hasCountInfo && (
-              // dir=ltr: `12 / 40` has no strong directional character at all, so it
-              // takes the paragraph's base direction — and as a flex item this span IS
-              // its own paragraph, so /ar rendered it `40 / 12`. The same digits read
-              // fine when an LTR word precedes them in the same paragraph (measured),
-              // which is what makes this class of bug hide in every other counter.
-              <span dir="ltr">
-                <span style={{ color: token.colorText }}>{currentCount}</span>
-                <span style={{ opacity: 0.5 }}> / {totalCount}</span>
-              </span>
-            )}
-          </div>
-
-          <Progress percent={displayPercent} status={done ? "success" : stopped ? "normal" : "active"} strokeColor={stopped ? token.colorWarning : undefined} showInfo={false} strokeLinecap="butt" size={{ height: 6 }} style={{ marginBottom: 0, lineHeight: 1 }} />
-        </>
-      )}
-
-      {/* Localized status line + cancel / dismiss */}
-      <div className="flex items-start justify-between" style={{ marginTop: doneWithFailures ? 0 : 10, gap: 12 }}>
-        <span className="flex flex-col" style={{ gap: 2, minWidth: 0 }}>
-          <span className="flex items-baseline flex-wrap" style={{ gap: 8 }}>
-            {doneWithFailures && (
-              <span className="font-mono flex items-center" style={{ ...monoCaps, color: token.colorWarning, gap: 7, alignSelf: "center" }}>
-                <span aria-hidden style={{ width: 7, height: 7, background: accent, display: "inline-block" }} />
-                {marker}
-              </span>
-            )}
-            <Text strong style={{ fontSize: 13 }}>
+      <div className={styles.dockBody}>
+        <div className={styles.headerRow}>
+          <span className={styles.titleGroup}>
+            <span
+              aria-hidden
+              className={`${styles.statusDot}${isTranslating ? ` ${styles.statusDotPulse}` : ""}`}
+              style={{ background: accent }}
+            />
+            <Text strong style={{ fontSize: 13.5 }}>
               {headline}
             </Text>
-            {isTranslating && multiLanguageMode && targetLanguageCount > 0 && (
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                {t("multiTranslating")} <Text strong>{targetLanguageCount}</Text>
-              </Text>
+            {(hasFileContext || hasMultiLangIndex || showLangFallback || (stopped && currentLangLabel)) && (
+              <span className={styles.contextPills}>
+                {hasFileContext && runContext?.fileName && (
+                  <Tooltip title={runContext.fileName}>
+                    <span className={`${styles.contextPill} ${styles.filePill}`}>
+                      <span className={styles.filePillName}>{runContext.fileName}</span>
+                      <span dir="ltr" className={styles.pillCount}>
+                        {runContext.fileIndex}/{runContext.totalFiles}
+                      </span>
+                    </span>
+                  </Tooltip>
+                )}
+                {hasMultiLangIndex && currentLangLabel && (
+                  <span className={styles.contextPill}>
+                    <span>{currentLangLabel}</span>
+                    <span dir="ltr" className={styles.pillCount}>
+                      {runContext?.targetIndex}/{runContext?.targetCount}
+                    </span>
+                  </span>
+                )}
+                {!hasMultiLangIndex && stopped && currentLangLabel && (
+                  <span className={styles.contextPill}>{currentLangLabel}</span>
+                )}
+                {showLangFallback && (
+                  <span className={styles.contextPill}>
+                    <span>{t("multiTranslating")}</span>
+                    <span dir="ltr" className={styles.pillCount}>
+                      {targetLanguageCount}
+                    </span>
+                  </span>
+                )}
+              </span>
             )}
           </span>
-          {subline && (
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {subline}
-            </Text>
-          )}
-        </span>
-        {/* 取消【不是】危险动作 —— 已译内容全在缓存里,再点一次就续上。用 danger
-            红会让它读成「放弃/销毁」,与这条 strip 想传达的意思正好相反。
-            autoInsertSpace:false 挡掉 antd 给两字中文按钮插的那个空格(「取 消」)。*/}
-        {isTranslating
-          ? onCancel && (
-              <ConfigProvider button={{ autoInsertSpace: false }}>
-                <Button size="small" onClick={onCancel} style={{ flexShrink: 0 }}>
-                  {t("cancel")}
-                </Button>
-              </ConfigProvider>
-            )
-          : onDismiss && <Button size="small" type="text" icon={<CloseOutlined />} onClick={onDismiss} aria-label={t("dismiss")} style={{ flexShrink: 0 }} />}
+
+          <span dir="ltr" className={styles.metricsGroup} aria-live="off">
+            <span className={`${styles.percentText} font-display`} style={{ color: token.colorText }}>
+              {displayPercent}%
+            </span>
+            {hasCountInfo && (
+              <span className={styles.counterText}>
+                {currentCount} / {totalCount}
+              </span>
+            )}
+            {isTranslating && elapsedDisplaySec >= 1 && (
+              <span className={styles.elapsedText}>{formatElapsed(elapsedDisplaySec)}</span>
+            )}
+          </span>
+        </div>
+
+        <div className={styles.progressWrap}>
+          <Progress
+            percent={displayPercent}
+            status={stopped || isRateLimited ? "normal" : "active"}
+            strokeColor={stopped || isRateLimited ? token.colorWarning : token.colorPrimary}
+            showInfo={false}
+            strokeLinecap="round"
+            size={{ height: 6 }}
+            style={{ marginBottom: 0, lineHeight: 1 }}
+          />
+        </div>
+
+        {(hintText || (isTranslating && onCancel) || (stopped && (onResume || onDismiss))) && (
+          <div className={styles.footerRow}>
+            {hintText ? <span className={styles.hintText}>{hintText}</span> : <span />}
+            <span className={styles.actions}>
+              {isTranslating ? (
+                onCancel && (
+                  // 取消【不是】危险动作 —— 已译内容全在缓存里，再点一次就续上。
+                  // autoInsertSpace:false 挡掉 antd 给两字中文按钮插的空格（「取 消」)。
+                  <ConfigProvider button={{ autoInsertSpace: false }}>
+                    <Button size="small" onClick={onCancel}>
+                      {t("cancel")}
+                    </Button>
+                  </ConfigProvider>
+                )
+              ) : (
+                <>
+                  {onResume && (
+                    <Button type="primary" size="small" icon={<PlayCircleOutlined aria-hidden />} onClick={onResume}>
+                      {resumable ? t("resumeTranslation") : t("retranslate")}
+                    </Button>
+                  )}
+                  {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={t("dismiss")} />}
+                </>
+              )}
+            </span>
+          </div>
+        )}
       </div>
+
+      {isTranslating && children && <div className={styles.liveSlot}>{children}</div>}
     </div>
   );
 };

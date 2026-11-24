@@ -15,7 +15,7 @@
     "presetEmptyHint": "Chưa có bảng thuật ngữ — nhấn + để tạo",
     "presetNew": "Bảng thuật ngữ mới",
     "presetRename": "Đổi tên",
-    "presetDelete": "Xóa",
+    "presetDelete": "Xóa bảng thuật ngữ",
     "presetDeleteConfirm": "Xóa bảng thuật ngữ này?",
     "presetNamePlaceholder": "Tên bảng thuật ngữ (ví dụ: tên bộ phim)",
     "edit": "Chỉnh sửa thuật ngữ",
@@ -50,14 +50,27 @@
     "ignoredSourceLangCodes": "Đã bỏ qua các mã ngôn ngữ đích trùng với ngôn ngữ nguồn: {codes}",
     "partialExportFailed": "Xuất một số ngôn ngữ thất bại: {items}",
     "userGuide": "Hướng Dẫn Sử Dụng",
-    "apiKeyPrivacy": "Chỉ được lưu trong trình duyệt này, không bao giờ đồng bộ lên máy chủ.",
+    "apiKeyPrivacy": "Khóa được lưu trong trình duyệt này và gửi đến dịch vụ đã chọn. Nếu dùng máy chủ trung chuyển, máy chủ đó cũng nhận khóa và văn bản.",
     "dragAndDropText": "Nhấp hoặc kéo tệp vào đây để tải lên",
+    "dropFilesHere": "Thả tệp vào đây",
+    "uploadFile": "Tải lên",
     "supportedFormats": "Định dạng hỗ trợ:",
+    "unsupportedFileFormat": "Định dạng tệp không được hỗ trợ: {files} (định dạng hỗ trợ: {formats})",
     "configuration": "Cấu hình",
     "operation": "Thao tác",
     "optional": "Tùy chọn",
     "pleaseWait": "Vui lòng đợi...",
-    "pasteUploadContent": "Hoặc nhập/dán văn bản vào đây",
+    "batchProcessing": "Đang xử lý {current}/{total}: {fileName}",
+    "batchResult": "Đã xử lý xong lô. Đã xuất {exported}/{total} tệp.",
+    "browserDownloadRequested": "Đã gửi tới trình duyệt để tải xuống: {fileName}",
+    "emptyResult": "Đã xử lý xong. Kết quả trống.",
+    "loadExample": "Tải ví dụ",
+    "fileEncoding": "Bảng mã tệp",
+    "resetDefaults": "Khôi phục mặc định",
+    "selectPreset": "Chọn cài đặt sẵn",
+    "lineCount": "{count} dòng",
+    "apiKey": "Khóa API",
+    "pasteUploadContent": "Nhập hoặc dán văn bản, hoặc kéo thả tệp vào đây",
     "example": "Ví dụ",
     "sourceLanguage": "Ngôn ngữ nguồn",
     "targetLanguage": "Ngôn ngữ đích",
@@ -113,7 +126,7 @@
     "sameLanguageTarget": "Ngôn ngữ nguồn và đích giống nhau; đích tự động điều chỉnh thành",
     "sameLanguageSource": "Ngôn ngữ nguồn và đích giống nhau; nguồn tự động điều chỉnh thành",
     "enterApiKey": "Nhập khóa API hoặc chuyển sang API Miễn phí.",
-    "enterApiUrl": "Vui lòng cấu hình URL API trong \"Thêm cài đặt Provider\".",
+    "enterApiUrl": "Vui lòng cấu hình URL API trong \"Cài đặt dịch vụ dịch thuật\".",
     "serviceUnavailable": "Tạm thời không thể kết nối {service} — hãy kiểm tra mạng và địa chỉ dịch vụ, thử lại sau hoặc chuyển sang dịch vụ dịch khác.",
     "serviceUnavailableSwitched": "Tạm thời không thể kết nối {service} — đã tự động chuyển sang {fallback}. Hãy kiểm tra rồi chọn lại trong cài đặt nếu bạn muốn tiếp tục dùng.",
     "noFileUploaded": "Vui lòng tải tệp lên trước.",
@@ -121,13 +134,15 @@
     "noSourceText": "Vui lòng nhập hoặc dán văn bản.",
     "textExtracted": "Đã trích xuất văn bản, ",
     "sourceArea": "Khu vực đầu vào",
-    "resultArea": "Khu vực kết quả",
     "translationMode": "Chế độ dịch",
     "textProcessed": "Xử lý hoàn tất",
     "updateCount": "Mục đã cập nhật",
     "startProcess": "Bắt đầu",
     "result": "Kết quả",
     "exportSettingTooltip": "Xuất cấu hình ra tệp",
+    "exportSettingsShare": "Xuất cài đặt để chia sẻ",
+    "exportSettingsBackup": "Sao lưu kèm thông tin xác thực",
+    "exportSettingsBackupWarning": "Tệp này chứa khóa API và cài đặt kết nối dưới dạng văn bản thuần. Hãy giữ tệp ở nơi riêng tư.",
     "importSettingTooltip": "Nhập cấu hình từ tệp",
     "exportSettingSuccess": "Đã xuất cài đặt",
     "exportSettingError": "Xuất thất bại, vui lòng thử lại",
@@ -178,7 +193,7 @@
     "apiStatusFailed": "Kết nối thất bại",
     "apiStatusTimeout": "Hết thời gian kết nối",
     "testConnection": "Kiểm tra kết nối",
-    "moreProviderSettings": "Thêm cài đặt Provider",
+    "translationServiceSettings": "Cài đặt dịch vụ dịch thuật",
     "format": "Định dạng",
     "formatTooltip": "Định dạng: xóa dòng trống và khoảng trắng đầu/cuối",
     "resultToSource": "Kết quả ➔ Nguồn",
@@ -221,14 +236,12 @@
     "errorHint429": "Vượt quá giới hạn yêu cầu, vui lòng thử lại sau",
     "errorHint456": "Đã hết hạn mức dịch của kỳ này",
     "errorHint5xx": "Lỗi máy chủ, vui lòng thử lại sau",
-    "errorHintRelay": "Lỗi mạng (có thể do CORS) — hãy bật \"Chuyển tiếp API\" trong \"Thêm cài đặt Provider\"",
-    "errorHintRelay403": "API trả về 403 Forbidden — hãy bật \"Chuyển tiếp API\" trong \"Thêm cài đặt Provider\"",
+    "errorHintRelay": "Lỗi mạng (có thể do CORS) — hãy bật \"Chuyển tiếp API\" trong \"Cài đặt dịch vụ dịch thuật\"",
+    "errorHintRelay403": "API trả về 403 Forbidden — hãy bật \"Chuyển tiếp API\" trong \"Cài đặt dịch vụ dịch thuật\"",
     "errorHintCors": "Không thể kết nối tới địa chỉ này — hãy kiểm tra địa chỉ và xem dịch vụ có cho phép yêu cầu khác nguồn (CORS) hay không. Cổng tự dựng và mô hình cục bộ phải tự bật, hoặc dùng Chuyển tiếp API của riêng bạn",
     "errorHintGeminiKey": "Không thể kết nối Gemini: hãy kiểm tra mạng trước (một số mạng không thể truy cập trực tiếp dịch vụ Google). Nếu mạng bình thường, từ 19/06/2026 Google từ chối các API key không giới hạn — hãy tạo lại key trong AI Studio (mặc định đã giới hạn) hoặc thêm giới hạn Gemini API cho key cũ trong Google Cloud Console",
     "rateLimitCooldown": "Đạt giới hạn yêu cầu — tạm dừng một lát rồi tự động thử lại",
     "faqHeading": "Câu hỏi thường gặp",
-    "homeIndexEyebrow": "Mục lục",
-    "homeCategoryEyebrow": "{n} danh mục",
     "openNavigation": "Mở điều hướng",
     "goHome": "Về trang chủ",
     "primaryNav": "Điều hướng chính",
@@ -240,7 +253,24 @@
     "selectLanguage": "Chọn ngôn ngữ",
     "noMatchFound": "Không có kết quả",
     "backToTop": "Lên đầu trang",
-    "exportOptions": "Tùy chọn xuất"
+    "exportOptions": "Tùy chọn xuất",
+    "searchToolsPlaceholder": "Tìm công cụ hoặc định dạng (SRT, Markdown, JSON)...",
+    "quickJump": "Chuyển nhanh",
+    "recentTools": "Dùng gần đây",
+    "pinnedTools": "Đã ghim",
+    "pinTool": "Ghim công cụ",
+    "unpinTool": "Bỏ ghim",
+    "featuredTranslation": "Dịch thuật bằng AI",
+    "trustOpenSource": "Miễn phí & mã nguồn mở",
+    "trustLocalFirst": "Xử lý cục bộ trên trình duyệt",
+    "trustMultiEngine": "30+ mô hình AI",
+    "footerTagline": "Miễn phí & mã nguồn mở · Mọi xử lý diễn ra cục bộ trên trình duyệt",
+    "commandPaletteHint": "↑↓ Chọn · Enter Mở · Esc Đóng",
+    "progressProbing": "Đang kiểm tra kết nối…",
+    "progressRateLimited": "Đạt giới hạn tốc độ, đang tạm dừng…",
+    "resumeTranslation": "Tiếp tục dịch",
+    "retranslate": "Dịch lại",
+    "batchFilesExported": "Đã xuất {count} tệp"
   },
   "SubtitleTranslator": {
     "clientDescription": "Tải lên phụ đề hoặc dán nội dung. Chọn ngôn ngữ đích để dịch nhanh. Hỗ trợ xử lý hàng loạt và giữ nguyên dòng thời gian.",
@@ -276,8 +306,11 @@
     "assStyleTitle": "Cài đặt kiểu ASS",
     "assPresetLabel": "Cài đặt sẵn",
     "assPresetDefault": "Mặc định",
+    "assPresetBilingual": "Hai màu",
     "assPresetLarge": "Lớn",
     "assPresetCinematic": "Điện ảnh",
+    "assPresetAnime": "Anime xanh",
+    "assPresetStreaming": "Phát trực tuyến",
     "assPresetBoxed": "Khung nền",
     "assPresetCustom": "Tùy chỉnh",
     "assGlobalGroup": "Chung",
@@ -313,7 +346,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Latinh / Kirin / Hy Lạp"
-    }
+    },
+    "subtitleCueCount": "{count} dòng phụ đề",
+    "outputModeLabel": "Chế độ xuất",
+    "bilingualOrderLabel": "Thứ tự song ngữ",
+    "bilingualFormatLabel": "Định dạng song ngữ",
+    "assNativeModeLabel": "Kiểu ASS gốc",
+    "reviewSearchPlaceholder": "Tìm văn bản gốc hoặc bản dịch...",
+    "reviewEditedCount": "Đã sửa {count}",
+    "reviewOnlyEdited": "Chỉ hiển thị đã sửa ({count})",
+    "reviewResetRow": "Đặt lại dòng",
+    "liveJumpLatest": "Cuộn xuống mới nhất",
+    "viewRawSubtitle": "Mã nguồn phụ đề",
+    "liveCollapse": "Thu gọn",
+    "liveExpand": "Mở rộng"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Đã đặt lại cấu hình về mặc định",
@@ -323,7 +369,6 @@
     "resetCache": "Xóa bộ nhớ đệm",
     "resetCacheSuccess": "Đã xóa bộ nhớ đệm bản dịch",
     "resetCacheFail": "Không thể xóa bộ nhớ đệm bản dịch",
-    "resetConfig": "Khôi phục mặc định",
     "testConfig": "Kiểm tra API",
     "testConfigTooltip": "Xác minh cấu hình API hiện tại",
     "testConfigSuccess": "Cấu hình API hợp lệ",
@@ -359,7 +404,7 @@
     "delayTime": "Độ trễ",
     "delayTimeExtra": "Thời gian chờ giữa hai yêu cầu liên tiếp. Tăng lên khi thường xuyên bị giới hạn tốc độ",
     "useRelay": "Chuyển tiếp API",
-    "useRelayTooltip": "Bật bộ chuyển tiếp API nếu bạn gặp lỗi CORS hoặc 403. Khi đó yêu cầu đi qua bộ chuyển tiếp tới nhà cung cấp; nó chỉ chuyển tiếp mà không lưu gì.",
+    "useRelayTooltip": "Khi bật, yêu cầu dịch sẽ đi qua máy chủ trung chuyển trước khi đến nhà cung cấp.",
     "useRelayCustomUrl": "Đang dùng endpoint tùy chỉnh: trạm trung chuyển công cộng tích hợp chỉ chuyển tiếp các địa chỉ mà nó khai báo, nên địa chỉ này không bao giờ được gửi đến đó — yêu cầu đi thẳng. Để đi qua trung chuyển, hãy bật công tắc và nhập địa chỉ trung chuyển của riêng bạn bên dưới.",
     "useRelayLocalOnly": "Địa chỉ cục bộ hoặc mạng riêng: chỉ máy này truy cập được, trạm trung chuyển không tới được — công tắc không có tác dụng với endpoint này.",
     "relayBase": "Địa chỉ trung chuyển",
@@ -368,7 +413,6 @@
     "reasoningEffort": "Mức độ suy luận",
     "reasoningEffortExtra": "Off tắt chế độ suy nghĩ (mặc định); bật lên thường chính xác hơn nhưng chậm hơn và tiêu tốn nhiều token hơn. Các mô hình tùy chỉnh còn có Auto = theo mặc định tích hợp của mô hình (chỉ dùng khi Off gây lỗi API).",
     "reasoningEffortNoOff": "Nhà cung cấp này không hỗ trợ tắt suy luận — Min gửi mức thấp nhất của nó, nghĩa là vẫn suy luận và vẫn tính phí. Mức cao hơn thường chính xác hơn nhưng chậm và tốn kém hơn. Mô hình tùy chỉnh còn có Auto = theo mặc định của chính mô hình.",
-    "presetSelect": "Chọn cài đặt sẵn",
     "presetSave": "Lưu như cài đặt sẵn mới",
     "presetDelete": "Xóa cài đặt sẵn hiện tại",
     "presetNamePlaceholder": "Tên cài đặt sẵn (ví dụ: Phụ đề / Tài liệu kỹ thuật)",
@@ -391,9 +435,12 @@
     "globalPrompts": "Prompt LLM (toàn cục)",
     "globalPromptsExtra": "Tất cả dịch vụ LLM dùng chung bộ prompt này; chuyển dịch vụ sẽ không đặt lại chúng",
     "credentialsGroup": "Thông tin xác thực",
-    "modelGroup": "Mô hình",
     "callParamsGroup": "Tham số gọi",
-    "temperature": "Nhiệt độ"
+    "temperature": "Nhiệt độ",
+    "serviceConfigTab": "Cấu hình dịch vụ",
+    "searchProviders": "Tìm nhà cung cấp...",
+    "filterAll": "Tất cả",
+    "noMatchingProviders": "Không tìm thấy nhà cung cấp"
   },
   "tools": {
     "subtitleTranslator": {
@@ -403,28 +450,20 @@
       "metaDescription": "Trình dịch phụ đề SRT, ASS, SSA, VTT, SBV, LRC. 30+ engine: DeepSeek, Claude, GPT, DeepL, Google. 130+ ngôn ngữ, timecode, song ngữ.",
       "faq": [
         {
+          "q": "Làm sao tạo phụ đề song ngữ cho YouTube hoặc học ngoại ngữ?",
+          "a": "Chọn chế độ song ngữ và ngôn ngữ đích, sau đó xuất SRT. Mỗi phụ đề có cả văn bản gốc và bản dịch với mốc thời gian gốc. Để đăng lên YouTube, tải tệp SRT lên trong YouTube Studio."
+        },
+        {
           "q": "Hỗ trợ những định dạng phụ đề nào? SRT, ASS, SSA, VTT, SBV và LRC đều dịch được chứ?",
           "a": "Hỗ trợ sáu định dạng: SRT, ASS, SSA, VTT, SBV và LRC. SRT/VTT phù hợp YouTube, trình phát HTML5 và bảng điều khiển nhà sáng tạo (xuất phụ đề YouTube qua yt-dlp); ASS/SSA phù hợp Aegisub và fansub anime, thẻ vị trí đầu dòng (\\\\an8) được khôi phục sau khi dịch; SBV là định dạng xuất gốc của trình chỉnh sửa phụ đề YouTube Studio; LRC phù hợp tệp lời bài hát. Mã hóa tệp (UTF-8 / UTF-16 / GBK / Shift-JIS) được tự động phát hiện qua jschardet. Các thẻ hiệu ứng inline ASS phức tạp (màu sắc, hoạt ảnh, karaoke) được đơn giản hóa trong quá trình dịch."
         },
         {
-          "q": "Phụ đề: dùng dịch máy hay dịch AI/LLM? Cái nào chất lượng tốt nhất, cái nào rẻ nhất?",
-          "a": "Để rẻ thì dùng dịch máy, để chất lượng thì dùng AI/LLM. Dịch máy (MT) rẻ hoặc miễn phí nhưng đối thoại nghe phẳng: Google bản miễn phí không tốn chi phí (đầu vào dài bị cắt); DeepL là đỉnh cao cho các ngôn ngữ châu Âu; Qwen-MT và Azure Translate tương tự. Các mô hình AI lớn (LLM) tính phí theo token nhưng nghe tự nhiên hơn rõ rệt — DeepSeek là giá trị tốt nhất cho khối lượng cả mùa; Claude Sonnet hoặc GPT-6 cho đối thoại tự nhiên nhất; ngữ cảnh 1M token của Gemini xử lý phụ đề cỡ một cuốn sách. Cấu hình engine được dùng chung với [Dịch JSON](../json-translate)."
-        },
-        {
-          "q": "Làm sao tạo phụ đề song ngữ cho YouTube hoặc học ngoại ngữ?",
-          "a": "Chọn chế độ 'Song ngữ' với ngôn ngữ đích. Đặt bản dịch phía trên (học) hoặc phía dưới (xem). Xuất ASS cho phụ đề song ngữ có màu, dùng trực tiếp trên YouTube, Premiere hoặc DaVinci Resolve."
-        },
-        {
-          "q": "Có thể dịch bao nhiêu tệp phụ đề cùng lúc? Cả một mùa phim thì sao?",
-          "a": "Hỗ trợ tải hàng loạt toàn bộ phụ đề của một mùa để dịch đồng thời, không có giới hạn cứng số lượng tệp (giới hạn thực tế phụ thuộc vào độ đồng thời của engine dịch và hạn ngạch API của bạn). Mỗi tệp được dịch và lưu cache độc lập (IndexedDB), nên làm mới trang không mất các tệp đã dịch. Với thuật ngữ dùng chung giữa các tập (tên nhân vật, địa danh), đặt một bảng thuật ngữ trong System Prompt — tất cả tệp dùng chung ngữ cảnh, đảm bảo bản dịch nhất quán xuyên suốt cả mùa."
-        },
-        {
           "q": "Làm thế nào để giữ tên người, tên thương hiệu và thuật ngữ chuyên biệt trong phụ đề không bị dịch sai?",
-          "a": "Thêm bảng thuật ngữ vào System Prompt; mọi engine AI/LLM đều tuân thủ. Ví dụ: «Giữ nguyên: iPhone, OpenAI, Premiere, tên người John Smith». Đặc biệt khuyến nghị cho phim truyền hình — tất cả các tập chia sẻ cùng một từ điển thuật ngữ, tránh việc nhân vật chính được gọi theo một cách ở tập 1 và khác đi ở tập 8. Dịch máy (Google, DeepL, Qwen-MT) không chấp nhận tùy chỉnh prompt, cần xử lý thủ công sau đó."
+          "a": "Bật bảng thuật ngữ. Thuật ngữ được nhóm theo ngôn ngữ đích: chuyển ngôn ngữ ở trên để chỉnh sửa; khi dịch chỉ áp dụng thuật ngữ của ngôn ngữ đích hiện tại. Sau khi thêm thuật ngữ, từ nguồn sẽ tự động được dịch theo bản dịch chỉ định — không cần đưa bảng thuật ngữ vào system prompt"
         },
         {
-          "q": "Cách chuyển SRT sang VTT hoặc ASS? Có cần công cụ chuyển định dạng phụ đề riêng không?",
-          "a": "Không cần công cụ riêng. Chọn ngôn ngữ đích và định dạng xuất trong quá trình dịch để chuyển đổi một cú nhấp: SRT ↔ VTT, SRT/VTT → ASS, cùng với xuất song ngữ ASS/SRT. Chuyển VTT→SRT tự động xử lý các thẻ nội tuyến <c.classname> và dấu thời gian karaoke <00:00:06.040>; chuyển sang ASS giữ các thẻ vị trí như \\an8 với kiểu mặc định. Lưu ý: ngôn ngữ nguồn và đích giống nhau bị chặn bởi xác thực, nên chuyển định dạng hiện cần một lượt dịch thực tế."
+          "q": "Có thể xuất phụ đề ở định dạng nào?",
+          "a": "Với nguồn SRT hoặc VTT, chế độ song ngữ xuất được ASS hoặc SRT. Chế độ chỉ xuất bản dịch giữ định dạng gốc."
         },
         {
           "q": "Có thể chuyển phụ đề thành kịch bản văn bản thuần? Hoặc xuất chỉ một số dòng?",
@@ -432,16 +471,16 @@
         },
         {
           "q": "Làm gì nếu timecode sai lệch hoặc xuất hiện ký tự lỗi (□□□) sau khi dịch?",
-          "a": "Công cụ chỉ dịch văn bản, không sửa timecode. Lệch thời gian thường do framerate không khớp (23.976 vs 25 fps) giữa nguồn và video đích — chỉnh bằng Aegisub hoặc Subtitle Edit. Mã hóa: jschardet tự phát hiện UTF-8/UTF-16/GBK/Shift-JIS; nếu thất bại, mặc định UTF-8."
+          "a": "Tệp xuất theo thời gian của phụ đề gốc và có thể chuẩn hóa mã thời gian. ASS dùng đơn vị một phần trăm giây. Nếu không nhận diện được mã hóa, hãy lưu tệp thành UTF-8 rồi thử lại."
         },
         {
           "q": "Tệp phụ đề có được tải lên máy chủ không? Có riêng tư và an toàn không?",
-          "a": "Hoàn toàn phía client: đọc tệp phụ đề, phân tích cú pháp và yêu cầu dịch đều diễn ra trong trình duyệt của bạn — nội dung gốc không bao giờ đi qua máy chủ của chúng tôi. Yêu cầu engine LLM đi thẳng từ trình duyệt đến endpoint API bạn đã cấu hình (OpenAI, DeepSeek, v.v.), và API Key chỉ lưu trong localStorage cục bộ. Bộ nhớ đệm dịch dùng IndexedDB của trình duyệt và duy trì giữa các phiên."
+          "a": "Trình duyệt đọc và phân tích tệp. Văn bản phụ đề và khóa API cần thiết được gửi đến dịch vụ đã chọn. Nếu dùng máy chủ trung chuyển tích hợp hoặc tùy chỉnh, máy chủ đó cũng nhận dữ liệu. Bộ nhớ đệm bản dịch được lưu trong IndexedDB."
         }
       ],
       "features": [
         "Hỗ trợ SRT, ASS, SSA, VTT, SBV, LRC, thẻ vị trí ASS (\\\\an8 v.v.) được bảo toàn",
-        "Timecode không đổi — chỉ dịch văn bản, thời gian gốc được bảo toàn",
+        "Xuất theo thời gian của phụ đề gốc",
         "Tự phát hiện mã hóa UTF-8/UTF-16/GBK",
         "Vị trí phụ đề song ngữ: trên (học) hoặc dưới (xem)",
         "30+ engine dịch: Google miễn phí, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -474,7 +513,7 @@
     },
     "dataBatch": {
       "title": "Xử lý dữ liệu hàng loạt",
-      "description": "Xử lý dữ liệu Excel hàng loạt — loại bỏ trùng, trích xuất cột, hợp nhất văn bản, quy tắc nối tiếp"
+      "description": "Dán dữ liệu bảng để loại bỏ mục trùng dựa trên hai cột đầu và trích xuất cột thứ ba. Nếu cột thứ hai có giá trị Approved, cột thứ ba cũng được dùng để xác định mục trùng."
     },
     "textJoiner": {
       "title": "Công Cụ Ghép Văn Bản",
@@ -544,7 +583,7 @@
     "title": "ToolsByAI - Bộ Công Cụ Dịch Thuật & Dữ Liệu AI Online",
     "description": "ToolsByAI: 20 công cụ mã nguồn mở miễn phí cho dịch phụ đề, Markdown, JSON i18n và xử lý văn bản/JSON. 30+ engine AI.",
     "homeTitle": "Bộ ToolsByAI",
-    "homeDescription": "20 công cụ cho dịch, văn bản, JSON và chuyển đổi dữ liệu. Tăng cường hiệu quả cho nhà phát triển và người sáng tạo.",
+    "homeDescription": "Xử lý văn bản và tệp hàng loạt để tiết kiệm thời gian chỉnh từng dòng và sao chép, dán nhiều lần.",
     "ogTitle": "ToolsByAI - Bộ Công Cụ Dịch Thuật & Dữ Liệu AI Online",
     "ogDescription": "ToolsByAI: 20 công cụ mã nguồn mở miễn phí cho dịch phụ đề, Markdown, JSON i18n và xử lý văn bản/JSON. 30+ engine AI."
   },
@@ -709,7 +748,6 @@
   },
   "NotFound": {
     "title": "Không tìm thấy trang",
-    "description": "Trang bạn truy cập không tồn tại hoặc đã được di chuyển.",
-    "goHome": "Về trang chủ"
+    "description": "Trang bạn truy cập không tồn tại hoặc đã được di chuyển."
   }
 }

@@ -1,12 +1,12 @@
 "use client";
-import { useState, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import { App } from "antd";
 import { useTranslations } from "next-intl";
 import { normalizeNewlines, readTextFile, getErrorMessage } from "@/app/utils";
 import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import type { UploadFile, UploadProps } from "antd";
 
-const fileKey = (file: { name: string; size?: number }) => `${file.size}:${file.name}`;
+type UploadItem = UploadFile & { localFile?: File; encoding?: string };
 
 // toolKey = 调用方的工具 slug,只用来给 singleFileMode 分键(同 useExportFilename)。
 // 16 个调用方里只有 4 个渲染那个开关,其余传不传都一样。
@@ -14,9 +14,12 @@ const useFileUpload = (toolKey?: string) => {
   const { message } = App.useApp();
   const t = useTranslations("common");
   const [sourceText, setSourceText] = useState<string>("");
-  const [multipleFiles, setMultipleFiles] = useState<File[]>([]);
-  const [uploadMode, setUploadMode] = useState<"single" | "multiple">("single");
-  const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [fileList, setFileList] = useState<UploadItem[]>([]);
+  // antd 会在同一批次内为每个文件派发 onChange。回调读最近写入的列表，不依赖 React 渲染时机。
+  const latestItems = useRef<UploadItem[]>([]);
+  const localUid = useRef(0);
+  const uploadMode = fileList.length > 1 ? "multiple" : "single";
+  const multipleFiles = useMemo(() => fileList.flatMap(({ localFile }) => localFile ? [localFile] : []), [fileList]);
   // 落盘,且【按工具分键】:这是用户的工作习惯("这个工具我一次只处理一个文件"),
   // 重启回默认没道理 —— 但它不是全站偏好。渲染这个开关的四个工具(字幕翻译 /
   // Markdown 翻译 / 小说处理 / 简繁转换)互不相干:共享一个键的话,在简繁转换里开过
@@ -40,11 +43,11 @@ const useFileUpload = (toolKey?: string) => {
   // onError lets batch callers settle their per-file Promise when decode/read fails.
   // Without it the success `callback` (which usually calls resolve()) never runs, so a
   // single bad file hangs the whole batch loop forever.
-  const readFile = (file: File, callback: (text: string) => void, onError?: () => void) => {
+  const readFile = (file: File, callback: (text: string) => void, onError?: () => void, encoding?: string) => {
     setPendingReads((count) => count + 1);
     // 编码自适应解码(UTF-8 fatal 试解 → jschardet 检测)在共享的 readTextFile /
     // decodeFileBytes 里 —— 词汇表/保护规则导入同此管线,策略说明见 encoding.ts。
-    readTextFile(file)
+    readTextFile(file, encoding)
       .then((text) => callback(normalizeNewlines(text)))
       .catch((error: unknown) => {
         console.error("处理文件出错：", error);
@@ -71,73 +74,96 @@ const useFileUpload = (toolKey?: string) => {
     };
   };
 
-  const resetUpload = () => {
-    loadSeq.current++; // 取消所有在途读取:清空后过期 onload 不得把内容写回来
-    setFileList([]);
-    setMultipleFiles([]);
+  const publishItems = (next: UploadItem[]) => {
+    latestItems.current = next;
+    setFileList(next);
+  };
+
+  const replaceItems = (next: UploadItem[]) => {
+    const previous = latestItems.current;
+    publishItems(next);
+
+    if (next.length === 1 && previous.length === 1 && next[0].uid === previous[0].uid && next[0].localFile === previous[0].localFile) {
+      // 同一项的重复通知不应重新读取文件，用户可能已经编辑了它的文本。
+      return;
+    }
+    loadSeq.current++;
     setSourceText("");
-    setUploadMode("single");
+    const item = next.length === 1 ? next[0] : undefined;
+    if (item?.localFile) readFile(item.localFile, latestSourceWriter(), undefined, item.encoding);
+  };
+
+  const setFileEncoding = (uid: string, encoding: string | undefined, onApplied?: () => void) => {
+    const item = latestItems.current.find((entry) => entry.uid === uid);
+    if (!item?.localFile || item.encoding === encoding) return;
+    const applyEncoding = () => {
+      publishItems(latestItems.current.map((entry) => entry.uid === uid ? { ...entry, encoding } : entry));
+      onApplied?.();
+    };
+    // 批量文件在真正处理时才读。改变一项的编码只更新元数据。
+    if (latestItems.current.length > 1) {
+      applyEncoding();
+      return;
+    }
+    // 重解码成功才替换原文，也防止切换文件后迟到的旧结果复活。
+    const seq = ++loadSeq.current;
+    readFile(item.localFile, (text) => {
+      if (seq !== loadSeq.current) return;
+      setSourceText(text);
+      applyEncoding();
+    }, undefined, encoding);
+  };
+
+  const resetUpload = () => replaceItems([]);
+
+  const addFiles = (files: File[], options?: { replace?: boolean }) => {
+    if (files.length === 0) return;
+    const base = options?.replace ? [] : latestItems.current;
+    const added: UploadItem[] = files.map((file) => ({
+      uid: (file as File & { uid?: string }).uid ?? `local-upload-${++localUid.current}`,
+      name: file.name,
+      size: file.size,
+      status: "done",
+      localFile: file,
+    }));
+    replaceItems([...base, ...added]);
   };
 
   const handleUploadChange: UploadProps["onChange"] = ({ fileList }: { fileList: UploadFile[] }) => {
-    const updatedFileList: UploadFile[] = fileList.map((f) => ({
-      uid: f.uid,
-      name: f.name,
-      status: "done",
-      size: f.size,
-      originFileObj: f.originFileObj,
-    }));
-
-    const seen = new Set<string>();
-    const uniqueFileList = updatedFileList.filter((file) => {
-      const key = fileKey(file);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    setFileList(uniqueFileList);
-
-    if (uniqueFileList.length > 1 && uploadMode === "single") {
-      loadSeq.current++;
-      setSourceText("");
-      setUploadMode("multiple");
-    } else if (uniqueFileList.length === 0) {
-      resetUpload();
+    const previousByUid = new Map(latestItems.current.map((item) => [item.uid, item]));
+    const nextByUid = new Map<string, UploadItem>();
+    for (const file of fileList) {
+      const previous = previousByUid.get(file.uid);
+      const localFile = file.originFileObj ?? previous?.localFile;
+      nextByUid.set(file.uid, {
+        uid: file.uid,
+        name: file.name,
+        status: "done",
+        size: file.size,
+        originFileObj: file.originFileObj ?? previous?.originFileObj,
+        localFile,
+        encoding: previous?.localFile === localFile ? previous?.encoding : undefined,
+      });
     }
+    replaceItems([...nextByUid.values()]);
   };
 
   const handleFileUpload = (uploadedFile: File) => {
-    if (uploadMode === "single") {
-      setSourceText("");
-      setMultipleFiles([uploadedFile]);
-      readFile(uploadedFile, latestSourceWriter());
-    } else {
-      setMultipleFiles((prevFiles) => {
-        const key = fileKey(uploadedFile);
-        if (prevFiles.some((f) => fileKey(f) === key)) return prevFiles;
-        return [...prevFiles, uploadedFile];
-      });
+    const current = latestItems.current;
+    const uid = (uploadedFile as File & { uid?: string }).uid ?? `local-upload-${++localUid.current}`;
+    const item = current.find((entry) => entry.uid === uid);
+    // 正常的 antd 链路已在 onChange 收到原始文件。直接调用仍支持普通 File，
+    // 也能补齐未携带原始文件的列表项。
+    if (item?.localFile !== uploadedFile) {
+      const next: UploadItem = { uid, name: uploadedFile.name, size: uploadedFile.size, status: "done", localFile: uploadedFile };
+      if (item) replaceItems(current.map((entry) => entry.uid === uid ? { ...entry, localFile: uploadedFile, encoding: undefined } : entry));
+      else replaceItems(current.length > 1 ? [...current, next] : [next]);
     }
-
-    // antd Upload uses `false` return to suppress its default XHR upload —
-    // we just collect the file into state and process locally.
     return false;
   };
 
   const handleUploadRemove: UploadProps["onRemove"] = (file: UploadFile) => {
-    const updatedFileList = fileList.filter((f) => f.uid !== file.uid);
-    if (updatedFileList.length === 0) {
-      resetUpload();
-      return;
-    }
-    setFileList(updatedFileList);
-    const removedKey = fileKey(file);
-    setMultipleFiles((prevFiles) => prevFiles.filter((f) => fileKey(f) !== removedKey));
-    const remainingFile = updatedFileList[0].originFileObj;
-    if (updatedFileList.length === 1 && remainingFile && uploadMode === "multiple") {
-      setUploadMode("single");
-      readFile(remainingFile, latestSourceWriter());
-    }
+    replaceItems(latestItems.current.filter((item) => item.uid !== file.uid));
   };
 
   return {
@@ -145,6 +171,7 @@ const useFileUpload = (toolKey?: string) => {
     fileList,
     multipleFiles,
     readFile,
+    setFileEncoding,
     sourceText,
     setSourceText,
     uploadMode,
@@ -154,6 +181,7 @@ const useFileUpload = (toolKey?: string) => {
     handleUploadRemove,
     handleUploadChange,
     resetUpload,
+    addFiles,
   };
 };
 

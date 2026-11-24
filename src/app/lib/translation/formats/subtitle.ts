@@ -24,7 +24,7 @@ const LRC_TIME_REGEX = /^\[\d{2}:\d{2}(\.\d{2,3})?\]/;
 // scope so the bilingual-output loop in SubtitleTranslator doesn't `new
 // RegExp()` per line × per call (was 2× per LRC line on every export).
 const LRC_TIME_REGEX_GLOBAL = /\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g;
-const LRC_METADATA_REGEX = /^\[(ar|ti|al|by|offset|re|ve):/i;
+const LRC_METADATA_REGEX = /^\[(ar|ti|al|au|by|offset|re|ve|length|id|la):/i;
 // YouTube SBV 时间行:`0:00:01.000,0:00:03.500`(逗号分隔 start,end,无 --> 箭头)。
 // 整行锚定 —— cue 文本里出现类似片段不会误判;ms 容忍 1-3 位(YouTube 固定输出 3 位)。
 export const SBV_TIME_REGEX = /^\d+:\d{2}:\d{2}\.\d{1,3},\d+:\d{2}:\d{2}\.\d{1,3}$/;
@@ -429,7 +429,7 @@ export const filterSubLines = (lines: string[], fileType: string) => {
         startExtracting = true;
       }
 
-      if (startExtracting) {
+      if (startExtracting && !LRC_METADATA_REGEX.test(trimmedLine)) {
         // 增强 LRC(A2)的逐词时间戳 <mm:ss.xx> 与 VTT 卡拉 OK 时间戳同形同命:
         // 译文词序全变,逐词戳无从还原,送引擎只会被挪位/改写 —— 同 VTT 分支剥掉。
         extractedContent = trimmedLine.replace(LRC_TIME_REGEX_GLOBAL, "").replace(VTT_INLINE_TIMESTAMP, "").trim();
@@ -695,7 +695,7 @@ const ASS_SPAN_TOKEN_REGEX = /#{1,3} ?(\d+) ?#{1,3}/g;
 
 // 绘图模式检测:{\p1}..{\p9}(含小数 \p1.5 等)开启矢量绘图,其后的"文本"
 // 是坐标指令(m 0 0 l 100 0 …),不是语言内容。
-const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
+export const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
 
 export interface AssTagMap {
   /** 行首的覆盖标签，如 "{\an8}" */
@@ -954,7 +954,7 @@ export interface AssStyleConfig {
   original: AssLineStyle; // 原文样式 → ASS Secondary
 }
 
-export type AssStylePreset = "default" | "large" | "cinematic" | "boxed";
+export type AssStylePreset = "default" | "bilingual" | "cinematic" | "anime" | "streaming" | "boxed" | "large";
 
 const line = (
   fontSize: number,
@@ -968,15 +968,24 @@ const line = (
 // 字号/描边按 1080p 中外双语【libass 实测 + 惯例】定:译文(主)~64、原文(副)~48
 // (比值 ~1.33);58/44 实测偏小且描边 2 在亮背景上白字会糊边,故主行 64、描边 3。
 // 大字号(80/60)给电视/远看:80px 配描边 2 在亮背景上几乎只剩空心轮廓,实测须 4。
-// marginV 50(底部约 4.6% 屏高,常规透气量);顺序 = 受欢迎度。
+// marginV 50(底部约 4.6% 屏高,常规透气量);顺序按现实常用度排列。
 export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStyleConfig> = {
   default: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1), original: line(48, "#FFFFFF", 3, 1) },
-  cinematic: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFD700", 3, 1), original: line(48, "#FFFFFF", 3, 1) },
-  large: { fontName: "", alignment: 2, marginV: 50, translation: line(80, "#FFFFFF", 4, 1), original: line(60, "#FFFFFF", 4, 1) },
+  // 双色字幕组(人人影视/美剧/纪录片最常用):译文纯白耐看,原文暖黄一眼分层不串行。
+  bilingual: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1), original: line(48, "#FFE066", 3, 1) },
+  // 电影感:译文院线暖金为主视线,原文柔白降噪。
+  cinematic: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFD700", 3, 1), original: line(48, "#E8E8E8", 3, 1) },
+  // 番剧蓝边:日漫字幕组经典白字配深蓝描边,在明亮高饱和画面下比纯黑描边更柔和清晰。
+  anime: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1, "#1B4F9C"), original: line(46, "#E6F0FF", 3, 1, "#1B4F9C") },
+  // 流媒体(Netflix / Apple TV 现代风):略小字号、极细描边 + 柔和投影,原文浅灰降低画面干扰。
+  streaming: { fontName: "", alignment: 2, marginV: 50, translation: line(60, "#FFFFFF", 1, 3), original: line(44, "#D4D4D8", 1, 3) },
   // 底框:白字 + 半透明黑框(BorderStyle=3),无描边无阴影(outline 当框内边距)。
   // 框色 = outlineColor「#0000009E」:黑、CSS alpha 0x9E≈62% 不透明(可在抽屉里改色+透明度)。
   boxed: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 4, 0, "#0000009E", true), original: line(48, "#FFFFFF", 4, 0, "#0000009E", true) },
+  large: { fontName: "", alignment: 2, marginV: 50, translation: line(80, "#FFFFFF", 4, 1), original: line(60, "#FFFFFF", 4, 1) },
 };
+
+export const ASS_STYLE_PRESET_KEYS = Object.keys(ASS_STYLE_PRESETS) as AssStylePreset[];
 
 // 单条 Style 行。Format 顺序见下方 [V4+ Styles] 的 Format: 行。font 按行(top/bottom)各传各的。
 // boxed:BorderStyle=3(不透明框),OutlineColour 即框填充色 —— 取用户 outlineColor 的
@@ -1396,7 +1405,7 @@ export const assembleSubtitleOutput = (input: {
     // 双语模式走下面的分支单独处理(SRT/VTT 拼接时空译文同样会断掉 cue)。
     // ⚠ 唯一例外:removeChars 有意清空的槽位(整行 ♪ 被删光)绝不回退原文 ——
     // 回退就是把用户要求删除的字符还回去(字幕工具报过的"移除字符不生效")。
-    if (!isBilingual && translatedLines[i].trim() === "" && !isEmptiedSlot(i, emptied)) {
+    if (!isBilingual && (isSoftFilledHalf(i, softFilled) || (translatedLines[i].trim() === "" && !isEmptiedSlot(i, emptied)))) {
       outputLines[index] = lines[index];
       return;
     }

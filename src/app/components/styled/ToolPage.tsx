@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { Typography, theme } from "antd";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Button, Typography } from "antd";
 import { QuestionCircleOutlined } from "@ant-design/icons";
-import { useTranslations } from "next-intl";
-import { TOOL_KEYS, groupOf, type ToolKey } from "@/app/lib/toolRegistry";
+import { useLocale, useTranslations } from "next-intl";
+import { SITE_URL, TOOL_REGISTRY, groupOf, type ToolKey } from "@/app/lib/toolRegistry";
 import ExportFolderButton from "@/app/components/ExportFolder";
 import { setExportDirTool } from "@/app/utils";
+import { useRecentTools } from "@/app/hooks/useToolHistory";
 
-const { Title, Paragraph, Text, Link } = Typography;
+const { Title, Paragraph } = Typography;
 
 interface ToolPageProps {
   /** Icon rendered before the title. */
@@ -19,13 +22,11 @@ interface ToolPageProps {
   toolKey: string;
   /** Already-localized description body. Falls back to nothing when unset. */
   description?: React.ReactNode;
-  /** External user-guide URL. When provided, renders a "User Guide" link
-   *  before the description text. */
+  /** External user-guide URL. When provided, renders a "User Guide" button. */
   guideUrl?: string;
-   /**
-   * 是否提供「导出目录」入口。判据只有一条：这个工具**一次点击会不会落多个文件**
-   * （批量 / 多语言 / 分割）—— 单文件导出用浏览器下载目录就够。目录按 toolKey 分开存，
-   * 所以不提供入口的工具也就没有自己的目录，导出照常走浏览器下载。
+  /**
+   * 是否提供「导出目录」入口。判据只有一条：这个工具一次点击会不会落多个文件
+   * （批量 / 多语言 / 分割）。目录按 toolKey 分开存。
    */
   showExportFolder?: boolean;
   /** Body — the actual tool surface. */
@@ -33,100 +34,70 @@ interface ToolPageProps {
 }
 
 /**
- * Interlingua tool-page shell — mono index crumb ("NN / 总数 — 分组名"),
- * heavy grotesk title, Klein-blue accent rule, narrow description column.
- * Smaller scale than the home hero so it doesn't compete with the tool
- * surface below.
+ * Craft Studio tool-page shell — compact breadcrumb ("首页 / 分类"),
+ * rounded icon badge + title + page-level actions on one row, and constrained
+ * readable description so the workspace starts immediately above the fold.
  *
- * Reads the H1 from `tools.<toolKey>.title` so the nav short name, the
- * Schema.org `name`, and the in-tool H1 stay in lock-step.
+ * 颜色全部走 globals.css 的 CSS 变量（var(--text-*) / var(--accent-*) / var(--border-*)），
+ * 避免随系统暗色模式预渲染时的水合色差。
  */
 const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, children }: ToolPageProps) => {
+  const locale = useLocale();
+  const pathname = usePathname();
   const t = useTranslations("common");
   const tTools = useTranslations("tools");
   const tNav = useTranslations("navigation");
-  const { token } = theme.useToken();
+  const { recordVisit } = useRecentTools();
 
-  // Registry index → 动态「NN / 工具总数」章节标记（总数取 TOOL_KEYS.length）。Tools not in the registry
-  // (shouldn't happen — invariant-tested) just skip the crumb.
-  // 描述能拼成纯字符串时才有「展开」；调用方传 ReactNode 时走下面的降级分支（只截断、无展开）。
+  const isRegistered = Object.prototype.hasOwnProperty.call(TOOL_REGISTRY, toolKey);
+  const group = isRegistered ? groupOf(toolKey as ToolKey) : null;
+  // In standalone tool repos, the locale root is the tool itself.
+  const localeRoot = `/${locale}`;
+  const homeHref = pathname === localeRoot || pathname === `${localeRoot}/` ? `${SITE_URL}${localeRoot}` : localeRoot;
 
-  // ⚠ 页头【不放隐私说明】。它曾经在这里,每个工具页一字不差,而多数工具
-  // (文本分割 / 文本对照 / 全部 JSON 工具)根本不收 API key —— 对它们那句
-  // "您的 API 密钥…" 是句空话。它现在只有一份,挂在 TranslationSettings 里
-  // apiKey 输入框的 Form.Item extra 上。别再往页头加回来。
-  //
-  // ⚠ 描述用 0.65 那档,但【不能写 type="secondary"】—— antd 6 把它映射到
-  // --ant-color-text-description,实测那是 0.45(暗色下 rgba(240,237,228,.45),
-  // 对 #121110 只有 4.04:1,不到 WCAG AA 的 4.5)。真正的 0.65 是
-  // --ant-color-text-secondary(7.21:1)。直接引用【CSS 变量】而不是
-  // token.colorTextSecondary:Paragraph 自带 antd 的 css-var 作用域类,变量在
-  // 它自己身上有定义,所以解析得到,而且明暗两套都对。
-  //
-  // ⚠ 本文件的颜色【一律不写 style={{ color: token.xxx }}】。useToken() 返回
-  // 字面色值,而这个 header 在【亮色主题下拿到的是暗色那套】(成因见
-  // ThemesProvider 里那段说明):实测亮色下描述仍是 rgba(240,237,228,.65)、
-  // 强调条仍是暗色的 periwinkle —— 浅纸上的浅字,章节序号整行看不见。
-  // 替代:文本走 antd Typography(自带 css-var 作用域类),强调色走 globals.css
-  // 的 --accent(:root / html.dark 两套,与 ThemesProvider 同源镜像)。
-
-  // 描述【铺满正文栏,不设 max-width】。
-  //
-  // 这是一次有代价的取舍,别当成疏漏改回去:1232px @ 14px ≈ 169 个拉丁字符 /
-  // 88 个汉字每行,远超排版上常说的 45–90 舒适区。长行真正的毛病是【回扫丢行】
-  // ——读完一行往回找下一行时容易串行——那主要发生在【多行连读的段落】里。
-  // 这里的描述只有 1–3 行,而且是一次性扫读,不是连读,所以代价可控。
-  // 换来的是页头不再有一块解释不清的右侧空白(试过封顶 640 / 680 / 双栏,
-  // 都被指出别扭),而且行数少一行、页头更矮。
-  //
-  // 想收窄的话只动这一处:给下面两个 Paragraph 加回 maxWidth 即可。
-
-  // 告诉写入路径「当前是哪个工具」—— downloadFile 的调用点散在各工具页与组件里，逐个传
-  // toolKey 不现实，而这里本来就拿着它。见 utils/exportDir.ts 的 setExportDirTool。
   useEffect(() => {
     setExportDirTool(toolKey);
+    if (isRegistered) {
+      recordVisit(toolKey as ToolKey);
+    }
     return () => setExportDirTool(null);
-  }, [toolKey]);
-
-  const registryIndex = TOOL_KEYS.indexOf(toolKey as ToolKey);
-  const crumb =
-    registryIndex >= 0
-      ? `${String(registryIndex + 1).padStart(2, "0")} / ${TOOL_KEYS.length} — ${tNav(groupOf(toolKey as ToolKey))}`
-      : null;
+  }, [toolKey, isRegistered, recordVisit]);
 
   return (
     <>
-      <header style={{ marginBottom: token.marginLG }}>
-        {/* 刊头序号。 */}
-        {crumb && (
-          <Text
-            type="secondary"
-            className="font-mono"
-            aria-hidden
+      <header style={{ marginBottom: 16 }}>
+        {group && (
+          <nav
+            aria-label="Breadcrumb"
             style={{
-              display: "block",
-              fontSize: 11,
-              letterSpacing: "0.18em",
-              textTransform: "uppercase",
-              marginBottom: 6,
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 13,
+              color: "var(--text-tertiary)",
+              marginBottom: 8,
             }}>
-            <span style={{ color: "var(--accent)" }}>{crumb.slice(0, 2)}</span>
-            {crumb.slice(2)}
-          </Text>
+            <Link href={homeHref} prefetch={false} style={{ color: "inherit", textDecoration: "none" }}>
+              {tNav("home")}
+            </Link>
+            <span aria-hidden style={{ opacity: 0.6 }}>
+              /
+            </span>
+            <Link href={`${homeHref}#group=${group}`} prefetch={false} style={{ color: "inherit", textDecoration: "none" }}>
+              {tNav(group)}
+            </Link>
+          </nav>
         )}
-        {/* 标题行：标题左、页面操作右 —— 工具页的通行形状(GitHub / Linear /
-            Stripe / Vercel 都是这个)。「使用说明」是这一页唯一的页面级操作,
-            放在【和 H1 同一行】的右端;它此前挂在上面那条装饰性序号行上,
-            比 H1 还高 32px,那才是它显得没着落的原因。 */}
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 24, rowGap: 4 }}>
+
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 20, rowGap: 10 }}>
           <Title
             level={1}
             className="font-display"
             style={{
-              fontSize: "clamp(26px, 3.4vw, 38px)",
+              fontSize: "clamp(22px, 2.5vw, 28px)",
               fontWeight: 700,
-              lineHeight: 1.15,
-              letterSpacing: "-0.025em",
+              lineHeight: 1.2,
+              letterSpacing: "-0.02em",
               marginTop: 0,
               marginBottom: 0,
               display: "flex",
@@ -134,34 +105,46 @@ const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, chil
               gap: 12,
             }}>
             {icon && (
-              <span style={{ color: "var(--accent)", fontSize: "0.85em", display: "inline-flex" }} aria-hidden>
+              <span
+                aria-hidden
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--accent-soft)",
+                  border: "1px solid var(--accent-border)",
+                  color: "var(--accent-text)",
+                  fontSize: 18,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}>
                 {icon}
               </span>
             )}
             <span>{tTools(`${toolKey}.title`)}</span>
           </Title>
-          {/* 页面级操作区：导出目录（按工具各存一个）＋ 使用说明。ToolPage 每页只
-              渲染一次（toolPageConvention 不变量测试钉着），所以这里天然「一页一个」
-              —— 这正是它从 ResultCard 搬过来的原因。 */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {showExportFolder && <ExportFolderButton toolKey={toolKey} />}
             {guideUrl && (
-              // 12px 的链接文字本身只有 19px 高。加纵向内边距把可点区域撑到
-              // ≥24px(WCAG 2.2 SC 2.5.8 的下限),负外边距抵消掉,视觉位置不变。
-              <Link
-                href={guideUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: token.fontSizeSM, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, padding: "5px 6px", margin: "-5px -6px" }}>
-                <QuestionCircleOutlined aria-hidden /> {t("userGuide")}
-              </Link>
+              <Button size="small" href={guideUrl} target="_blank" rel="noopener noreferrer" icon={<QuestionCircleOutlined aria-hidden />}>
+                {t("userGuide")}
+              </Button>
             )}
           </div>
         </div>
-        <div aria-hidden style={{ height: 2, width: 40, background: "var(--accent)", marginTop: token.marginXS, marginBottom: token.marginSM }} />
-        {/* 工具描述直接渲染为静态段落，避免 antd ellipsis 的 JS 测量延迟首屏 LCP 渲染 */}
+
         {description && (
-          <Paragraph style={{ marginBottom: 0, color: "var(--ant-color-text-secondary)" }}>
+          <Paragraph
+            style={{
+              marginTop: 8,
+              marginBottom: 0,
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: "var(--text-secondary)",
+            }}>
             {description}
           </Paragraph>
         )}

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { ConfigProvider, Row, Col, Form, Select, Switch, Flex, Tooltip, Typography, Checkbox, Input, Button, Tag, Divider, theme } from "antd";
 import type { SelectProps } from "antd";
-import { SearchOutlined, SwapOutlined, CaretRightOutlined, CaretDownOutlined } from "@ant-design/icons";
+import { SearchOutlined, SwapOutlined, CaretRightOutlined, CaretDownOutlined, GlobalOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useLanguageOptions, filterLanguageOption } from "@/app/components/languages";
 import { LANGUAGE_GROUPS, LANGUAGE_PRESETS, getSupportedTargetCodes } from "@/app/lib/translation";
@@ -24,6 +24,8 @@ interface LanguageSelectorProps {
   handleSwapLanguages?: () => void;
   setTargetLanguages: (value: string[]) => void;
   setMultiLanguageMode: (value: boolean) => void;
+  /** 可选：在多语言切换行旁展示“批量配置多语言”快捷按钮。 */
+  onOpenBatchMultiLang?: () => void;
   /** 当前翻译服务：决定「全选可用」的可用集合（不同服务支持的语言不同）。 */
   translationMethod: string;
   /**
@@ -45,10 +47,11 @@ interface LanguageSelectorProps {
  *   selected chips above the grid let user see + remove individual picks;
  *   mobile single-column grid so long native labels don't overflow.
  */
-const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, multiLanguageMode, handleLanguageChange, handleSwapLanguages, setTargetLanguages, setMultiLanguageMode, translationMethod, disabled = false }: LanguageSelectorProps) => {
+const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, multiLanguageMode, handleLanguageChange, handleSwapLanguages, setTargetLanguages, setMultiLanguageMode, onOpenBatchMultiLang, translationMethod, disabled = false }: LanguageSelectorProps) => {
   const t = useTranslations("common");
   const { sourceOptions, targetOptions } = useLanguageOptions();
   const isMobile = useIsMobile();
+  const swapDisabled = disabled || sourceLanguage === "auto" || multiLanguageMode;
   const { token } = theme.useToken();
   // 最近 5 个选过的语言置顶(122 条里免得翻找);auto 不算语言。重选视为"最新":去重后前插。
   const [recentLanguages, setRecentLanguages] = useLocalStorage<string[]>("translation-recentLanguages", []);
@@ -268,9 +271,9 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
     <div
       style={{
         padding: token.paddingSM,
-        background: "transparent",
+        background: token.colorFillQuaternary,
         border: `1px solid ${token.colorBorderSecondary}`,
-        borderRadius: token.borderRadiusLG,
+        borderRadius: token.borderRadius,
       }}>
       {/* <768px(antd md 以下)源/目标改为上下两行。并排时每个 Select 只分到
           约 115px,「英语 (English)」「阿拉伯语 (العربية)」一律截成
@@ -292,27 +295,47 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
             />
           </Form.Item>
         </Col>
-        {/* 折行后交换按钮自成一行、居中 —— 上下两个选择器之间,与 Google
-            翻译 / DeepL 的手机版同形。让它跟目标语言挤在同一行会把「目标
-            语言」这个标签顶出一段无缘由的缩进。 */}
-        {handleSwapLanguages && (
-          <Col flex={isMobile ? "1 1 100%" : "none"} style={{ paddingBottom: 1, textAlign: isMobile ? "center" : undefined }}>
+        {handleSwapLanguages && !isMobile && (
+          <Col flex="none" style={{ paddingBottom: 1 }}>
             <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
               <Button
                 type="text"
                 size="small"
-                icon={<SwapOutlined />}
+                icon={<SwapOutlined aria-hidden />}
                 onClick={handleSwapLanguages}
-                // `|| undefined` 而非裸布尔:antd 是「自己的 disabled ?? context」,
-                // 条件为假时传下去的显式 false 会把外层运行中锁整个顶掉。
-                disabled={sourceLanguage === "auto" || multiLanguageMode || undefined}
+                disabled={swapDisabled || undefined}
                 aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
+                style={{ width: 34, height: 34, border: `1px solid ${token.colorBorderSecondary}` }}
               />
             </Tooltip>
           </Col>
         )}
         <Col flex="1" style={{ minWidth: 0 }}>
-          <Form.Item label={t("targetLanguage")} className="!mb-0">
+          {isMobile && (
+            <Flex justify="space-between" align="center" style={{ marginBottom: 6 }}>
+              <Typography.Text style={{ fontSize: 14 }}>{t("targetLanguage")}</Typography.Text>
+              {handleSwapLanguages && (
+                <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<SwapOutlined rotate={90} aria-hidden />}
+                    onClick={handleSwapLanguages}
+                    disabled={swapDisabled || undefined}
+                    aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
+                    style={{
+                      height: 26,
+                      paddingInline: 8,
+                      border: `1px solid ${token.colorBorderSecondary}`,
+                      background: swapDisabled ? undefined : token.colorBgContainer,
+                      color: swapDisabled ? undefined : token.colorTextSecondary,
+                    }}
+                  />
+                </Tooltip>
+              )}
+            </Flex>
+          )}
+          <Form.Item label={isMobile ? undefined : t("targetLanguage")} className="!mb-0">
             {!multiLanguageMode ? (
               <Select
                 value={targetLanguage}
@@ -358,10 +381,23 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
         </Col>
       </Row>
 
-      <Flex justify="end" style={{ marginTop: token.marginXS }}>
+      <Flex justify={onOpenBatchMultiLang ? "space-between" : "end"} align="center" gap={8} style={{ marginTop: token.marginXS }}>
+        {onOpenBatchMultiLang && (
+          <Tooltip title={t("batchEditMultiLangTooltip")}>
+            <Button
+              type="text"
+              size="small"
+              icon={<GlobalOutlined aria-hidden />}
+              disabled={disabled}
+              onClick={onOpenBatchMultiLang}
+              aria-label={t("batchEditMultiLangTooltip")}
+              style={{ paddingInline: 4, color: token.colorTextSecondary }}
+            />
+          </Tooltip>
+        )}
         <Tooltip title={t("multiLanguageModeTooltip")} placement="bottom">
           {/* 整个 label 可点（点文字就能切），但它只有 22px 高 —— 差 2px
-              到 WCAG 2.2 SC 2.5.8 的 24px 下限。py-1 擑高、-my-1 抵消，版式不变。 */}
+              到 WCAG 2.2 SC 2.5.8 的 24px 下限。py-1 撑高、-my-1 抵消，版式不变。 */}
           <label className="inline-flex items-center gap-1.5 cursor-pointer py-1 -my-1">
             <Switch
               size="small"
@@ -382,6 +418,26 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
           </label>
         </Tooltip>
       </Flex>
+
+      {multiLanguageMode && targetLanguages.length > 0 && (
+        <Flex wrap gap={4} style={{ marginTop: token.marginXS }}>
+          {targetLanguages.slice(0, 6).map((c) => {
+            const opt = targetByCode.get(c);
+            return (
+              <Tag
+                key={c}
+                closable={!disabled}
+                onClose={disabled ? undefined : () => handleCheckboxChange(c, false)}
+                style={{ margin: 0 }}>
+                {opt?.label ?? c}
+              </Tag>
+            );
+          })}
+          {targetLanguages.length > 6 && (
+            <Tag style={{ margin: 0 }}>+{targetLanguages.length - 6}</Tag>
+          )}
+        </Flex>
+      )}
     </div>
     </ConfigProvider>
   );

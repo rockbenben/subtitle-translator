@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Select, Button, Modal, Input, Space, Popconfirm, App, Tooltip } from "antd";
+import { Select, Button, Modal, Input, Flex, Popconfirm, App, Tooltip } from "antd";
 import { SaveOutlined, PlusOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
+import { useIsMobile } from "@/app/hooks/useIsMobile";
 
 /**
  * Picker for prompt presets (systemPrompt + userPrompt). Mirrors the API config
@@ -14,7 +15,9 @@ import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
  */
 const PromptPresetPicker = () => {
   const t = useTranslations("TranslationSettings");
+  const tCommon = useTranslations("common");
   const { message } = App.useApp();
+  const isMobile = useIsMobile();
   const {
     promptPresets,
     activePromptPresetId,
@@ -46,63 +49,69 @@ const PromptPresetPicker = () => {
 
   return (
     <div style={{ marginBottom: 16 }}>
-      <Space.Compact style={{ width: "100%" }}>
+      <Flex align="center" gap={6} style={{ width: "100%" }}>
         <Select
-          style={{ flex: 1 }}
-          placeholder={t("presetSelect")}
-          aria-label={t("presetSelect")}
+          style={{ flex: 1, minWidth: 0 }}
+          placeholder={tCommon("selectPreset")}
+          aria-label={tCommon("selectPreset")}
           value={activePromptPresetId || undefined}
           onChange={(value) => loadPromptPreset(value)}
           allowClear
           onClear={() => loadPromptPreset("")}
           options={options}
         />
-        <Tooltip title={isDefaultActive ? t("presetDefaultReadonly") : t("presetUpdate")}>
-          <Button
-            icon={<SaveOutlined />}
-            disabled={!canEditActive}
-            aria-label={t("presetUpdate")}
-            onClick={() => {
-              if (!canEditActive) return;
-              updatePromptPreset(activePromptPresetId);
-              message.success(t("presetUpdated"));
-            }}
-          />
-        </Tooltip>
-        <Tooltip title={t("presetSave")}>
-          <Button
-            icon={<PlusOutlined />}
-            aria-label={t("presetSave")}
-            onClick={() => {
-              setPresetName("");
-              setPresetModalOpen(true);
-            }}
-          />
-        </Tooltip>
-        <Popconfirm
-          title={t("presetDeleteConfirm")}
-          onConfirm={() => {
-            if (canEditActive) {
-              deletePromptPreset(activePromptPresetId);
-              message.success(t("presetDeleted"));
-            }
-          }}
-          disabled={!canEditActive}>
-          <Tooltip title={isDefaultActive ? t("presetDefaultReadonly") : t("presetDelete")}>
+        <Flex align="center" gap={4} style={{ flexShrink: 0 }}>
+          <Tooltip title={isDefaultActive ? t("presetDefaultReadonly") : t("presetUpdate")}>
             <Button
-              danger
-              icon={<DeleteOutlined />}
+              type="text"
+              icon={<SaveOutlined aria-hidden />}
               disabled={!canEditActive}
-              aria-label={t("presetDelete")}
+              aria-label={t("presetUpdate")}
+              onClick={() => {
+                if (!canEditActive) return;
+                updatePromptPreset(activePromptPresetId);
+                message.success(t("presetUpdated"));
+              }}
             />
           </Tooltip>
-        </Popconfirm>
-      </Space.Compact>
+          <Tooltip title={t("presetSave")}>
+            <Button
+              type="text"
+              icon={<PlusOutlined aria-hidden />}
+              aria-label={t("presetSave")}
+              onClick={() => {
+                setPresetName("");
+                setPresetModalOpen(true);
+              }}
+            />
+          </Tooltip>
+          <Popconfirm
+            title={t("presetDeleteConfirm")}
+            onConfirm={() => {
+              if (canEditActive) {
+                deletePromptPreset(activePromptPresetId);
+                message.success(t("presetDeleted"));
+              }
+            }}
+            disabled={!canEditActive}>
+            <Tooltip title={isDefaultActive ? t("presetDefaultReadonly") : t("presetDelete")}>
+              <Button
+                type="text"
+                danger
+                icon={<DeleteOutlined aria-hidden />}
+                disabled={!canEditActive}
+                aria-label={t("presetDelete")}
+              />
+            </Tooltip>
+          </Popconfirm>
+        </Flex>
+      </Flex>
       <Modal
         title={t("presetSave")}
         open={presetModalOpen}
         onOk={handleSavePreset}
-        onCancel={() => setPresetModalOpen(false)}>
+        onCancel={() => setPresetModalOpen(false)}
+        width={isMobile ? "90vw" : undefined}>
         <Input
           placeholder={t("presetNamePlaceholder")}
           value={presetName}

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Button, Modal, List, Space, App, Tag, Typography, theme } from "antd";
+import { Button, Modal, Listy, Space, App, Tag, Typography, theme } from "antd";
 
 const { Text } = Typography;
-import { ReloadOutlined, UnorderedListOutlined, CopyOutlined } from "@ant-design/icons";
+import { ReloadOutlined, UnorderedListOutlined, CopyOutlined, ExclamationCircleFilled } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 // 直接从引擎导入 —— FailedLine 是 pipeline 的产物类型,不是 hook 的。
@@ -138,99 +138,103 @@ export default function TranslateFailurePanel({
   return (
     <>
       {hasLineFailures && (
-        <Alert
-          type="warning"
-          showIcon
-          className="!mt-4"
-          // 描边不填充,与上方进度条同一种处理:两个琥珀元素统一,谁也不喊。
-          // 实心底会让这块「可一键修复的部分失败」比页面上任何东西都重。
-          //
-          // 【不要限宽】。试过 maxWidth: 840 —— 更怪:这一页是全宽卡片的节奏
-          // (下方「翻译结果」卡通栏),一个 840 的框右边缘既不齐左栏也不齐结果卡,
-          // 成了悬空的孤儿。框内的空旷不是靠收窄治的,是靠让内容顺着流排
-          // (按钮已从右侧 action 槽移进内容流)——治好之后全宽反而是一致的。
-          style={{ background: "transparent", borderColor: token.colorWarningBorder }}
-          title={
-            <div className="flex items-center justify-between flex-wrap" style={{ gap: 12 }}>
-              <span>{t("partialFailureTitle", { count })}</span>
-              {/* 动作与标题同一行、横排右对齐 —— 与下方「翻译结果」卡(标题左、
-                  复制/导出右)同一模式。注意不要用 antd 的 action 槽:那会把按钮
-                  【竖排】在四行文字旁边,在这块通栏面板里拉出近八百像素的空洞。 */}
-              <Space size="small" wrap>
-                <Button size="small" type="primary" icon={<ReloadOutlined aria-hidden />} onClick={onRetry} disabled={disabled}>
-                  {t("retryFailedLines")}
-                </Button>
-                {lines.length > 0 && (
-                  <Button size="small" icon={<UnorderedListOutlined aria-hidden />} onClick={() => setModalOpen(true)}>
-                    {t("viewFailedLines")}
-                  </Button>
-                )}
-              </Space>
-            </div>
-          }
-          description={
-            <Space orientation="vertical" size="small" style={{ width: "100%" }}>
-              {/* 一句只干一件事:第一句是行动,第二句是原因且降调 ——
-                  原先是 93 字的四合一段落,最该被看见的「文件还能用」被埋在中间
-                  (那句已上移到进度条标题)。 */}
-              <span>{t("partialFailureDesc")}</span>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                {t("partialFailureWhy")}
+        <section
+          role="alert"
+          style={{
+            marginTop: 16,
+            background: "var(--bg-surface)",
+            border: `1px solid ${token.colorWarningBorder}`,
+            borderInlineStart: `3px solid ${token.colorWarning}`,
+            borderRadius: token.borderRadiusLG,
+            boxShadow: "var(--shadow-card)",
+            padding: "14px 16px",
+          }}>
+          <div className="flex items-start justify-between flex-wrap" style={{ gap: 12 }}>
+            <Space size={8} align="center">
+              <ExclamationCircleFilled aria-hidden style={{ color: token.colorWarning, fontSize: 16 }} />
+              <Text strong style={{ fontSize: 14 }}>
+                {t("partialFailureTitle", { count })}
               </Text>
-              {/* 排查细节垫底:重试解决不了时才需要读它。 */}
-              {reason && (
-                <div
-                  className="font-mono"
-                  style={{
-                    fontSize: 12,
-                    color: token.colorTextTertiary,
-                    background: token.colorFillQuaternary,
-                    borderRadius: token.borderRadiusSM,
-                    padding: "5px 9px",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    display: "inline-block",
-                    maxWidth: "100%",
-                  }}>
-                  {reason}
-                </div>
+            </Space>
+            <Space size="small" wrap>
+              <Button size="small" type="primary" icon={<ReloadOutlined aria-hidden />} onClick={onRetry} disabled={disabled}>
+                {t("retryFailedLines")}
+              </Button>
+              {lines.length > 0 && (
+                <Button size="small" icon={<UnorderedListOutlined aria-hidden />} onClick={() => setModalOpen(true)}>
+                  {t("viewFailedLines")}
+                </Button>
               )}
             </Space>
-          }
-        />
+          </div>
+          <div className="flex flex-col" style={{ gap: 6, marginTop: 8, paddingInlineStart: 24 }}>
+            <Text style={{ fontSize: 13 }}>{t("partialFailureDesc")}</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {t("partialFailureWhy")}
+            </Text>
+            {reason && (
+              <div
+                className="font-mono"
+                style={{
+                  fontSize: 12,
+                  color: token.colorTextTertiary,
+                  background: token.colorFillQuaternary,
+                  borderRadius: token.borderRadiusSM,
+                  padding: "5px 9px",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word",
+                  alignSelf: "flex-start",
+                  maxWidth: "100%",
+                }}>
+                {reason}
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {hasLangFailures && (
-        <Alert
-          type="warning"
-          showIcon
-          className="!mt-4"
-          style={{ background: "transparent", borderColor: token.colorWarningBorder }}
-          title={t("failedLanguagesTitle", { count: failedLangs.length })}
-          description={
-            <Space orientation="vertical" size="small" style={{ width: "100%" }}>
-              <span>{t("failedLanguagesDesc")}</span>
-              <div>
-                {failedLangs.map((code) => (
-                  <Tag key={code} style={{ marginBottom: 4 }}>
-                    {code}
-                  </Tag>
-                ))}
-              </div>
-              <Space size="small" wrap>
-                {/* hasLineFailures already rendered a retry button — avoid duplicating */}
-                {!hasLineFailures && (
-                  <Button size="small" type="primary" icon={<ReloadOutlined aria-hidden />} onClick={onRetry} disabled={disabled}>
-                    {t("retryFailedLines")}
-                  </Button>
-                )}
-                <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={copyAllLangs}>
-                  {t("copyAllFailedLanguages")}
-                </Button>
-              </Space>
+        <section
+          role="alert"
+          style={{
+            marginTop: 16,
+            background: "var(--bg-surface)",
+            border: `1px solid ${token.colorWarningBorder}`,
+            borderInlineStart: `3px solid ${token.colorWarning}`,
+            borderRadius: token.borderRadiusLG,
+            boxShadow: "var(--shadow-card)",
+            padding: "14px 16px",
+          }}>
+          <div className="flex items-start justify-between flex-wrap" style={{ gap: 12 }}>
+            <Space size={8} align="center">
+              <ExclamationCircleFilled aria-hidden style={{ color: token.colorWarning, fontSize: 16 }} />
+              <Text strong style={{ fontSize: 14 }}>
+                {t("failedLanguagesTitle", { count: failedLangs.length })}
+              </Text>
             </Space>
-          }
-        />
+            <Space size="small" wrap>
+              {/* hasLineFailures already rendered a retry button — avoid duplicating */}
+              {!hasLineFailures && (
+                <Button size="small" type="primary" icon={<ReloadOutlined aria-hidden />} onClick={onRetry} disabled={disabled}>
+                  {t("retryFailedLines")}
+                </Button>
+              )}
+              <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={copyAllLangs}>
+                {t("copyAllFailedLanguages")}
+              </Button>
+            </Space>
+          </div>
+          <div className="flex flex-col" style={{ gap: 8, marginTop: 8, paddingInlineStart: 24 }}>
+            <Text style={{ fontSize: 13 }}>{t("failedLanguagesDesc")}</Text>
+            <div>
+              {failedLangs.map((code) => (
+                <Tag key={code} style={{ marginBottom: 4 }}>
+                  {code}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        </section>
       )}
 
       <Modal
@@ -246,44 +250,43 @@ export default function TranslateFailurePanel({
           </Button>,
         ]}
         width={720}>
-        <List
-          size="small"
-          bordered
-          dataSource={sortedLines}
-          style={{ maxHeight: "60vh", overflowY: "auto" }}
-          renderItem={(item, idx) => (
-            <List.Item>
-              <span
-                className="font-mono"
-                style={{
-                  color: token.colorTextTertiary,
-                  // logical: this is a line-number gutter — the gap and the
-                  // alignment both have to face the content, which flips with the
-                  // reading direction (same trap as text-diff's .ln)
-                  marginInlineEnd: 12,
-                  fontSize: 12,
-                  letterSpacing: "0.04em",
-                  display: "inline-block",
-                  minWidth: `${numWidth + 1}ch`,
-                  textAlign: "end",
-                }}>
-                {/* 物理行号 → 单元序数 → 行序号(见 posOf)。 */}
-                {String(posOf(item) ?? idx + 1).padStart(numWidth, "0")}
-              </span>
-              {showFile && item.file && (
-                <Tag style={{ marginInlineEnd: 8 }} color="default">
-                  {item.file}
-                </Tag>
-              )}
-              {showLang && item.lang && (
-                <Tag style={{ marginInlineEnd: 8 }} color="default">
-                  {item.lang}
-                </Tag>
-              )}
-              <span dir="auto">{item.text}</span>
-            </List.Item>
-          )}
-        />
+        <div role="list" style={{ maxHeight: "60vh", overflowY: "auto", border: `${token.lineWidth}px ${token.lineType} ${token.colorBorder}`, borderRadius: token.borderRadiusLG }}>
+          <Listy
+            items={sortedLines.map((item, index) => ({ item, index }))}
+            rowKey="index"
+            styles={{ item: { paddingBlock: token.paddingXS } }}
+            itemRender={({ item, index }) => (
+              <div role="listitem" style={{ display: "flex", alignItems: "center" }}>
+                <span
+                  className="font-mono"
+                  style={{
+                    color: token.colorTextTertiary,
+                    // Keep the line-number gutter aligned with the reading direction.
+                    marginInlineEnd: 12,
+                    fontSize: 12,
+                    letterSpacing: "0.04em",
+                    display: "inline-block",
+                    minWidth: `${numWidth + 1}ch`,
+                    textAlign: "end",
+                  }}>
+                  {/* 物理行号 → 单元序数 → 行序号(见 posOf)。 */}
+                  {String(posOf(item) ?? index + 1).padStart(numWidth, "0")}
+                </span>
+                {showFile && item.file && (
+                  <Tag style={{ marginInlineEnd: 8 }} color="default">
+                    {item.file}
+                  </Tag>
+                )}
+                {showLang && item.lang && (
+                  <Tag style={{ marginInlineEnd: 8 }} color="default">
+                    {item.lang}
+                  </Tag>
+                )}
+                <span dir="auto" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.text}</span>
+              </div>
+            )}
+          />
+        </div>
       </Modal>
     </>
   );

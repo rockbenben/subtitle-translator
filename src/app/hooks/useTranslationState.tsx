@@ -6,7 +6,7 @@ import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import { useLlmPresets } from "@/app/hooks/useLlmPresets";
 import { usePromptPresets } from "@/app/hooks/usePromptPresets";
 import { useGlossaryPresets } from "@/app/hooks/useGlossaryPresets";
-import { useTranslationProgress } from "@/app/hooks/useTranslationProgress";
+import { useTranslationProgress, type BatchRunSummary } from "@/app/hooks/useTranslationProgress";
 import {
   runReachabilityProbe,
   useTranslation,
@@ -72,6 +72,7 @@ const useTranslationState = () => {
   // Drawer for the full provider/model/prompt config surface. Replaces the
   // previous "Advanced" Tab; sits per-translator inside TranslationProvider.
   const [apiSettingsOpen, setApiSettingsOpen] = useState<boolean>(false);
+  const [glossaryOpen, setGlossaryOpen] = useState<boolean>(false);
   // storedMethod = 用户真实选择(落盘);translationMethod = 当前生效值(派生)。
   const [storedMethod, setTranslationMethod] = useLocalStorage<string>("translation-method", DEFAULT_API);
   // storedMethod 不是当前 bundle 已知的 provider 时,仅本次渲染回退 DEFAULT_API,
@@ -200,7 +201,8 @@ const useTranslationState = () => {
   };
 
   // Extracted concerns
-  const { isTranslating, setIsTranslating, progressPercent, setProgressPercent, progressInfo, abortControllerRef, disposedRef, makeUpdateProgress, resetProgress, liveLinesStore, clearLiveLines, recordLiveLine, markLiveLinesFailed } = useTranslationProgress();
+  const { isTranslating, setIsTranslating, progressPercent, setProgressPercent, progressInfo, runContext, beginRun, setRunPhase, updateRunTarget, finishRun, abortControllerRef, disposedRef, makeUpdateProgress, resetProgress: resetProgressState, liveLinesStore, clearLiveLines, recordLiveLine, markLiveLinesFailed } = useTranslationProgress();
+  const [batchSummary, setBatchSummary] = useState<BatchRunSummary | null>(null);
 
   // ─── 取消 ────────────────────────────────────────────────────────────────
   // 取消【完全复用】既有的级联中止链路:abort 本轮 controller → 在飞请求与
@@ -215,6 +217,12 @@ const useTranslationState = () => {
   // cancelRequestedRef 存在的唯一理由:多语言/多文件循环每轮【新建】controller,
   // 光 abort 当前那个拦不住下一轮 —— 入口守卫要一个跨 controller 的旗标。
   const cancelRequestedRef = useRef(false);
+  const [runCancelled, setRunCancelled] = useState(false);
+  const resetProgress = () => {
+    setRunCancelled(false);
+    setBatchSummary(null);
+    resetProgressState();
+  };
   // 【凭据失败快停】—— 与 cancelRequestedRef 同构,理由也同构:一把坏 key 会让
   // 之后【每一个】语言/文件以同样方式死掉,而每轮 translateBatch 新建 controller,
   // pipeline 内部的 auth abort 只掐得断本轮,拦不住下一轮 —— 入口守卫同样需要一个跨 controller 的旗标。
@@ -246,6 +254,7 @@ const useTranslationState = () => {
   const isCancelRequested = () => cancelRequestedRef.current;
   const requestCancel = () => {
     cancelRequestedRef.current = true;
+    setRunCancelled(true);
     abortControllerRef.current?.abort();
     preflightControllerRef.current?.abort();
     // toast 只确认"动作发生了"这一件事。"停在哪、还能不能续"由进度条的
@@ -276,7 +285,7 @@ const useTranslationState = () => {
   });
 
   // Settings export/import
-  const exportSettings = async () => {
+  const exportSettings = async (includeCredentials = false) => {
     try {
       await exportTranslationSettings({
         translationConfigs,
@@ -301,7 +310,7 @@ const useTranslationState = () => {
         requestTimeoutSec,
         relayBase,
         removeChars,
-      });
+      }, includeCredentials);
       message.success(t("exportSettingSuccess"));
     } catch (error) {
       console.error("Export settings error:", error);
@@ -311,7 +320,14 @@ const useTranslationState = () => {
 
   const importSettings = () => {
     return createSettingsFileInput((settings: TranslationSettings) => {
-      if (settings.translationConfigs !== undefined) setTranslationConfigs(settings.translationConfigs as TranslationConfigs);
+      const shareable = settings.kind === "shareable";
+      if (settings.translationConfigs !== undefined) {
+        const imported = settings.translationConfigs;
+        setTranslationConfigs(shareable ? (local) => ({
+          ...local,
+          ...Object.fromEntries(Object.entries(imported).map(([method, config]) => [method, { ...local[method], ...config }])),
+        }) : imported);
+      }
       if (settings.systemPrompt !== undefined) setSystemPrompt(settings.systemPrompt);
       if (settings.userPrompt !== undefined) setUserPrompt(settings.userPrompt);
       if (settings.translationMethod !== undefined) setTranslationMethod(settings.translationMethod);
@@ -349,8 +365,17 @@ const useTranslationState = () => {
         setStoredTargetLanguages((prev) => withoutSourceLanguage(prev, importedSource));
       }
       if (settings.multiLanguageMode !== undefined) setMultiLanguageMode(settings.multiLanguageMode);
-      if (settings.llmPresets !== undefined) setLlmPresets(settings.llmPresets);
-      if (settings.activeLlmPresetId !== undefined) setActiveLlmPresetId(settings.activeLlmPresetId);
+      if (settings.llmPresets !== undefined) {
+        const imported = settings.llmPresets;
+        setLlmPresets(shareable ? (local) => {
+          const presets = new Map(local.map((preset) => [preset.id, preset]));
+          for (const preset of imported) {
+            presets.set(preset.id, { ...preset, config: { ...presets.get(preset.id)?.config, ...preset.config } });
+          }
+          return [...presets.values()];
+        } : imported);
+      }
+      if (!shareable && settings.activeLlmPresetId !== undefined) setActiveLlmPresetId(settings.activeLlmPresetId);
       if (settings.promptPresets !== undefined) setPromptPresets(settings.promptPresets);
       if (settings.activePromptPresetId !== undefined) setActivePromptPresetId(settings.activePromptPresetId);
       if (settings.glossaryPresets !== undefined) setGlossaryPresets(settings.glossaryPresets);
@@ -360,7 +385,7 @@ const useTranslationState = () => {
       if (settings.requestTimeoutSec !== undefined) setRequestTimeoutSec(settings.requestTimeoutSec);
       // sanitizeSettings 已经把非 http(s) 的 relayBase 丢掉了(它决定 apiKey
       // 发到哪台机器),到这里的值要么合法要么不存在。
-      if (settings.relayBase !== undefined) setRelayBase(settings.relayBase);
+      if (!shareable && settings.relayBase !== undefined) setRelayBase(settings.relayBase);
       if (settings.removeChars !== undefined) setRemoveChars(settings.removeChars);
       // 导入的源/目标语言或模式变化后，屏幕上的旧译文不再对应当前设置。
       // 这里原来直接写 state，绕过了 handleLanguageChange / 目标语言 wrapper，
@@ -475,13 +500,10 @@ const useTranslationState = () => {
     }
   };
 
-  // Swap source <-> target. Bypasses handleLanguageChange's same-language
-  // guard because a swap never lands on a same-language state. Disabled by
-  // the UI when sourceLanguage === "auto" (can't move "detect" to target) or
-  // multiLanguageMode === true (no single target to swap against).
   const handleSwapLanguages = () => {
-    // 交换的是盘上那一份:源语言是 "auto"(自动识别)时没法交换 —— 目标位
-    // 只放得下具体语种,把 "auto" 塞进去会造出一个连引擎都认不出的目标。
+    // 目标位只接受具体语种，多语言模式也没有单一目标可供交换。
+    if (sourceLanguage === "auto" || multiLanguageMode || isTranslating) return;
+
     const previousSource = sourceLanguage;
     setSourceLanguage(targetLanguage);
     setTargetLanguage(previousSource);
@@ -506,6 +528,10 @@ const useTranslationState = () => {
     // 每轮 run 的唯一共用入口(runTranslation 与三个工具的自有循环都先走这里):
     // 上一轮的取消旗标在此复位,新一轮才起得来。
     cancelRequestedRef.current = false;
+    if (multiLanguageMode && plannedTargets.length === 0) {
+      message.error(t("noTargetLanguage"));
+      return false;
+    }
     const config = getSelectedConfig();
 
     // Sync validation: creds + language support. Extracted to a pure function
@@ -559,6 +585,7 @@ const useTranslationState = () => {
           // 挂给 requestCancel:探测发生在本轮 controller 建立之前,是整条链路里
           // 唯一不受 abortControllerRef 管辖的等待。
           preflightControllerRef.current = probeController;
+          setRunPhase("probing");
           try {
             await runReachabilityProbe(translationMethod, config, tempSystemPrompt, tempUserPrompt, probeController.signal);
           } catch (error) {
@@ -614,6 +641,7 @@ const useTranslationState = () => {
           } finally {
             clearTimeout(probeTimeout);
             preflightControllerRef.current = null;
+            setRunPhase("translating");
           }
         }
         // Clean success → remember for this session (skip re-probe on repeat runs).
@@ -634,6 +662,7 @@ const useTranslationState = () => {
   // 429 冷却提示 —— keyed toast:同一波并发只弹一次(pipeline 侧 startedCooldown 已去重)。
   const notifyRateLimit = () => {
     rateLimitedThisRunRef.current = true;
+    setRunPhase("rateLimited");
     message.warning({ content: t("rateLimitCooldown"), key: "rate-limit-cooldown", duration: 5 });
   };
 
@@ -693,6 +722,17 @@ const useTranslationState = () => {
         independent,
       });
 
+      const targetIndex = activeTargetLangsRef.current.indexOf(currentTargetLang);
+      const targetCount = targetIndex >= 0 ? activeTargetLangsRef.current.length : 1;
+      updateRunTarget({
+        fileName: totalFiles > 1 ? meta?.fileName : undefined,
+        fileIndex: totalFiles > 1 ? fileIndex + 1 : undefined,
+        totalFiles: totalFiles > 1 ? totalFiles : undefined,
+        targetLang: currentTargetLang,
+        targetIndex: targetIndex >= 0 ? targetIndex + 1 : 1,
+        targetCount,
+      });
+      const updateProgress = makeUpdateProgress(fileIndex, totalFiles, Math.max(0, targetIndex), targetCount);
       const outcome = await translateLines(
         contentLines,
         runtimeConfig,
@@ -701,7 +741,7 @@ const useTranslationState = () => {
           translate,
           signal: runController.signal,
           shouldStop: () => disposedRef.current,
-          onProgress: makeUpdateProgress(fileIndex, totalFiles),
+          onProgress: updateProgress,
           onRateLimit: notifyRateLimit,
           getGlossaryTerms,
           // Carry the run-scoped 429 memory across per-file/per-lang pipeline
@@ -732,7 +772,7 @@ const useTranslationState = () => {
         setFailedLines((prev) => [...prev, ...outcome.failures]);
         // 重试的文件维范围读的就是这些 file —— 行级软失败【不会】走 noteFileFailure
         // (那个记的是"整个文件失败"),两路都记才凑得齐"哪些文件还需要再试"。
-        for (const f of outcome.failures) noteFailedFile(f.file);
+        for (const f of outcome.failures) noteFailedFile(f.file, f.lang ? [f.lang] : []);
         // 实时面板把已上屏的槽按 index 标记为「未译出」。绝大多数失败行压根
         // 没上过屏(引擎不发射失败行),markLiveLinesFailed 对它们是 no-op;
         // 真正要处理的是【先成功后作废】的槽 —— 上下文路径补发过缓存命中的
@@ -769,6 +809,7 @@ const useTranslationState = () => {
     setFailedLines([]);
     setFailedLangs([]);
     setFailedReason("");
+    activeTargetLangsRef.current = [];
     lastErrorRef.current = null;
     runHadFailuresRef.current = false;
     setRunHadFailures(false);
@@ -785,7 +826,7 @@ const useTranslationState = () => {
     // —— 否则第二次重试会把上一轮成功的文件重新算成"从没跑过"，又全量下一遍。
     failedFileNamesRef.current = new Set();
     fileScopeBlindRef.current = false;
-    if (!isScopedRetry()) attemptedFileLangsRef.current = new WeakMap();
+    if (!isScopedRetry()) completedFileLangsRef.current = new WeakMap();
   };
 
   // 语言配置变了，上一轮的完成/失败状态就不再对应当前设置。单语言切换由
@@ -836,8 +877,9 @@ const useTranslationState = () => {
   // 100%」,正压在「已导出 (4/5)」上面。合成一个函数,漏不掉。
   const failedFilesRef = useRef(0);
   const noteFileFailure = (file?: string, langs: readonly string[] = []) => {
-    failedFilesRef.current++;
-    noteFailedFile(file);
+    if (batchTaskRef.current) batchTaskRef.current.fileFailed = true;
+    else failedFilesRef.current++;
+    noteFailedFile(file, langs, true);
     // ZIP 保存失败时，包内语言都没有产物；只记文件名会漏掉已译成功的那些语言。
     if (langs.length > 0) setFailedLangs((prev) => Array.from(new Set([...prev, ...langs])));
     markRunHadFailures();
@@ -856,7 +898,7 @@ const useTranslationState = () => {
     console.error(`Error translating to ${lang}:`, error);
     if (isCascadedAbort(error)) return false;
     markRunHadFailures();
-    noteFailedFile(file);
+    noteFailedFile(file, [lang]);
     setFailedLangs((prev) => (prev.includes(lang) ? prev : [...prev, lang]));
     const friendly = isNetworkError(error) ? t("networkUnavailable") : isAbortError(error) ? t("translationTimeout") : null;
     const langLabel = sourceOptions.find((o) => o.value === lang)?.label || lang;
@@ -879,36 +921,41 @@ const useTranslationState = () => {
   // translate button is completely unaffected.
   const retryTargetLangsRef = useRef<string[] | null>(null);
 
-  // ─── 重试的文件维范围（批量路径）────────────────────────────────────────
-  // 语言维管不住【文件】：390 个文件的批量里 2 行失败，重试仍会走完 390 个文件 ——
-  // 每个都读盘、回放缓存、装配并【重新下载一遍】，整份列表就在原文件旁边长成
-  // `x (1).srt`（同名让路是导出目录与浏览器共用的规矩，不改）。失败面板那句
-  // 「重试只重发它们」于是对请求为真、对产物为假，用户看到的是"重试把整个任务
-  // 重做了一遍"。
-  //
-  // 判据与语言维同构：本轮真会重跑的文件 = 有失败记录的文件 ∪ 失败之后才加进来、
-  // 还没跑过的文件。失败记录带文件名，已经跑过的目标则跟着实际的 File 对象。
-  const retryTargetFilesRef = useRef<Set<string> | null>(null);
-
-  // 本轮记过名的失败文件集（retryTargetFilesRef 的输入，随 clearFailures 复位）。
-  const failedFileNamesRef = useRef<Set<string>>(new Set());
-
-  // 有失败记录【没带文件名】。此时无法判断哪些文件是安全的，整个重试周期退回全量：
-  // 宁可多导一遍（用户看得见、能删），也绝不能把没译好的文件说成不用管。
-  // 下游子仓的工具副本还没跟上时（同步只保证这份 hook）走的也是这条兜底 ——
-  // 退化成改动前的行为，而不是漏译。
+  // Legacy callers can report a file name without its File object. If the
+  // name is unavailable, retry every file to avoid skipping a failure.
+  const failedFileNamesRef = useRef(new Set<string>());
   const fileScopeBlindRef = useRef(false);
 
-  // A successful target in file A says nothing about the same target in file B.
-  // Use the File object so replacing a file with another of the same name starts fresh.
-  const attemptedFileLangsRef = useRef(new WeakMap<File, Set<string>>());
-  const batchTaskRef = useRef<{ langs: string[]; dispatched: boolean } | null>(null);
+  // Track complete pairs by File identity. A replacement with the same name
+  // starts fresh, and an interrupted run leaves unfinished languages pending.
+  const completedFileLangsRef = useRef(new WeakMap<File, Set<string>>());
+  const batchTaskRef = useRef<{ file: File; langs: string[]; failed: Set<string>; fileFailed: boolean } | null>(null);
+  const activeTargetLangsRef = useRef<string[]>([]);
+  const retryRequestedRef = useRef(false);
 
-  // 记一笔「这个文件本轮有失败」，供重试的文件维范围读。缺省 = 判不出是哪个文件，
-  // 把整个周期标成盲（见 fileScopeBlindRef）。
-  const noteFailedFile = (file?: string) => {
-    if (file) failedFileNamesRef.current.add(file);
-    else fileScopeBlindRef.current = true;
+  const noteFailedFile = (file?: string, langs: readonly string[] = [], fileSummary = false) => {
+    const task = batchTaskRef.current;
+    if (!file) {
+      fileScopeBlindRef.current = true;
+    } else if (task?.file.name === file) {
+      // Tools report per-language failures first and then summarize the file.
+      // That summary must not turn precise failures into a whole-file retry.
+      if (fileSummary && langs.length === 0 && task.failed.size > 0) return;
+      for (const lang of langs.length ? langs : task.langs) {
+        task.failed.add(lang);
+        completedFileLangsRef.current.get(task.file)?.delete(lang);
+      }
+    } else {
+      failedFileNamesRef.current.add(file);
+    }
+  };
+
+  const recordBatchTarget = (lang: string) => {
+    const task = batchTaskRef.current;
+    if (!task || task.failed.has(lang)) return;
+    const completed = completedFileLangsRef.current.get(task.file) ?? new Set<string>();
+    completed.add(lang);
+    completedFileLangsRef.current.set(task.file, completed);
   };
 
   // Langs actually dispatched since the last fresh (non-retry) run — recorded by
@@ -937,14 +984,12 @@ const useTranslationState = () => {
   // Single home for "the languages this run should process": the mode branch reads
   // hook-owned state, so it lives here instead of being re-derived in every tool.
   // During a failure-panel retry (runRetry) the list is narrowed to the langs that
-  // still need work; on a normal run scoping is a no-op. Opting out of scoping =
-  // not wrapping the rerun in runRetry (JSONTranslator's i18nMode iterates raw
-  // targetLanguages instead — its combined artifact needs every lang each run).
-  // Side effect: records the returned langs as attempted (see attemptedLangsRef).
+  // still need work. On a normal run scoping is a no-op.
   const getActiveTargetLangs = (): string[] => {
     const task = batchTaskRef.current;
-    if (task) task.dispatched = true;
-    const langs = task?.langs ?? scopeTargetLangs(multiLanguageMode ? targetLanguages : [targetLanguage]);
+    const targets = multiLanguageMode ? targetLanguages : [targetLanguage];
+    const langs = task?.langs ?? scopeTargetLangs(targets);
+    activeTargetLangsRef.current = langs;
     for (const lang of langs) attemptedLangsRef.current.add(lang);
     return langs;
   };
@@ -953,7 +998,7 @@ const useTranslationState = () => {
   // Tools use it to preserve instead of reset their previous results (result
   // preview, per-lang exports) and to name the retry ZIP — all of which are
   // equally wrong on a file-scoped retry.
-  const isScopedRetry = () => retryTargetLangsRef.current !== null || retryTargetFilesRef.current !== null;
+  const isScopedRetry = () => retryRequestedRef.current;
 
   // 批量循环真正要走的文件:重试周期里只留有失败记录的 + 还没跑过的。非重试运行
   // (用户直接点「翻译」)原样全走 —— 那是显式意图,重下一遍说得通。
@@ -965,12 +1010,11 @@ const useTranslationState = () => {
   const planBatch = (files: File[]) => {
     const targets = multiLanguageMode ? targetLanguages : [targetLanguage];
     if (!isScopedRetry()) return files.map((file) => ({ file, langs: targets }));
-    const scoped = new Set(scopeTargetLangs(targets));
     return files.flatMap((file) => {
-      const attempted = attemptedFileLangsRef.current.get(file);
-      const retryFile = !retryTargetFilesRef.current || retryTargetFilesRef.current.has(file.name);
-      const langs = targets.filter((lang) => !attempted?.has(lang) || (retryFile && scoped.has(lang)));
-      return langs.length > 0 || (targets.length === 0 && retryFile) ? [{ file, langs }] : [];
+      const completed = completedFileLangsRef.current.get(file);
+      const retryWholeFile = fileScopeBlindRef.current || failedFileNamesRef.current.has(file.name);
+      const langs = retryWholeFile ? targets : targets.filter((lang) => !completed?.has(lang));
+      return langs.length > 0 ? [{ file, langs }] : [];
     });
   };
 
@@ -982,18 +1026,16 @@ const useTranslationState = () => {
   // Captured up front (the wrapped run clears failure state via clearFailures),
   // then always cleared — a throwing retry can't leave it stuck on.
   const runRetry = async (retryFn: () => Promise<unknown> | unknown): Promise<void> => {
+    retryRequestedRef.current = true;
     const failed = failedTargetLangs();
     const base = multiLanguageMode ? targetLanguages : [targetLanguage];
     const scope = base.filter((lang) => failed.includes(lang) || !attemptedLangsRef.current.has(lang));
     retryTargetLangsRef.current = scope.length > 0 ? scope : null;
-    // 文件维同一处钉死(跑起来以后失败集会被本轮清零,再算就读到空集了)。
-    // 盲周期或一条失败都没记到名字时置 null = 不缩范围,保持全量。
-    retryTargetFilesRef.current = !fileScopeBlindRef.current && failedFileNamesRef.current.size > 0 ? new Set(failedFileNamesRef.current) : null;
     try {
       await retryFn();
     } finally {
+      retryRequestedRef.current = false;
       retryTargetLangsRef.current = null;
-      retryTargetFilesRef.current = null;
     }
   };
 
@@ -1012,7 +1054,7 @@ const useTranslationState = () => {
     // lang if it re-runs). Fresh runs still start clean.
     if (!isScopedRetry()) setTranslatedText("");
     // Reset soft-failure state for this run — the UI Alert is driven by these.
-    clearFailures();
+    if (!isScopedRetry()) clearFailures();
     if (!sourceText.trim()) {
       message.warning(t("noSourceText"));
       return false;
@@ -1022,6 +1064,7 @@ const useTranslationState = () => {
     // 自行开关。Progress modal 在 validate 的 test ping 阶段也保持可见,体验连续。
     setIsTranslating(true);
     resetProgress();
+    beginRun();
     // ⚠ 必须在这里清实时行,不能只靠下游 performTranslation 的语言循环 ——
     // isTranslating 一置真面板就挂载,而紧接着的 `await validate()` 是一次
     // 【真实网络探测】(macrotask,慢端点可达数秒),React 早已提交渲染:
@@ -1033,6 +1076,7 @@ const useTranslationState = () => {
     try {
       const isValid = await validate();
       if (!isValid) return false;
+      if (isScopedRetry()) clearFailures();
       await performTranslation(sourceText, undefined, undefined, undefined, documentType);
       // 与三个工具的【批量】路径同一个钉(见 SubtitleTranslator 那处的长注释):
       // 单文件多语言里某个语种硬失败时,per-lang catch 吞掉错误后 progressPercent
@@ -1047,11 +1091,8 @@ const useTranslationState = () => {
       // 喊停亮绿灯)。
       //
       // `p > 0 ? 100 : p` —— 光守 validate 那条路径【不够】:performTranslation
-      // 自己也有配置错误早退(多语言模式下一个目标语言都没选:validate 的
-      // for 循环在空数组上是 no-op 所以放行,工具层弹 noTargetLanguage 后立刻
-      // return,但 noteFileFailure 已把 runHadFailures 置上)。无条件钉会让一次
-      // 【一个请求都没发】的运行显示 100% 的琥珀色「INCOMPLETE」,失败面板还是
-      // 空的、没有重试入口。改用「进度动过才钉」:配置错误早退时 percent 恒为 0。
+      // 自己也可能在发请求前失败（例如源字幕格式不支持）。只在进度已经
+      // 推进时设为 100%，避免空跑显示 INCOMPLETE。
       // 函数式更新顺带避开闭包里的陈旧 progressPercent。
       if (!cancelRequestedRef.current && !disposedRef.current) setProgressPercent((p) => (p > 0 ? 100 : p));
       // disposed = 用户翻译中途导航离开:级联标记被工具层静默 continue 后
@@ -1062,6 +1103,7 @@ const useTranslationState = () => {
       return !runHadFailuresRef.current && !disposedRef.current && !cancelRequestedRef.current;
     } finally {
       glossarySnapshotRef.current = null;
+      finishRun();
       setIsTranslating(false);
     }
   };
@@ -1087,17 +1129,20 @@ const useTranslationState = () => {
     // resetProgress 而非裸 setProgressPercent(0):progressInfo 的 {current,total} 不清,投影弹窗会在
     // 新一轮首行返回前(LLM 批次可达 20-60s)一直放映上一轮的最终计数和最后一句译文。
     resetProgress();
+    beginRun();
     // 整批开跑前清掉实时行(单文件路径由 runTranslation 清),两个入口必须对称。
     clearLiveLines();
     failedFilesRef.current = 0;
+    const failedFileNames: string[] = [];
     // 不走 runTranslation —— 失败状态在这里全清(不只 langs),计数才不会跨轮累加。
-    clearFailures();
+    if (!isScopedRetry()) clearFailures();
     try {
       if (!(await validate([...new Set(pending.flatMap(({ langs }) => langs))]))) return;
+      if (isScopedRetry()) clearFailures();
       // A cancelled retry must keep the unfinished targets pending for the next retry.
       for (const { file, langs } of pending) {
-        const attempted = attemptedFileLangsRef.current.get(file);
-        if (attempted) for (const lang of langs) attempted.delete(lang);
+        const completed = completedFileLangsRef.current.get(file);
+        if (completed) for (const lang of langs) completed.delete(lang);
       }
       const stopped = () => disposedRef.current || cancelRequestedRef.current;
       for (let i = 0; i < pending.length && !stopped(); i++) {
@@ -1106,23 +1151,25 @@ const useTranslationState = () => {
         if (stopped()) break;
         if (text === undefined) {
           noteFileFailure(file.name);
+          failedFileNames.push(file.name);
           continue;
         }
-        const task = { langs, dispatched: false };
+        const task = { file, langs, failed: new Set<string>(), fileFailed: false };
         batchTaskRef.current = task;
         try {
           await performTranslation(text, file.name, i, pending.length);
           if (stopped()) break;
-          if (task.dispatched || !failedFileNamesRef.current.has(file.name)) {
-            const attempted = attemptedFileLangsRef.current.get(file) ?? new Set<string>();
-            for (const lang of langs) attempted.add(lang);
-            attemptedFileLangsRef.current.set(file, attempted);
-          }
+          for (const lang of langs) recordBatchTarget(lang);
         } catch (error) {
           if (stopped()) break;
           noteFileFailure(file.name, langs);
+          failedFileNames.push(file.name);
           message.error(`${file.name}: ${describeError(error, t)}`, 10);
         } finally {
+          if (task.failed.size > 0 || task.fileFailed) {
+            failedFilesRef.current++;
+            if (!failedFileNames.includes(file.name)) failedFileNames.push(file.name);
+          }
           batchTaskRef.current = null;
         }
         if (i + 1 < pending.length) await delay(1500);
@@ -1136,6 +1183,13 @@ const useTranslationState = () => {
       // percent<100 判成「已停止」并丢掉 failed / lineFailures 两个信号。「进度动过才钉」:每个
       // 文件都没发过请求时 percent 恒为 0,无条件钉会显示 100% 的琥珀色 INCOMPLETE 而失败面板是空的。
       if (!cancelRequestedRef.current) setProgressPercent((p) => (p > 0 ? 100 : p));
+      if (pending.length > 1) {
+        setBatchSummary({
+          totalFiles: pending.length,
+          succeededFiles: Math.max(0, pending.length - failedFileNames.length),
+          failedFiles: failedFileNames,
+        });
+      }
       // 只在有成功时汇总;行级软失败也算(provider 故障时文件是原文副本,绿色成功会跟失败面板对冲)。
       // 全失败:per-file 的错误 toast 已显示,不再叠加。
       const failed = failedFilesRef.current;
@@ -1143,6 +1197,7 @@ const useTranslationState = () => {
       if (failed === 0 && !runHadFailuresRef.current) message.success(t("translationExported"), 10);
       else if (succeeded > 0) message.warning(`${t("translationExported")} (${succeeded}/${pending.length})`, 10);
     } finally {
+      finishRun();
       setIsTranslating(false);
     }
   };
@@ -1186,9 +1241,11 @@ const useTranslationState = () => {
     markRunHadFailures,
     noteFileFailure,
     reportLangFailure,
+    recordBatchTarget,
     runHadFailures,
     requestCancel,
     isCancelRequested,
+    runCancelled,
     hadRunFailures,
     runRetry,
     isScopedRetry,
@@ -1204,9 +1261,13 @@ const useTranslationState = () => {
     // (translateBatch 里那处),从外面驱动就又是一个「就标一行」的口子。
     apiSettingsOpen,
     setApiSettingsOpen,
+    glossaryOpen,
+    setGlossaryOpen,
     progressPercent,
     setProgressPercent,
     progressInfo,
+    runContext,
+    batchSummary,
     handleLanguageChange,
     handleSwapLanguages,
     retryCount,

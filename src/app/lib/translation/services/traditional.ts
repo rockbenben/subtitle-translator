@@ -4,7 +4,7 @@ import type { TranslateTextParams, TranslationService } from "../types";
 import { defaultConfigs } from "../registry";
 import { isMethodSupportedForLanguage } from "../languages-data";
 import { getLanguageName, isValidLanguageValue } from "../utils";
-import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent } from "./shared";
+import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent, isGtxLegacyEndpoint } from "./shared";
 
 // DeepL source language: Chinese variants → ZH, Portuguese variants → PT, fil → TL
 const DEEPL_SOURCE_MAP: Record<string, string> = {
@@ -108,8 +108,8 @@ const httpStatusError = (response: Response): Error => {
 // single-line in this codebase (the pre-chunk line path sent one line per
 // request), and whether dt=t preserves \n across a multi-line body is
 // unverifiable from behind the abuse wall — don't bet line alignment on it.
-// The chunk path's multi-line blocks are split back into parallel per-line
-// requests here (same flood profile as the historical batchSize-100 line path).
+// The pipeline schedules this endpoint in its bounded per-line path. A
+// multi-line unit (for example a JSON value) stays sequential within its slot.
 const gtxLegacy = async (endpoint: string, params: Parameters<TranslationService>[0]): Promise<string> => {
   const { text, targetLanguage, sourceLanguage } = params;
   const apiEndpoint = `${endpoint}?client=gtx&sl=${toGoogleCode(sourceLanguage)}&tl=${toGoogleCode(targetLanguage)}&dt=t`;
@@ -137,10 +137,11 @@ const gtxLegacy = async (endpoint: string, params: Parameters<TranslationService
 
   const lines = text.split("\n");
   if (lines.length === 1) return requestOne(text);
-  // Blank lines pass through untouched — preserves count for the chunk
-  // path's join/split realignment. A failed line rejects the whole chunk;
-  // the chunk path soft-fails it as a unit (same as any other MT error).
-  const results = await Promise.all(lines.map((line) => (line.trim() ? requestOne(line) : Promise.resolve(line))));
+  const results: string[] = [];
+  for (const line of lines) {
+    params.signal?.throwIfAborted();
+    results.push(line.trim() ? await requestOne(line) : line);
+  }
   return results.join("\n");
 };
 
@@ -150,7 +151,7 @@ export const gtxFreeAPI: TranslationService = async (params) => {
   // (official legacy host or a user-hosted mirror); anything else → the
   // translate-pa array protocol (official default or a same-protocol mirror).
   const endpoint = url?.trim() || GTX_ENDPOINT;
-  if (endpoint.includes("/translate_a/")) return gtxLegacy(endpoint, params);
+  if (isGtxLegacyEndpoint(endpoint)) return gtxLegacy(endpoint, params);
 
   // HTML semantics collapse \n to spaces (live-verified), which would wreck
   // the multi-line chunk path. translateHtml natively takes an ARRAY of texts,

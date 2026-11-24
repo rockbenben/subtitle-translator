@@ -40,6 +40,29 @@ const publish = (snapshotRef: { current: LiveLine[] }, listeners: Set<() => void
   for (const notify of listeners) notify();
 };
 
+/** Runtime phase shown by TranslationProgressStrip while a run is active. */
+export type TranslationRunPhase = "idle" | "probing" | "translating" | "rateLimited";
+
+/** Fine-grained runtime context for the active or just-finished translation run. */
+export interface RunContextInfo {
+  phase: TranslationRunPhase;
+  fileName?: string;
+  fileIndex?: number;
+  totalFiles?: number;
+  targetLang?: string;
+  targetIndex?: number;
+  targetCount?: number;
+  startedAt?: number;
+  elapsedSec?: number;
+}
+
+/** Batch multi-file completion summary when more than one file ran. */
+export interface BatchRunSummary {
+  totalFiles: number;
+  succeededFiles: number;
+  failedFiles: string[];
+}
+
 /**
  * Progress + abort state for a single translation run.
  *
@@ -53,6 +76,7 @@ export const useTranslationProgress = () => {
   const [isTranslating, setIsTranslating] = useState(false);
   const [progressPercent, setProgressPercent] = useState(0);
   const [progressInfo, setProgressInfo] = useState<{ current: number; total: number }>({ current: 0, total: 0 });
+  const [runContext, setRunContext] = useState<RunContextInfo>({ phase: "idle" });
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Provider 卸载(进行中浏览器后退/换页)后,运行结果再也无处投递,但翻译
@@ -80,17 +104,46 @@ export const useTranslationProgress = () => {
    * `fileIndex` / `totalFiles` map per-file [0..1] into the global progress bar.
    */
   const makeUpdateProgress =
-    (fileIndex: number = 0, totalFiles: number = 1) =>
+    (fileIndex = 0, totalFiles = 1, targetIndex = 0, targetCount = 1) =>
     (current: number, total: number) => {
-      const progress = ((fileIndex + current / total) / totalFiles) * 100;
+      const progress = ((fileIndex + (targetIndex + current / total) / targetCount) / totalFiles) * 100;
       setProgressPercent(progress);
       // `current` can be fractional (e.g. 0.5 kick value to avoid a 0% stall) — floor it for display.
       setProgressInfo({ current: Math.min(Math.floor(current), total), total });
+      if (current > 0) {
+        setRunContext((prev) => (prev.phase === "rateLimited" ? { ...prev, phase: "translating" } : prev));
+      }
     };
+
+  const beginRun = () => {
+    setRunContext({ phase: "translating", startedAt: Date.now() });
+  };
+
+  const setRunPhase = (phase: TranslationRunPhase) => {
+    setRunContext((prev) => (prev.phase === phase ? prev : { ...prev, phase }));
+  };
+
+  const updateRunTarget = (next: Pick<RunContextInfo, "fileName" | "fileIndex" | "totalFiles" | "targetLang" | "targetIndex" | "targetCount">) => {
+    setProgressInfo({ current: 0, total: 0 });
+    setRunContext((prev) => ({
+      ...prev,
+      ...next,
+      phase: "translating",
+    }));
+  };
+
+  const finishRun = () => {
+    setRunContext((prev) => ({
+      ...prev,
+      phase: "idle",
+      elapsedSec: prev.startedAt ? Math.max(0, Math.round((Date.now() - prev.startedAt) / 1000)) : prev.elapsedSec,
+    }));
+  };
 
   const resetProgress = () => {
     setProgressPercent(0);
     setProgressInfo({ current: 0, total: 0 });
+    setRunContext({ phase: "idle" });
   };
 
   // ─── 实时逐行结果(与进度条并行的第二通道)──────────────────────────────
@@ -169,6 +222,7 @@ export const useTranslationProgress = () => {
     // 没了;不解冻的话:用户在文件 1 上滚读过一次,而 isTranslating 横跨整个
     // 批量循环、面板不卸载,于是剩下每个文件的面板都停在原地再也不跟随。
     livePausedRef.current = false;
+    setProgressInfo({ current: 0, total: 0 });
     publish(liveSnapshotRef, liveListenersRef.current, NO_LIVE_LINES);
   };
 
@@ -216,6 +270,11 @@ export const useTranslationProgress = () => {
     progressPercent,
     setProgressPercent,
     progressInfo,
+    runContext,
+    beginRun,
+    setRunPhase,
+    updateRunTarget,
+    finishRun,
     abortControllerRef,
     disposedRef,
     makeUpdateProgress,

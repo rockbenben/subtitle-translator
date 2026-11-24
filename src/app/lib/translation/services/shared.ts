@@ -147,6 +147,8 @@ export const isSafeRelayBaseProtocol = (base: string): boolean => {
   }
 };
 
+export const isGtxLegacyEndpoint = (url?: string): boolean => url?.includes("/translate_a/") ?? false;
+
 // Third-party proxy services (community-maintained endpoints)
 // These are external proxy/relay services that provide:
 //   - Free or alternative access to paid APIs

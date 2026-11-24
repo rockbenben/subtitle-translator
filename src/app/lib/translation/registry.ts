@@ -678,19 +678,18 @@ export const PROVIDERS = {
     docs: "https://developers.openai.com/api/docs/guides/text",
     apiKeyUrl: "https://platform.openai.com/api-keys",
     defaultUseRelay: false,
-    // 模型清单（developers.openai.com/api/docs/models）：
-    //   主推 GPT-6 家族：astra（旗舰）、6.1-sol（均衡，同价 $2/$10 取代旧 gpt-6-sol）、
-    //   luna（经济档，默认）。GPT-5.x 全系降为旧代移出清单（手填仍可调）。
+    // 模型清单（developers.openai.com/api/docs/models，2026-11-23 复核）：
+    //   总览卡片现在只列四支：6.2-astra（旗舰，11-17 发布）、6.2-sol（日常，11-17 发布）、
+    //   6.1-terra（视觉/电脑操作用的高效档）、6-luna（经济档，默认）。上一代 6-astra /
+    //   6.1-sol 已不在总览里 ⇒ 同代换代（旧页仍在，手填仍可调）。
     // 思考档位与关闭值（逐型号页 developers.openai.com/api/docs/models/<id>.md）：
-    //   - gpt-6-astra（2026-11-16 逐型号页逐字：reasoning.effort 支持 low/medium/high/xhigh/max）
-    //     与 gpt-6.1-sol 不支持 none/minimal，关闭态发 none 会 400 ⇒ 声明
-    //     thinkingLevels: ["low", "medium", "high"]，关闭态发最低档。
-    //   - gpt-6-luna 支持 none ⇒ 不声明 thinkingLevels，关闭态发 none 真正关闭。
-    //   - gpt-6.1-terra（2026-11-16 逐型号页逐字：支持 none/low/medium/high/xhigh/max）⇒
-    //     与 luna 同路，不声明档位表，关闭态发 none 真正关闭。xhigh/max 超出我们的档位，不摆。
+    //   - GPT-6.2 两支逐字「The API rejects requests that set reasoning effort to none」
+    //     ⇒ 声明 thinkingLevels: ["low", "medium", "high"]，关闭态发最低档。
+    //   - gpt-6-luna / gpt-6.1-terra 支持 none ⇒ 不声明档位表，关闭态发 none 真正关闭。
+    //     xhigh/max 超出我们的档位，不摆。
     models: [
-      { label: "GPT-6 Astra", value: "gpt-6-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
-      { label: "GPT-6.1 Sol", value: "gpt-6.1-sol", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.2 Astra", value: "gpt-6.2-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.2 Sol", value: "gpt-6.2-sol", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "GPT-6.1 Terra", value: "gpt-6.1-terra", thinking: true },
       { label: "GPT-6 Luna", value: "gpt-6-luna", thinking: true },
     ],
@@ -737,14 +736,16 @@ export const PROVIDERS = {
     //   收录 Gemini 3.x/4.x 系列（2.x 已过时）。默认 3.8-flash 性价比最高。
     //   2026-11-16 逐个型号页（aistudio.google.com/docs/models/<id>）复核 Gemini 4 三支：
     //     - 4-carbon（最强推理）/ 4-argon（高效前沿）：Thinking Supported (low, medium, high)
+    //     - 4-neon（2026-11-18 GA，前沿智能+快完成）：Supported (low, medium, high, xhigh)
     //     - 4-hydrogen（日常 coding/agentic）：Supported (low, medium, high, xhigh) —— xhigh 超出
     //       我们的 EffortLevel，不摆；声明到 high 为止，关闭态发最低档 low。
     //   思考由 thinkingConfig.thinkingLevel 控制，服务端默认开启且无关闭值，
     //   off 态发该 SKU 支持的最低档位（通过 thinkingLevels 约束，解析走 pickThinkingLevel）：
-    //     - 4-carbon / 4-argon / 4-hydrogen / 3.8-flash: ["low", "medium", "high"]（无 minimal 档，误发即 400）
+    //     - 4-carbon / 4-argon / 4-neon / 4-hydrogen / 3.8-flash: ["low", "medium", "high"]（无 minimal 档，误发即 400）
     //     - 3.5-flash-lite: ["minimal", "low", "medium", "high"]
     models: [
       { label: "Gemini 4 Carbon", value: "gemini-4-carbon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "Gemini 4 Neon", value: "gemini-4-neon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Argon", value: "gemini-4-argon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
@@ -1056,7 +1057,7 @@ export const PROVIDERS = {
       { label: "Gemini 3.8 Flash", value: "google/gemini-3.8-flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Carbon", value: "google/gemini-4-carbon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Qwen4 Max", value: "qwen/qwen4-max", thinking: true, effortLevels: ["low", "high"] },
-      { label: "GPT-6 Astra", value: "openai/gpt-6-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.2 Astra", value: "openai/gpt-6.2-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "GPT-6 Luna", value: "openai/gpt-6-luna", thinking: true },
       { label: "GLM-5.3", value: "z-ai/glm-5.3", thinking: true, thinkingLevels: ["low", "high"] },
       { label: "Grok 4.7", value: "x-ai/grok-4.7", thinking: true, thinkingLevels: ["low", "medium", "high"] },
@@ -1129,6 +1130,8 @@ export const PROVIDERS = {
     // 发布的 GA 款，官方协议表指向 openai/v1/chat/completions）；同批新增的 qwen4-max
     // 【不收】—— 官方 go 协议表把它映射到 anthropic/v1/messages，我们的通路是 chat/completions。
     // minimax-m3.1-flash（chat 协议、M3 的接班档）一并补入。
+    // 2026-11-23 复核：Console 退役表列「LongCat-2.0 | November 22, 2026」，
+    // Go 官方 /inference/go/v1/models 也已移除 longcat-2.0，撤下该档。
     models: [
       { label: "Hy4 Flash (free)", value: "hy4-flash-free" },
       { label: "Muse Spark 1.3 Contributor", value: "muse-spark-1.3-contributor" },
@@ -1138,7 +1141,6 @@ export const PROVIDERS = {
       { label: "Qwen3.8 Flash", value: "qwen3.8-flash" },
       { label: "GLM 5.3 Flash", value: "glm-5.3-flash" },
       { label: "DeepSeek V4.1 Flash", value: "deepseek-v4.1-flash" },
-      { label: "LongCat 2.0", value: "longcat-2.0" },
       { label: "MiniMax M3.1 Flash", value: "minimax-m3.1-flash" },
       { label: "MiniMax M3", value: "minimax-m3" },
       { label: "Qwen3.7 Plus", value: "qwen3.7-plus" },
@@ -1258,7 +1260,7 @@ export const PROVIDERS = {
     label: "Nvidia NIM",
     docs: "https://build.nvidia.com/explore/discover",
     apiKeyUrl: "https://build.nvidia.com/",
-    defaults: { url: "", apiKey: "", model: "deepseek-ai/deepseek-v4.1-flash", temperature: 0.7, thinkingEffort: {}, batchSize: 20, contextBatchSize: 3, contextWindow: 50 },
+    defaults: { url: "", apiKey: "", model: "nvidia/nemotron-3.5-lightning-30b-a3b", temperature: 0.7, thinkingEffort: {}, batchSize: 20, contextBatchSize: 3, contextWindow: 50 },
     // 模型 ID 以 integrate.api.nvidia.com/v1/models 免 key 实拉为准（展示页 slug 与 API ID 不完全相同）。
     // 选品规则：从公共免费端点池（nimType=nim_type_preview）中精选高质量主流文本对话模型。
     // ⚠ 2026-11-16 实拉：目录只剩 33 条（2026-11-11 还有 84 条，NVIDIA 本轮清掉 51 条旧型号）。
@@ -1266,15 +1268,19 @@ export const PROVIDERS = {
     //   目录里（前者连 build.nvidia.com 的免费端点页也撤了；后者展示页还挂着卡片，但 API
     //   目录没有 = 打过去 404）⇒ 按条目自己写的判据撤下。models[] 只是下拉候选不是白名单，
     //   真还活着的 id 用户手填即可回来。
-    // 默认选用 deepseek-ai/deepseek-v4.1-flash（开箱可用且为免费端点）。
-    // 思考控制：DeepSeek 模型通过 chat_template_kwargs.thinking 控制，NIM 侧无档位映射，归入 BINARY_EFFORT_VENDORS。
+    // ⚠ 2026-11-23 实拉：目录仍是 33 条，但换了两支 —— deepseek-ai/deepseek-v4.1-flash
+    //   （旧默认）与 openai/gpt-oss-20b 被移出目录，moonshotai/kimi-k3.1-pro（1M 上下文、
+    //   目录标 supports_thinking）与 fastino/gliner2-pii 进入。默认模型必须换：原默认已 404。
+    //   新默认选 nvidia/nemotron-3.5-lightning-30b-a3b（目录内、免费端点、轻量快档 ——
+    //   翻译是高频批量场景，优先延迟；要更强档可切 super-vl-120b / ultra-550b）。
+    // 思考控制：NIM 侧的思考参数形态只核过 DeepSeek 的 chat_template_kwargs.thinking，
+    //   kimi-k3.1-pro 虽然目录标 supports_thinking，但它的 wire 未核 ⇒ 不打标，走服务端默认。
     models: [
       { label: "Nemotron 3 Ultra 550B", value: "nvidia/nemotron-3-ultra-550b-a55b" },
       { label: "Nemotron 3.5 Super VL 120B", value: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
       { label: "Nemotron 3.5 Lightning 30B", value: "nvidia/nemotron-3.5-lightning-30b-a3b" },
-      { label: "DeepSeek V4.1 Flash", value: "deepseek-ai/deepseek-v4.1-flash", thinking: true },
+      { label: "Kimi K3.1 Pro", value: "moonshotai/kimi-k3.1-pro" },
       { label: "MiniMax M3.1 Flash", value: "minimaxai/minimax-m3.1-flash" },
-      { label: "GPT-OSS 20B", value: "openai/gpt-oss-20b" },
       { label: "Gemma 4 31B IT", value: "google/gemma-4-31b-it" },
       { label: "GLM-5.3 Flash", value: "z-ai/glm-5.3-flash" },
     ],
@@ -1287,13 +1293,16 @@ export const PROVIDERS = {
     // endpoint 留空：由用户填入各自的 Azure 资源地址，由 wireUrlNormalizer 补全 /openai/v1/chat/completions。
     endpoint: "",
     // 无 defaultTemperature：官方将 temperature 列入 reasoning 模型不受支持清单，统一不下发。
-    defaultModel: "gpt-6.1-sol",
-    // 默认选用 gpt-6.1-sol（最新代且无需额外配额审批）。
-    // GPT-6 Astra 与 GPT-6.1 Sol 官方不支持 none 档位，声明 thinkingLevels: ["low", "medium", "high"]，关闭态发 low。
-    // 其余型号支持 none（关闭态发 none）。gpt-chat-latest 思考固定且不支持 reasoning_effort 参数，故不打标。
+    defaultModel: "gpt-6.2-sol",
+    // 2026-11-23 复核（Azure 在售型号表 + OpenAI 逐型号页）：GPT-6.2 系列（astra / sol，11-17 发布）
+    // 与 6.1-terra 已进 Azure 在售表；同代换代默认 gpt-6.2-sol（日常档；实际部署名由用户自填）。
+    // GPT-6.2 Astra / GPT-6.2 Sol 官方逐字拒绝 none 档 ⇒ 声明 thinkingLevels: ["low", "medium", "high"]，
+    // 关闭态发 low；6.1-terra 与其余型号支持 none（关闭态发 none）。
+    // gpt-chat-latest 思考固定且不支持 reasoning_effort 参数，故不打标。
     models: [
-      { label: "GPT-6 Astra", value: "gpt-6-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
-      { label: "GPT-6.1 Sol", value: "gpt-6.1-sol", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.2 Astra", value: "gpt-6.2-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.2 Sol", value: "gpt-6.2-sol", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "GPT-6.1 Terra", value: "gpt-6.1-terra", thinking: true },
       { label: "GPT-6 Luna", value: "gpt-6-luna", thinking: true },
       { label: "GPT-5.6 Sol", value: "gpt-5.6-sol", thinking: true },
       { label: "GPT-5.6 Terra", value: "gpt-5.6-terra", thinking: true },
@@ -1942,9 +1951,9 @@ export const canDisableThinking = (service: string): boolean => !getProviderMode
  * provider 级；消费方的逐 SKU 判断走它自己的 thinkingWire 有没有 off 键。
  *
  * ⚠ 在册 SKU 读【它自己那条】声明，不再一律跟随 provider 级 —— 2026-10-13 起
- *   openai / azureopenai 出现【同一家内两种关闭能力】:gpt-6-luna 与 gpt-5.6-*
- *   收 none(真关闭),gpt-6-astra 与 gpt-6.1-sol 只收 low/medium/high/xhigh/max
- *   (官方逐字「The none and minimal reasoning efforts are not supported」)。
+ *   openai / azureopenai 出现【同一家内两种关闭能力】:gpt-6-luna / gpt-6.1-terra 与
+ *   gpt-5.6-* 收 none(真关闭),gpt-6.2-astra 与 gpt-6.2-sol 只收 low/medium/high/xhigh/max
+ *   (官方逐字「The API rejects requests that set reasoning effort to none」)。
  *   按 provider 级一刀切会给 luna 也贴上「关不掉」——反过来撒谎;而继续一律发
  *   none 则给 astra 每请求 400(见 services/llm.ts 的 openaiEffort)。
  * 用户手填的 SKU(不在册) 回落 provider 级 —— 整家都没有关闭值的那几家

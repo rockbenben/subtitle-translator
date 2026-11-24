@@ -23,7 +23,7 @@ import SparkMD5 from "spark-md5";
 import type { RuntimeGlobals, TranslateTextParams, TranslationConfig, TranslationMethod } from "./types";
 import { LLM_MODELS, deriveThinkingParams } from "./registry";
 import { translationServices } from "./services";
-import { InvalidTranslationResponseError } from "./services/shared";
+import { InvalidTranslationResponseError, isGtxLegacyEndpoint } from "./services/shared";
 import { generateCacheKey, generateCacheSuffix } from "./cache";
 import { cleanTranslatedText, splitTextIntoChunks } from "./utils";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
@@ -129,6 +129,15 @@ export type TranslateBatchMeta = {
   fileName?: string;
   /** Disable context batching while retaining the document type. Defaults to enabled when a type is supplied. */
   contextAware?: boolean;
+  /** Validate provider replies before caching and validate cleaned values before write-back. */
+  valuePolicy?: {
+    /** Reject invalid source values before translating them. */
+    validateSource?: (source: string) => void;
+    validate: (source: string, translation: string) => void;
+    clean: (translation: string) => string;
+    /** Values accepted by different validation rules must use separate cache entries. */
+    cacheScope?: string;
+  };
   /**
    * 本批的实时结果 streamer —— 引擎每定稿一行就推一个事件,网页壳据此在整批
    * 返回【之前】逐行上屏。通过 meta 传入而非 PipelineDeps:它是「这一行的
@@ -397,7 +406,15 @@ const applyGlossary = (ctx: RunCtx, text: string, targetLang: string): string =>
 // controller, pass the liveness check, fire real API requests for the
 // discarded run, and on re-hitting the auth error abort the HEALTHY new run
 // (which then exported blank lines with a success toast).
-const translateSingle = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle?: "initial" | "glossary"): Promise<string> => {
+const translateSingle = async (
+  text: string,
+  cacheSuffix: string,
+  config: PipelineRuntimeConfig,
+  ctx: RunCtx,
+  fullText?: string,
+  taggedSubtitle?: "initial" | "glossary",
+  validateValue?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"],
+): Promise<string> => {
   const run = ctx.run;
   // Check if already aborted (e.g., by auth error in another concurrent request).
   // shouldStop:provider 已卸载(浏览器后退)—— 这里是所有翻译路径(含
@@ -422,6 +439,22 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
       const extracted = extractStandaloneSubtitleLine(cached, subtitleIndex);
       if (extracted) return extracted;
       await taggedCache.delete(taggedCacheKey);
+    }
+  }
+
+  const valueCache = !taggedSubtitle && validateValue && config.useCache !== false && needsTranslation(text, config.sourceLanguage, config.targetLanguage)
+    ? ctx.cache : undefined;
+  const valueCacheKey = valueCache && generateCacheKey(text, cacheSuffix);
+  if (valueCache && valueCacheKey) {
+    const cached = await valueCache.get(valueCacheKey);
+    if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
+    if (cached !== null) {
+      try {
+        validateValue?.(text, cached);
+        return cached;
+      } catch {
+        await valueCache.delete(valueCacheKey);
+      }
     }
   }
 
@@ -503,8 +536,8 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
     targetLanguage: config.targetLanguage,
     sourceLanguage: config.sourceLanguage,
     ...extras,
-    // This path owns its cache: translateCore caches before marker extraction.
-    ...(taggedSubtitle ? { useCache: false } : undefined),
+    // Validated paths own their cache: translateCore caches raw provider output before validation/extraction.
+    ...(taggedSubtitle || validateValue ? { useCache: false } : undefined),
   } as TranslateTextParams;
 
   // 实际发出的尝试次数(≠ retryCount 上限)。非重试类错误(401/403、CORS、
@@ -577,7 +610,18 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
           throw error;
         }
         cleanup();
-        if (!taggedSubtitle) return result;
+        if (!taggedSubtitle) {
+          if (validateValue) {
+            try {
+              validateValue(text, result);
+            } catch (error) {
+              formatFailures++;
+              throw error;
+            }
+            if (valueCache && valueCacheKey) void valueCache.set(valueCacheKey, result);
+          }
+          return result;
+        }
 
         const extracted = extractStandaloneSubtitleLine(result, subtitleIndex);
         if (!extracted) {
@@ -628,6 +672,12 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
   }
 };
 
+class GlossaryValueValidationError extends Error {
+  constructor(readonly translation: string, cause: unknown) {
+    super("Invalid glossary correction", { cause });
+  }
+}
+
 // 上下文营救与其他格式的单行术语重译共用这一入口(#68):请求必须
 // 保持批处理的 [TRANSLATE_n] 标记数据格式 —— 平文本单行(祈使句、感叹词这类
 // 短句)在模型眼里像一句聊天,常换来对话体回复("I don't see any SRT file
@@ -641,16 +691,39 @@ const translateTaggedSingleLineRetry = async (
   ctx: RunCtx,
   documentType: "subtitle" | "markdown" | "generic" = "subtitle",
   fullText?: string,
+  validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"],
 ): Promise<string> => {
   // The exact request text this retry goes out as — also the cache key's text
   // half (translateCore keys on params.text + cacheSuffix), needed below to
   // purge the entry a discarded reply left behind.
   const taggedRequest = wrapTranslateTaggedLine(sourceLine);
+  // Validated corrections own their cache, including entries written before
+  // validation was added. A rejected old entry must become a miss in this run.
+  const validatedCache = validate && config.useCache !== false ? ctx.cache : undefined;
+  const cacheKey = validatedCache && generateCacheKey(taggedRequest, cacheSuffix);
+  if (validatedCache && cacheKey) {
+    const cached = await validatedCache.get(cacheKey);
+    if (ctx.shouldStop() || ctx.run?.signal.aborted) throw new Error("Translation aborted");
+    if (cached !== null) {
+      const extracted = extractTaggedSingleLine(cached, sourceLine);
+      if (extracted) {
+        try {
+          validate?.(sourceLine, extracted);
+          return extracted;
+        } catch {
+          // Discard the cached correction and request a replacement.
+        }
+      }
+      await validatedCache.delete(cacheKey);
+    }
+  }
+
   const raw = await translateSingle(
     taggedRequest,
     cacheSuffix,
     {
       ...config,
+      ...(validate ? { useCache: false } : undefined),
       // 与上下文批请求同一形状:构造出的提示词保留字面 ${content} 占位符 ——
       // 标记块(params.text)由服务层最后插入(getAIModelPromptParts)。
       userPrompt: buildContextPrompt(config.userPrompt ?? DEFAULT_USER_PROMPT, 1, documentType),
@@ -659,6 +732,14 @@ const translateTaggedSingleLineRetry = async (
     fullText,
   );
   const extracted = extractTaggedSingleLine(raw || "", sourceLine);
+  if (validate && extracted) {
+    try {
+      validate(sourceLine, extracted);
+    } catch (error) {
+      throw new GlossaryValueValidationError(extracted, error);
+    }
+    if (validatedCache && cacheKey) void validatedCache.set(cacheKey, raw);
+  }
   // 丢弃的闲聊回复【必须】从缓存里清掉(#68 review)。translateCore 在提取之前
   // 就把服务原始输出写进了缓存 —— 每个 200 都是它的"成功",提取发生在这之后的
   // 调用方。不清的话下一次重试同一句时(重跑、下一层缺口重试、术语重译)会直接
@@ -668,7 +749,7 @@ const translateTaggedSingleLineRetry = async (
   //
   // 只在确实启用缓存时清(useCache:false 的运行根本没写这条,别去误删上一轮
   // 带缓存运行留下的条目)。
-  if (!extracted && config.useCache !== false && ctx.cache) {
+  if (!validate && !extracted && config.useCache !== false && ctx.cache) {
     await ctx.cache.delete(generateCacheKey(taggedRequest, cacheSuffix));
   }
   return extracted;
@@ -679,27 +760,23 @@ const translateTaggedSingleLineRetry = async (
 // 术语译成了别的词 —— 用只列违规术语的 STRICT 块单行重译一次,二者取违规
 // 更少的(平手保留首译:它来自带上下文的批次请求)。MT 直接返回 leak-through
 // 结果(同请求重发只会得到同样的输出;qwenMt 的防错译靠原生 terms)。
-const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false): Promise<string> => {
+const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"]): Promise<string> => {
   const first = applyGlossary(ctx, rawTranslated ?? "", config.targetLanguage);
   if (!LLM_MODELS.includes(config.translationMethod)) return first;
   const terms = ctx.getGlossaryTerms(config.targetLanguage);
   if (terms.length === 0) return first;
   const violations = findGlossaryViolations(sourceLine, first, terms);
   if (violations.length === 0) return first;
+  let retried: string;
+  let rejected: GlossaryValueValidationError | undefined;
   try {
     // 重试键按违规集哈希分流:不能与首次请求同键(否则缓存只会重放刚才的
     // 违规响应),不同违规集(首译输出非确定)也不互相串。
     const retrySuffix = `${cacheSuffix}_gv${SparkMD5.hash(JSON.stringify(violations.map((v) => [v.source, v.target])))}`;
     const strictConfig = { ...config, strictGlossaryTerms: violations };
-    const retried = taggedSubtitle
+    retried = taggedSubtitle
       ? await translateSingle(sourceLine, `${retrySuffix}_standalone`, strictConfig, ctx, fullText, "glossary")
-      : await translateTaggedSingleLineRetry(sourceLine, retrySuffix, strictConfig, ctx, "subtitle", fullText);
-    // 无标记回复已被提取层丢弃(空串)= 重试失败,保留首译 —— 别把空串当成
-    // "零违规的更优译文"收下(能走到重试说明源行有内容,空译不可能是合法产出)。
-    if (!retried) return first;
-    const second = applyGlossary(ctx, retried, config.targetLanguage);
-    if (findGlossaryViolations(sourceLine, second, terms).length < violations.length) return second;
-    return first;
+      : await translateTaggedSingleLineRetry(sourceLine, retrySuffix, strictConfig, ctx, "subtitle", fullText, validate);
   } catch (error) {
     // auth 【必须向上抛】,这是本文件的既定约定(grep `isAuthError(` 可见其余抛出点)。
     // 吞掉它会把错误的【身份】弄丢:后续批次全部短路成 `Translation aborted`,而工具层
@@ -708,8 +785,18 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
     // (WAF/CDN 返回 403 也同形)。
     if (isAuthError(error)) throw error;
     // 其余(网络抖动 / 级联中止)不拖垮已成功的首译。
-    return first;
+    if (!(error instanceof GlossaryValueValidationError)) return first;
+    rejected = error;
+    retried = error.translation;
   }
+  // 无标记回复已被提取层丢弃(空串)，保留首译。
+  if (!retried) return first;
+  const second = applyGlossary(ctx, retried, config.targetLanguage);
+  if (findGlossaryViolations(sourceLine, second, terms).length >= violations.length) return first;
+  // Preserve the failure if this correction would have been chosen, without
+  // failing a good first translation for an unused candidate.
+  if (rejected) throw rejected.cause;
+  return second;
 };
 
 // translateSingle + leak-through + 错译重试的单行复合入口 —— 各批量路径共用,
@@ -722,9 +809,12 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
 // ⚠ index 是【contentLines 下标】,必填。曾经是 `index?` + 发射时 `index ?? 0`:
 // 漏传的调用方不会报错,而是把每一行都发成 index 0,面板里永远只有一行在原地
 // 被覆盖 —— 一个静默到极点的失效。必填让漏传变成编译错误。
-const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, index: number, fullText?: string, taggedSubtitle = false): Promise<string> => {
-  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined);
-  const final = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle);
+const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, index: number, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
+  valuePolicy?.validateSource?.(text);
+  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined, valuePolicy?.validate);
+  const withGlossary = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle, valuePolicy?.validate);
+  const final = valuePolicy ? valuePolicy.clean(withGlossary) : withGlossary;
+  if (valuePolicy && final !== raw) valuePolicy.validate(text, final);
   // 实时流:术语表处理完毕后的【最终】译文在此可见。失败行不在此发射 ——
   // 它们走 failure 面板的统一呈现(catch 在调用方,到不了这里)。
   ctx.emitLine?.({ index, original: text, translation: final });
@@ -754,13 +844,13 @@ const translateWithContext = async (
   // task from a dead run must not resurrect under the next run's controller).
   const run = ctx.run;
   const cache = runtimeConfig.useCache !== false ? ctx.cache : undefined;
-  const isSubtitle = documentType === "subtitle";
+  const contextNamespace = documentType === "subtitle" ? "subtitleContextV2" : documentType === "markdown" ? "markdownContextV1" : undefined;
   const buildBatchPrompt = (size: number) => buildContextPrompt(runtimeConfig.userPrompt ?? DEFAULT_USER_PROMPT, size, documentType);
   // A legacy marked key contained only the base template and request text, so
   // Markdown batches and even literal JSON values could share it. Scope all
-  // subtitle reads, writes and evictions to the actual generated template.
-  const markedRequestSuffix = (prompt: string) => isSubtitle ? `${cacheSuffix}_subtitleContextV2_${SparkMD5.hash(JSON.stringify(prompt))}` : cacheSuffix;
-  const singleLineRequestSuffix = isSubtitle ? markedRequestSuffix(buildBatchPrompt(1)) : cacheSuffix;
+  // document-specific reads, writes and evictions to the actual generated template.
+  const markedRequestSuffix = (prompt: string) => contextNamespace ? `${cacheSuffix}_${contextNamespace}_${SparkMD5.hash(JSON.stringify(prompt))}` : cacheSuffix;
+  const singleLineRequestSuffix = markedRequestSuffix(buildBatchPrompt(1));
   const updateProgress = ctx.onProgress ?? (() => {});
   // Clamp to >= 1: `|| 20` only catches 0/null/undefined, not negatives.
   // A negative contextWindow (from corrupted localStorage or bad migration)
@@ -769,12 +859,12 @@ const translateWithContext = async (
   // (先保底再 min)会在 contentLines 为空时得到步长 0 —— 循环虽不会进入,但
   // 步长为 0 是个不该存在的状态。
   const initialContextWindow = Math.max(1, Math.min(positiveInt(runtimeConfig.contextWindow, 20), contentLines.length));
-  // Keep partial successes for a resume of the same subtitle and window.
+  // Keep partial successes for a resume of the same document and window.
   // Identical dialogue at two positions can have different translations.
-  const finalizedLineSuffix = isSubtitle && cache
+  const finalizedLineSuffix = contextNamespace && cache
     ? `${singleLineRequestSuffix}_lines_${SparkMD5.hash(JSON.stringify([initialContextWindow, contentLines]))}`
     : cacheSuffix;
-  const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, isSubtitle ? `${finalizedLineSuffix}_${index}` : finalizedLineSuffix);
+  const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, contextNamespace ? `${finalizedLineSuffix}_${index}` : finalizedLineSuffix);
   const translatedLines = new Array(contentLines.length);
   const MAX_CONTEXT_RETRIES = 2; // Maximum times to reduce context window
 
@@ -796,7 +886,7 @@ const translateWithContext = async (
   // lines instead of re-rolling whole batches whose batch-cache was purged
   // after a partial failure (issue#44 purge). Write-once inside the helper.
   if (cache) {
-    // 第四个参数给仍共用裸键的 Markdown/generic 回放补上术语。字幕使用
+    // 第四个参数给仍共用裸键的 generic 回放补上术语。字幕与 Markdown 使用
     // finalizedLineSuffix，只回放已通过批次校验并应用术语的行。
     // 但它必须是【同步纯函数】——理由见 prefillFromLineCache 的参数注释。
     await prefillFromLineCache(
@@ -1327,14 +1417,19 @@ const runTranslateLines = async (
       return { lines: result.lines, failures, lastError: state.lastError, rateLimited: state.rateLimited };
     }
 
-    if (taggedSubtitle || config.chunkSize === undefined) {
+    const legacyGtx = config.translationMethod === "gtxFreeAPI" && isGtxLegacyEndpoint(config.url);
+    if (taggedSubtitle || config.chunkSize === undefined || legacyGtx) {
       // Line-by-line concurrent translation. Soft-fail mirrors LLM context
       // mode (translateWithContext above): a single line's failure fills the
       // slot with the original text and tracks it for the TranslateFailurePanel,
       // letting peers finish. Auth errors (and post-abort cascades) still
       // propagate so Promise.all rejects and the caller's catch can route.
       const translatedLines = new Array(contentLines.length);
-      const lineCacheSuffix = taggedSubtitle ? `${cacheSuffix}_subtitleLineV1` : cacheSuffix;
+      const valuePolicy = config.independent ? meta?.valuePolicy : undefined;
+      let lineCacheSuffix = cacheSuffix;
+      if (taggedSubtitle) lineCacheSuffix += "_subtitleLineV1";
+      if (config.independent) lineCacheSuffix += "_independentValueV1";
+      if (valuePolicy?.cacheScope) lineCacheSuffix += "_" + valuePolicy.cacheScope;
       let completedCount = 0;
 
       const progressStep = Math.max(1, Math.floor(contentLines.length / 100));
@@ -1370,7 +1465,7 @@ const runTranslateLines = async (
           if (runController.signal.aborted) throw new Error("Translation aborted");
           try {
             // Glossary on success only; the catch below soft-fills the raw source.
-            translatedLines[index] = await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, index, fullText, taggedSubtitle);
+            translatedLines[index] = await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, index, fullText, taggedSubtitle, valuePolicy);
           } catch (error) {
             // Auth error already tripped THIS run's controller inside translateSingle.
             // It must propagate raw so Promise.all kills the batch and the caller's
@@ -1462,11 +1557,30 @@ const runTranslateLines = async (
     let chunkStartK = 0;
 
     for (let i = 0; i < chunks.length; i++) {
-      const chunkLineCount = chunks[i].split(delimiter).length;
-      let processed: string;
+      const chunk = chunks[i];
+      const chunkLineCount = chunk.split(delimiter).length;
+      const chunkKey = cache ? generateCacheKey(chunk, cacheSuffix) : undefined;
+      const splitResponse = (value: string): string[] => {
+        const rows = (delimiter === "<>" ? value.replace(/<>/g, "\n") : value).split("\n");
+        while (rows.length > chunkLineCount && rows.at(-1) === "") rows.pop();
+        return rows;
+      };
+      let produced: string[];
       try {
-        const translatedContent = await translateSingle(chunks[i], cacheSuffix, runtimeConfig, ctx, fullText);
-        processed = config.translationMethod === "deeplx" ? (translatedContent || "").replace(/<>/g, "\n") : translatedContent || "";
+        const cached = chunkKey && cache ? await cache.get(chunkKey) : null;
+        runController.signal.throwIfAborted();
+        const cachedRows = cached ? splitResponse(cached) : [];
+        if (cachedRows.length === chunkLineCount && cachedRows.every((row) => row.trim())) {
+          produced = cachedRows;
+        } else {
+          if (cached && chunkKey && cache) await cache.delete(chunkKey);
+          // Validate the whole chunk before caching it, including every required row.
+          const translated = await translateSingle(chunk, cacheSuffix, { ...runtimeConfig, useCache: false }, ctx, fullText);
+          produced = splitResponse(translated || "");
+          if (chunkKey && cache && produced.length === chunkLineCount && produced.every((row) => row.trim())) {
+            void cache.set(chunkKey, translated);
+          }
+        }
       } catch (error) {
         if (isAuthError(error)) throw error;
         // 同 line 路径:run 已中止时把裸 AbortError 规范成级联标记,
@@ -1479,35 +1593,14 @@ const runTranslateLines = async (
         // 恰好相反:请求【成功】了,服务健康,只是响应并/拆了行 —— 逐行重发大概率
         // 成功。传输层故障不营救,内容层故障才营救。
         // deeplx 的源块含 "<>" 分隔符,同样要还原成 \n 保持行对齐。
-        processed = config.translationMethod === "deeplx" ? chunks[i].replace(/<>/g, "\n") : chunks[i];
+        produced = chunk.split(delimiter);
         for (let k = chunkStartK; k < chunkStartK + chunkLineCount; k++) failedK.add(k);
       }
-      // 行数对不上 = 【这一块】的 1:1 映射断了(服务把两条短行合并,或把一条
-      // 拆成两条)。从分歧点起每行拿到的都是邻居的译文,而分歧点在哪无从得知。
-      //
-      // ⚠ 按【块】判定,不是按整份文件。上一版是 join 之后再数,于是 3000 行里
-      // 只有第 4 块出问题也会把全部 3000 行退回原文、全部记成失败,把另外四块
-      // 已经付过费的正确译文一起丢掉。join 恰恰销毁了这里现成的 chunkLineCount。
-      //
-      // ⚠ 必须【清掉这一块的缓存】。不清的话重试从缓存重放同一个坏响应:零请求、
-      // 同样的失败、同样一份未翻译的文件 —— 这个文件永远翻不出来,只能手动清
-      // IndexedDB / 删缓存文件。隔壁上下文路径的 hasRealGap 就是这么做的。
-      const produced = processed.split("\n");
-      // 服务在整段末尾多给一个换行是常见且无害的,先削掉再比。
-      while (produced.length > chunkLineCount && produced.at(-1) === "") produced.pop();
+      // A matching count with a blank slot is still incomplete. Preserve the
+      // healthy rows in this run and let a later retry request the chunk again.
+      let processed: string;
       if (produced.length !== chunkLineCount) {
-        // 【逐行营救】,不是整块退回原文。整块退回曾是这里的处置,但一块
-        // (默认 5000 字符,几十到上百行)里服务只并/拆了【一处】,其余行本来
-        // 译得对 —— 整块作废等于把一次服务抖动放大成一大段未翻译 + 一大串
-        // 失败记录。逐行重发的 1:1 是【构造保证】的:一行进一行出,没有可
-        // 错位的余地,不需要猜分歧点(分歧点在哪本来就无从得知)。
-        // 代价只落在真出问题的这一块上,且刻意【串行 + delayTime 节流】:
-        // 服务刚在这段内容上表现异常,满并发轰回去是错误的反射;慢而正确的
-        // 营救好过快而粗暴的放弃。
-        // 块级缓存仍要清:不清则重跑从缓存重放同一个坏响应,永远走不出来。
-        // 营救出的单行由 translateSingle 正常写入【行级】缓存,重跑零请求回放。
         ctx.noteError(new Error(`translation line count mismatch in chunk ${i + 1}: sent ${chunkLineCount} lines, got ${produced.length} — the service merged or split lines; retrying this chunk line by line.`));
-        if (cache) await cache.delete(generateCacheKey(chunks[i], cacheSuffix));
         const chunkSourceLines = chunks[i].split(delimiter);
         const rescued: string[] = new Array(chunkLineCount);
         for (let j = 0; j < chunkLineCount; j++) {
@@ -1521,6 +1614,7 @@ const runTranslateLines = async (
             if (one && one.trim()) {
               rescued[j] = one.replace(/\r?\n/g, " ");
             } else {
+              if (one && cache) await cache.delete(generateCacheKey(srcLine, cacheSuffix));
               rescued[j] = srcLine;
               failedK.add(chunkStartK + j);
             }

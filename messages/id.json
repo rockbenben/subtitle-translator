@@ -15,7 +15,7 @@
     "presetEmptyHint": "Belum ada glosarium — klik + untuk membuat",
     "presetNew": "Glosarium baru",
     "presetRename": "Ganti nama",
-    "presetDelete": "Hapus",
+    "presetDelete": "Hapus glosarium",
     "presetDeleteConfirm": "Hapus glosarium ini?",
     "presetNamePlaceholder": "Nama glosarium (mis. nama serial)",
     "edit": "Edit istilah",
@@ -50,14 +50,27 @@
     "ignoredSourceLangCodes": "Kode bahasa target yang sama dengan bahasa sumber diabaikan: {codes}",
     "partialExportFailed": "Gagal mengekspor beberapa bahasa: {items}",
     "userGuide": "Panduan Pengguna",
-    "apiKeyPrivacy": "Hanya disimpan di browser ini, tidak pernah disinkronkan ke server.",
+    "apiKeyPrivacy": "Disimpan di browser ini dan dikirim ke layanan terpilih. Jika menggunakan proksi bawaan atau khusus, proksi juga menerima kunci dan teks.",
     "dragAndDropText": "Klik atau seret file ke sini untuk mengunggah",
+    "dropFilesHere": "Jatuhkan file di sini",
+    "uploadFile": "Unggah",
     "supportedFormats": "Format yang didukung:",
+    "unsupportedFileFormat": "Format file tidak didukung: {files} (format yang didukung: {formats})",
     "configuration": "Konfigurasi",
     "operation": "Operasi",
     "optional": "Opsional",
     "pleaseWait": "Mohon tunggu...",
-    "pasteUploadContent": "Atau ketik/tempel teks di sini",
+    "batchProcessing": "Memproses {current}/{total}: {fileName}",
+    "batchResult": "Pemrosesan massal selesai. {exported} dari {total} file dihasilkan.",
+    "browserDownloadRequested": "Dikirim ke browser untuk diunduh: {fileName}",
+    "emptyResult": "Pemrosesan selesai. Hasilnya kosong.",
+    "loadExample": "Muat Contoh",
+    "fileEncoding": "Enkode berkas",
+    "resetDefaults": "Pulihkan Default",
+    "selectPreset": "Pilih Preset",
+    "lineCount": "{count} baris",
+    "apiKey": "Kunci API",
+    "pasteUploadContent": "Ketik atau tempel teks, atau seret dan lepas file di sini",
     "example": "Contoh",
     "sourceLanguage": "Bahasa Sumber",
     "targetLanguage": "Bahasa Target",
@@ -113,7 +126,7 @@
     "sameLanguageTarget": "Bahasa sumber dan target sama; target otomatis disesuaikan ke",
     "sameLanguageSource": "Bahasa sumber dan target sama; sumber otomatis disesuaikan ke",
     "enterApiKey": "Masukkan kunci API atau beralih ke API Gratis.",
-    "enterApiUrl": "Silakan konfigurasikan URL API di \"Pengaturan Provider lain\".",
+    "enterApiUrl": "Silakan konfigurasikan URL API di \"Pengaturan layanan terjemahan\".",
     "serviceUnavailable": "{service} sementara tidak dapat dijangkau — periksa jaringan dan alamat layanan, coba lagi nanti, atau beralih ke layanan terjemahan lain.",
     "serviceUnavailableSwitched": "{service} sementara tidak dapat dijangkau — otomatis beralih ke {fallback}. Periksa lalu pilih kembali di pengaturan jika ingin terus memakainya.",
     "noFileUploaded": "Silakan unggah file terlebih dahulu.",
@@ -121,13 +134,15 @@
     "noSourceText": "Silakan masukkan atau tempel teks.",
     "textExtracted": "Teks diekstrak, ",
     "sourceArea": "Area Input",
-    "resultArea": "Area Hasil",
     "translationMode": "Mode Terjemahan",
     "textProcessed": "Pemrosesan Selesai",
     "updateCount": "Entri diperbarui",
     "startProcess": "Mulai",
     "result": "Hasil",
     "exportSettingTooltip": "Ekspor konfigurasi ke file",
+    "exportSettingsShare": "Ekspor pengaturan untuk dibagikan",
+    "exportSettingsBackup": "Cadangkan dengan kredensial",
+    "exportSettingsBackupWarning": "File ini berisi kunci API dan pengaturan koneksi dalam teks biasa. Simpan secara pribadi.",
     "importSettingTooltip": "Impor konfigurasi dari file",
     "exportSettingSuccess": "Pengaturan diekspor",
     "exportSettingError": "Ekspor gagal, coba lagi",
@@ -178,7 +193,7 @@
     "apiStatusFailed": "Koneksi gagal",
     "apiStatusTimeout": "Waktu koneksi habis",
     "testConnection": "Uji koneksi",
-    "moreProviderSettings": "Pengaturan Provider lain",
+    "translationServiceSettings": "Pengaturan layanan terjemahan",
     "format": "Format",
     "formatTooltip": "Format: hapus baris kosong dan spasi di awal/akhir",
     "resultToSource": "Hasil ➔ Sumber",
@@ -221,14 +236,12 @@
     "errorHint429": "Batas permintaan terlampaui, silakan coba lagi nanti",
     "errorHint456": "Kuota terjemahan periode ini telah habis",
     "errorHint5xx": "Kesalahan server, silakan coba lagi nanti",
-    "errorHintRelay": "Kesalahan jaringan (kemungkinan CORS) — aktifkan \"Relay API\" di \"Pengaturan Provider lain\"",
-    "errorHintRelay403": "API mengembalikan 403 Forbidden — aktifkan \"Relay API\" di \"Pengaturan Provider lain\"",
+    "errorHintRelay": "Kesalahan jaringan (kemungkinan CORS) — aktifkan \"Relay API\" di \"Pengaturan layanan terjemahan\"",
+    "errorHintRelay403": "API mengembalikan 403 Forbidden — aktifkan \"Relay API\" di \"Pengaturan layanan terjemahan\"",
     "errorHintCors": "Tidak dapat terhubung ke alamat ini — periksa alamatnya dan pastikan layanan mengizinkan permintaan lintas-asal (CORS). Gateway mandiri dan model lokal harus mengaktifkannya sendiri, atau gunakan Relay API milik Anda",
     "errorHintGeminiKey": "Tidak dapat terhubung ke Gemini: periksa jaringan Anda terlebih dahulu (beberapa jaringan tidak dapat mengakses layanan Google secara langsung). Jika jaringan baik-baik saja, sejak 19 Juni 2026 Google menolak kunci API tanpa pembatasan — buat ulang kunci di AI Studio (dibatasi secara default) atau tambahkan pembatasan Gemini API pada kunci lama di Google Cloud Console",
     "rateLimitCooldown": "Batas permintaan tercapai — jeda sejenak, akan dicoba ulang otomatis",
     "faqHeading": "Pertanyaan umum",
-    "homeIndexEyebrow": "Indeks",
-    "homeCategoryEyebrow": "{n} kategori",
     "openNavigation": "Buka navigasi",
     "goHome": "Kembali ke beranda",
     "primaryNav": "Navigasi utama",
@@ -240,7 +253,24 @@
     "selectLanguage": "Pilih bahasa",
     "noMatchFound": "Tidak ada hasil",
     "backToTop": "Kembali ke atas",
-    "exportOptions": "Opsi ekspor"
+    "exportOptions": "Opsi ekspor",
+    "searchToolsPlaceholder": "Cari alat atau format (SRT, Markdown, JSON)...",
+    "quickJump": "Lompat cepat",
+    "recentTools": "Baru digunakan",
+    "pinnedTools": "Disematkan",
+    "pinTool": "Sematkan alat",
+    "unpinTool": "Lepas sematan",
+    "featuredTranslation": "Terjemahan AI",
+    "trustOpenSource": "Gratis & sumber terbuka",
+    "trustLocalFirst": "Pemrosesan lokal di browser",
+    "trustMultiEngine": "30+ mesin AI",
+    "footerTagline": "Gratis & sumber terbuka · Pemrosesan berjalan lokal di browser Anda",
+    "commandPaletteHint": "↑↓ Pilih · Enter Buka · Esc Tutup",
+    "progressProbing": "Memeriksa koneksi…",
+    "progressRateLimited": "Batas permintaan, menjeda…",
+    "resumeTranslation": "Lanjutkan terjemahan",
+    "retranslate": "Terjemahkan lagi",
+    "batchFilesExported": "{count} file diekspor"
   },
   "SubtitleTranslator": {
     "clientDescription": "Unggah subtitle atau tempel konten. Pilih bahasa target untuk terjemahan cepat. Mendukung pemrosesan batch dan mempertahankan timeline.",
@@ -276,8 +306,11 @@
     "assStyleTitle": "Pengaturan Gaya ASS",
     "assPresetLabel": "Prasetel",
     "assPresetDefault": "Bawaan",
+    "assPresetBilingual": "Dua warna",
     "assPresetLarge": "Besar",
     "assPresetCinematic": "Sinematik",
+    "assPresetAnime": "Anime biru",
+    "assPresetStreaming": "Streaming",
     "assPresetBoxed": "Kotak",
     "assPresetCustom": "Kustom",
     "assGlobalGroup": "Global",
@@ -313,7 +346,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Latin / Sirilik / Yunani"
-    }
+    },
+    "subtitleCueCount": "{count} baris takarir",
+    "outputModeLabel": "Mode keluaran",
+    "bilingualOrderLabel": "Urutan dwibahasa",
+    "bilingualFormatLabel": "Format dwibahasa",
+    "assNativeModeLabel": "Gaya ASS asli",
+    "reviewSearchPlaceholder": "Cari sumber atau terjemahan...",
+    "reviewEditedCount": "{count} diedit",
+    "reviewOnlyEdited": "Hanya yang diedit ({count})",
+    "reviewResetRow": "Atur ulang baris",
+    "liveJumpLatest": "Lompat ke terbaru",
+    "viewRawSubtitle": "Sumber subtitle",
+    "liveCollapse": "Ciutkan",
+    "liveExpand": "Perluas"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Konfigurasi disetel ulang ke default",
@@ -323,7 +369,6 @@
     "resetCache": "Hapus Cache",
     "resetCacheSuccess": "Cache terjemahan dibersihkan",
     "resetCacheFail": "Gagal membersihkan cache terjemahan",
-    "resetConfig": "Pulihkan Default",
     "testConfig": "Tes API",
     "testConfigTooltip": "Verifikasi konfigurasi API saat ini",
     "testConfigSuccess": "Konfigurasi API Valid",
@@ -359,7 +404,7 @@
     "delayTime": "Penundaan",
     "delayTimeExtra": "Waktu tunggu antara dua permintaan berurutan. Perbesar jika sering terkena batas laju",
     "useRelay": "Relay API",
-    "useRelayTooltip": "Aktifkan relai API jika Anda menemui galat CORS atau 403. Permintaan lalu melewati relai menuju penyedia; ia hanya meneruskan tanpa menyimpan apa pun.",
+    "useRelayTooltip": "Saat aktif, permintaan terjemahan melewati proksi sebelum sampai ke penyedia layanan.",
     "useRelayCustomUrl": "Endpoint kustom sedang digunakan: relay publik bawaan hanya meneruskan alamat yang dideklarasikannya, jadi alamat ini tidak pernah dikirim ke sana — permintaan langsung terhubung. Untuk melalui relay, aktifkan sakelar dan masukkan alamat relai Anda sendiri di bawah.",
     "useRelayLocalOnly": "Alamat lokal atau jaringan privat: hanya komputer ini yang dapat menjangkau, relay tidak bisa — sakelar tidak berpengaruh pada endpoint ini.",
     "relayBase": "Alamat relai",
@@ -368,7 +413,6 @@
     "reasoningEffort": "Intensitas penalaran",
     "reasoningEffortExtra": "Off menonaktifkan pemikiran (default); mengaktifkannya biasanya lebih akurat tetapi lebih lambat dan menggunakan lebih banyak token. Model kustom juga punya Auto = mengikuti default bawaan model (gunakan hanya jika Off menyebabkan error API).",
     "reasoningEffortNoOff": "Penyedia ini tidak mendukung mematikan penalaran — Min mengirim level terendahnya, sehingga penalaran tetap berjalan dan tetap ditagih. Level lebih tinggi biasanya lebih akurat, tetapi lebih lambat dan lebih mahal. Model kustom juga menyediakan Auto = mengikuti bawaan model itu sendiri.",
-    "presetSelect": "Pilih Preset",
     "presetSave": "Simpan sebagai Preset Baru",
     "presetDelete": "Hapus Preset Saat Ini",
     "presetNamePlaceholder": "Nama preset (mis. Subtitel / Dokumen teknis)",
@@ -391,9 +435,12 @@
     "globalPrompts": "Prompt LLM (global)",
     "globalPromptsExtra": "Semua layanan LLM berbagi prompt ini; berpindah layanan tidak akan mereset-nya",
     "credentialsGroup": "Kredensial",
-    "modelGroup": "Model",
     "callParamsGroup": "Parameter Panggilan",
-    "temperature": "Suhu"
+    "temperature": "Suhu",
+    "serviceConfigTab": "Konfig. layanan",
+    "searchProviders": "Cari penyedia...",
+    "filterAll": "Semua",
+    "noMatchingProviders": "Penyedia tidak ditemukan"
   },
   "tools": {
     "subtitleTranslator": {
@@ -403,28 +450,20 @@
       "metaDescription": "Penerjemah subtitle SRT, ASS, SSA, VTT, SBV, LRC. 30+ mesin: DeepSeek, Claude, GPT, DeepL, Google. 130+ bahasa, timecode, dwibahasa.",
       "faq": [
         {
+          "q": "Bagaimana membuat subtitle dwibahasa untuk YouTube atau pembelajaran bahasa?",
+          "a": "Pilih mode dwibahasa dan bahasa tujuan, lalu ekspor sebagai SRT. Setiap takarir berisi teks asli dan terjemahan dengan waktu sumber. Unggah SRT di YouTube Studio untuk menerbitkannya di YouTube."
+        },
+        {
           "q": "Format subtitle apa saja yang didukung? Bisa menerjemahkan SRT, ASS, SSA, VTT, SBV, dan LRC?",
           "a": "Enam format didukung: SRT, ASS, SSA, VTT, SBV, dan LRC. SRT/VTT untuk YouTube, pemutar HTML5, dan dasbor kreator (ekspor subtitle YouTube dengan yt-dlp); ASS/SSA untuk Aegisub dan fansub anime, tag posisi di awal baris (\\\\an8) dipulihkan setelah terjemahan; SBV adalah format ekspor bawaan editor subtitle YouTube Studio; LRC untuk lirik musik. Encoding file (UTF-8 / UTF-16 / GBK / Shift-JIS) dideteksi otomatis via jschardet. Tag inline efek ASS yang kompleks (warna, animasi, karaoke) disederhanakan selama terjemahan."
         },
         {
-          "q": "Subtitle: pakai mesin terjemahan atau terjemahan AI/LLM? Mana kualitas terbaik, mana paling murah?",
-          "a": "Untuk biaya rendah pilih mesin terjemahan, untuk kualitas tinggi pilih AI/LLM. Mesin terjemahan (MT) murah atau gratis tetapi terasa datar untuk dialog: Google versi gratis tanpa biaya (teks panjang akan terpotong), DeepL terbaik untuk bahasa Eropa, Qwen-MT dan Azure Translate termasuk kategori yang sama. Model AI besar (LLM) ditagih per token tetapi hasil terjemahannya jauh lebih natural — DeepSeek pilihan utama untuk nilai terbaik (ideal untuk batch satu musim penuh); Claude Sonnet atau GPT-6 untuk kualitas dialog paling natural; gunakan konteks 1M token Gemini untuk subtitle yang sangat panjang. Konfigurasi mesin dibagikan dengan [Penerjemah JSON](../json-translate) dan [Penerjemah Markdown](../md-translator)."
-        },
-        {
-          "q": "Bagaimana membuat subtitle dwibahasa untuk YouTube atau pembelajaran bahasa?",
-          "a": "Pilih mode 'Dwibahasa' dengan bahasa target. Tempatkan terjemahan di atas (untuk pembelajaran) atau bawah (untuk menonton). Ekspor sebagai ASS untuk subtitle dwibahasa berwarna — langsung dapat digunakan di YouTube, Premiere, atau DaVinci Resolve."
-        },
-        {
-          "q": "Berapa banyak file subtitle yang bisa diterjemahkan secara batch? Bagaimana dengan satu musim episode lengkap?",
-          "a": "Unggah batch subtitle satu musim penuh untuk diterjemahkan bersamaan tanpa batas keras jumlah file (batas aktual tergantung pada konkurensi mesin terjemahan dan kuota API Anda). Setiap file diterjemahkan dan di-cache secara independen (IndexedDB), jadi me-refresh halaman tidak akan menghilangkan file yang sudah diterjemahkan. Untuk terminologi bersama antar episode (nama karakter, nama tempat), masukkan glosarium di Prompt Sistem — semua file berbagi konteks yang sama, memastikan terjemahan konsisten di seluruh musim."
-        },
-        {
           "q": "Bagaimana mempertahankan nama orang, merek, dan istilah khusus dalam subtitle agar tidak salah diterjemahkan?",
-          "a": "Tambahkan glosarium di Prompt Sistem; semua mesin AI/LLM akan mematuhinya. Contoh: «Pertahankan apa adanya: iPhone, OpenAI, Premiere, nama orang John Smith». Sangat direkomendasikan untuk serial TV — semua episode berbagi kamus istilah yang sama, mencegah protagonis dipanggil dengan satu cara di episode 1 dan berbeda di episode 8. Mesin terjemahan (Google, DeepL, Qwen-MT) tidak menerima kustomisasi prompt, memerlukan pasca-pemrosesan manual."
+          "a": "Aktifkan glosarium. Istilah dikelompokkan per bahasa target: ganti bahasa di atas untuk mengedit; saat menerjemahkan hanya istilah bahasa target aktif yang diterapkan. Setelah istilah ditambahkan, istilah sumber otomatis diterjemahkan dengan terjemahan yang ditentukan — tidak perlu menaruh glosarium di system prompt"
         },
         {
-          "q": "Bagaimana mengonversi SRT ke VTT atau ASS? Perlu konverter format subtitle terpisah?",
-          "a": "Tidak perlu alat terpisah. Pilih bahasa target dan format ekspor selama proses terjemahan untuk konversi satu klik: SRT ↔ VTT, SRT/VTT → ASS, plus output ASS/SRT dwibahasa. Konversi VTT-ke-SRT otomatis menangani tag inline <c.classname> dan timestamp karaoke <00:00:06.040>; konversi ASS mempertahankan tag posisi seperti \\an8 dengan styling default. Catatan: bahasa sumber dan target yang identik diblokir oleh validasi, jadi konversi format saat ini memerlukan satu pass terjemahan aktual."
+          "q": "Format apa yang dapat diekspor?",
+          "a": "SRT atau VTT dapat diekspor sebagai ASS atau SRT dalam mode dwibahasa. Mode hanya terjemahan mempertahankan format sumber."
         },
         {
           "q": "Bisakah mengonversi subtitle menjadi skrip teks biasa? Atau hanya mengekspor baris tertentu?",
@@ -432,16 +471,16 @@
         },
         {
           "q": "Bagaimana mengatasi timecode tidak sinkron atau karakter rusak (□□□) setelah terjemahan?",
-          "a": "Alat hanya menerjemahkan teks, tidak pernah mengubah timecode. Ketidaksesuaian biasanya karena framerate berbeda (23.976 vs 25 fps) antara sumber dan video target — perbaiki dengan Aegisub atau Subtitle Edit. Pengkodean: jschardet mendeteksi UTF-8/UTF-16/GBK/Shift-JIS otomatis; jika gagal, default ke UTF-8."
+          "a": "Hasil ekspor mengikuti waktu sumber dan dapat menormalkan timecode. ASS menggunakan satuan seperseratus detik. Jika pengodean tidak dapat dikenali, simpan file sebagai UTF-8 lalu coba lagi."
         },
         {
           "q": "Apakah file subtitle diunggah ke server Anda? Apakah privat dan aman?",
-          "a": "Sepenuhnya sisi-klien: pembacaan file subtitle, parsing, dan permintaan terjemahan semua terjadi di browser Anda — konten asli tidak pernah menyentuh server kami. Permintaan mesin LLM dikirim langsung dari browser Anda ke endpoint API yang Anda konfigurasi (OpenAI, DeepSeek, dll.), dan API Key disimpan hanya di localStorage browser lokal. Cache terjemahan menggunakan IndexedDB browser dan tetap ada di seluruh sesi."
+          "a": "Browser membaca dan mengurai file. Teks subtitle dan kunci API yang diperlukan dikirim ke layanan terpilih. Jika memakai proksi bawaan atau khusus, proksi juga menerimanya. Cache terjemahan disimpan di IndexedDB."
         }
       ],
       "features": [
         "Mendukung SRT, ASS, SSA, VTT, SBV, LRC, tag posisi ASS (\\\\an8 dll.) dipertahankan",
-        "Timecode tidak diubah — hanya teks diterjemahkan, waktu asli dipertahankan",
+        "Ekspor mengikuti waktu sumber",
         "Deteksi pengkodean otomatis UTF-8/UTF-16/GBK",
         "Posisi subtitle dwibahasa: atas (belajar) atau bawah (menonton)",
         "30+ mesin terjemahan: Google gratis, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -470,7 +509,7 @@
     },
     "dataBatch": {
       "title": "Pemrosesan Data Batch",
-      "description": "Pemrosesan data Excel batch — deduplikasi, ekstraksi kolom, gabung teks, aturan berurutan"
+      "description": "Tempel data tabel untuk menghapus duplikat berdasarkan dua kolom pertama dan mengekstrak kolom ketiga. Jika kolom kedua bernilai Approved, kolom ketiga juga dipakai untuk menentukan duplikat."
     },
     "textJoiner": {
       "title": "Penggabung Teks",
@@ -544,7 +583,7 @@
     "title": "ToolsByAI - Peralatan Data & Terjemahan AI untuk Developer",
     "description": "ToolsByAI: 20 alat open source untuk menerjemahkan subtitle, Markdown, dan JSON i18n. Tanpa instalasi, berbasis browser.",
     "homeTitle": "Suite ToolsByAI",
-    "homeDescription": "20 alat untuk terjemahan, teks, JSON, dan konversi data. Tingkatkan efisiensi pengembang dan kreator.",
+    "homeDescription": "Proses teks dan berkas sekaligus agar lebih sedikit waktu terpakai untuk mengedit baris demi baris dan menyalin berulang kali.",
     "ogTitle": "ToolsByAI - Peralatan Data & Terjemahan AI untuk Developer",
     "ogDescription": "ToolsByAI: 20 alat open source untuk menerjemahkan subtitle, Markdown, dan JSON i18n. Tanpa instalasi, berbasis browser."
   },
@@ -709,7 +748,6 @@
   },
   "NotFound": {
     "title": "Halaman Tidak Ditemukan",
-    "description": "Halaman yang Anda kunjungi tidak ada atau telah dipindahkan.",
-    "goHome": "Kembali ke Beranda"
+    "description": "Halaman yang Anda kunjungi tidak ada atau telah dipindahkan."
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Form, Input, Typography, Card } from "antd";
+import { Alert, Card, Form, Input, Typography } from "antd";
 import { useTranslations } from "next-intl";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import PromptPresetPicker from "@/app/components/PromptPresetPicker";
@@ -9,29 +9,24 @@ import { useIsMobile } from "@/app/hooks/useIsMobile";
 const { Text } = Typography;
 const { TextArea } = Input;
 
+interface GlobalPromptsPanelProps {
+  embedded?: boolean;
+}
+
 /**
  * Standalone panel for the LLM system/user prompts. Shared across all LLM
- * providers, so it lives at the bottom of TranslationSettings rather than
- * nested per-provider. Hosts PromptPresetPicker for named prompt sets,
- * independent of per-provider API config presets.
+ * providers. Supports embedded mode inside the TranslationSettings tab shell.
  */
-const GlobalPromptsPanel = () => {
+const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
   const t = useTranslations("TranslationSettings");
   const tCommon = useTranslations("common");
   const isMobile = useIsMobile();
   const { systemPrompt, setSystemPrompt, userPrompt, setUserPrompt } = useTranslationContext();
 
-  // Mobile: the secondary hint moves below the title (Card title/extra share
-  // one flex row on Antd — long titles + hint overlap at ~290px). Body padding
-  // shrinks to claw back input width inside the nested Drawer + Card stack.
   const hint = <Text type="secondary">{t("globalPromptsExtra")}</Text>;
 
-  return (
-    <Card
-      title={t("globalPrompts")}
-      extra={isMobile ? null : hint}
-      styles={isMobile ? { body: { padding: 12 } } : undefined}>
-      {isMobile && <div style={{ marginBottom: 12 }}>{hint}</div>}
+  const formContent = (
+    <>
       <PromptPresetPicker />
       <Form layout="vertical">
         <Form.Item label={t("systemPrompt")} extra={t("systemPromptExtra")} style={{ marginBottom: 12 }}>
@@ -44,6 +39,25 @@ const GlobalPromptsPanel = () => {
           <TextArea value={userPrompt} onChange={(e) => setUserPrompt(e.target.value)} autoSize={{ minRows: 3, maxRows: 16 }} aria-label={t("userPrompt")} />
         </Form.Item>
       </Form>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Alert type="info" showIcon title={t("globalPromptsExtra")} />
+        {formContent}
+      </div>
+    );
+  }
+
+  return (
+    <Card
+      title={t("globalPrompts")}
+      extra={isMobile ? null : hint}
+      styles={isMobile ? { body: { padding: 12 } } : undefined}>
+      {isMobile && <div style={{ marginBottom: 12 }}>{hint}</div>}
+      {formContent}
     </Card>
   );
 };

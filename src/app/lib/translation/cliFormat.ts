@@ -10,7 +10,9 @@
 // scripts/cli.ts 静态 import 本文件,不再有运行时发现。
 
 import type { TranslateBatchMeta, PipelineOutcome } from "./pipeline";
-import { splitTextIntoLines, hasPrecisionLossRisk } from "@/app/utils/textUtils";
+import { splitTextIntoLines } from "@/app/utils/textUtils";
+import { inspectJsonNumbers } from "./formats/jsonNumbers";
+import { jsonValuePolicy, type JsonPlaceholderMode } from "./formats/jsonPlaceholders";
 import {
   detectSubtitleFormat,
   normalizeSrtVariantTimecodes,
@@ -179,7 +181,7 @@ const subtitleHandler: CliFormatHandler = {
 
 const markdownHandler: CliFormatHandler = {
   id: "markdown",
-  extensions: [".md", ".markdown", ".mdx"],
+  extensions: [".md", ".markdown"],
 
   async run(text, ctx) {
     const lines = splitTextIntoLines(text);
@@ -207,9 +209,8 @@ const markdownHandler: CliFormatHandler = {
     // —— MT 方法没有上下文路径,若不加这道门,--context + gtxFreeAPI 会把
     // 占位符保护整个丢掉、逐行机翻代码块/frontmatter,还静默 exit 0。
     const useContext = triState(ctx.flags.context, ctx.flags["no-context"], MARKDOWN_DEFAULTS.contextAware) && ctx.isLlmMethod;
-    // 输出沿用源扩展名:.mdx / .markdown 硬写成 .md 会让 Next/Docusaurus 不再
-    // 按 MDX 处理(JSX 组件被当纯文本,或整份文件被跳过)。
-    const ext = ctx.sourceExt && ["md", "markdown", "mdx"].includes(ctx.sourceExt) ? ctx.sourceExt : "md";
+    // 输出沿用源扩展名:.markdown 硬写成 .md 会影响部分静态站对源扩展名的预期。
+    const ext = ctx.sourceExt && ["md", "markdown"].includes(ctx.sourceExt) ? ctx.sourceExt : "md";
     if (ctx.flags["md-raw"] === true || useContext) {
       const outcome = await ctx.translate(lines, useContext ? "markdown" : undefined, { fileName: ctx.fileName });
       // raw 模式下 outcome.lines 与源行 1:1,软填槽位可以精确跳过(理由见
@@ -340,12 +341,13 @@ const jsonHandler: CliFormatHandler = {
     } catch (e) {
       throw new CliFileFormatError(`invalid JSON (${(e as Error).message}) — the CLI requires strict JSON; the web tool additionally accepts JSON5 (trailing commas, comments)`);
     }
-    // JSON.parse/stringify 往返会改写超出 IEEE-754 双精度的数字(雪花 ID、
-    // 订单号),1.0 也会塌成 1。网页端同样往返、同样只【警告】不拒绝,对齐它。
-    // 文件级提示,只在本文件的第一个目标语言打(见 CliFormatContext.firstLangForFile)。
+    const { unsafe, rounded } = inspectJsonNumbers(text);
+    if (unsafe) throw new CliFileFormatError(`JSON number would change when exported at ${unsafe}`);
+
+    // Report file-level round-trip caveats once per input file.
     if (ctx.firstLangForFile) {
-      if (hasPrecisionLossRisk(text)) {
-        console.error(`⚠ ${ctx.fileName}: large or high-precision numbers may lose precision through the JSON round-trip.`);
+      if (rounded) {
+        console.error(`⚠ ${ctx.fileName}: high-precision decimal at ${rounded} will be rounded by the JSON round-trip.`);
       }
       if (hasIntegerLikeKeys(parsed)) {
         console.error(`⚠ ${ctx.fileName}: integer-like keys are re-sorted ahead of string keys by the JSON round-trip, so key order in the output may differ from the input.`);
@@ -374,15 +376,11 @@ const jsonHandler: CliFormatHandler = {
 
     // independent:各值互相独立且必须逐值往返(内嵌换行是值的一部分,错位
     // 即数据损坏)—— 驱动剥 chunkSize 走逐条路径,与网页版逐值调用同语义。
-    const outcome = await ctx.translate(values, undefined, { fileName: ctx.fileName }, { independent: true });
-    // removeChars 只打【真译出来的】值:软失败槽位回填的是原文,再删字符会写出
-    // 既非原文也非译文的东西(网页端把 removeChars 放在成功分支内)。
-    // 用引擎给的 index,不再从 line 反推(independent 路径下二者恰好相等,
-    // 但那是巧合 —— 这条路径一旦开始传 lineNumbers 就会静默错位)。
-    // 走共享 helper 而不是内联同一段逻辑 —— 这个「跳过软填槽位」的惯用法多处
-    // 各写一份就会漂移，而分歧只会在用户的产物里显形（规则见 softFill.ts）。
-    const cleaned = transformSkippingSoftFilled(outcome.lines, softFilledIndices(outcome), ctx.applyRemoveChars);
-    cleaned.forEach((v, i) => setters[i](v));
+    const rawMode = ctx.flags["json-placeholder-mode"];
+    const placeholderMode: JsonPlaceholderMode = rawMode === "i18next" || rawMode === "off" ? rawMode : "auto";
+    const valuePolicy = jsonValuePolicy((value) => ctx.applyRemoveChars([value])[0], undefined, placeholderMode);
+    const outcome = await ctx.translate(values, undefined, { fileName: ctx.fileName, valuePolicy }, { independent: true });
+    outcome.lines.forEach((v, i) => setters[i](v));
 
     return { content: JSON.stringify(parsed, null, 2) + "\n", ext: "json" };
   },

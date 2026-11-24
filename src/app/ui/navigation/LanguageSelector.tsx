@@ -138,6 +138,7 @@ export function LanguageSelector() {
         maxWidth: "90vw",
         padding: 16,
         backgroundColor: token.colorBgElevated,
+        border: `1px solid ${token.colorBorderSecondary}`,
         borderRadius: token.borderRadiusLG,
         boxShadow: token.boxShadowSecondary,
       }}>

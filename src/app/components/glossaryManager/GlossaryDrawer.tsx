@@ -1,14 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Drawer, Table, Input, Button, Select, Space, Upload, App, Typography, Alert, Tooltip, Dropdown } from "antd";
-import { PlusOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, SearchOutlined, DownOutlined } from "@ant-design/icons";
+import { Drawer, Table, Input, Button, Select, Space, Upload, App, Typography, Alert, Tooltip, Dropdown, Empty, Flex, Switch, Tag, Pagination } from "antd";
+import { PlusOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, SearchOutlined, DownOutlined, BookOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { languages } from "@/app/lib/translation/languages-data";
 import { readTextFile, getErrorMessage } from "@/app/utils";
 import { mergeImportedTerms, parseGlossaryTsv, type GlossaryTerm } from "@/app/lib/translation/glossary";
 import { useFileExport } from "@/app/hooks/useFileExport";
+import { useIsMobile } from "@/app/hooks/useIsMobile";
+import GlossaryPresetPicker from "./GlossaryPresetPicker";
+import styles from "./glossaryDrawer.module.css";
 
 const LANG_OPTIONS = languages.filter((l) => l.value !== "auto").map((l) => ({ label: `${l.name} (${l.nativelabel})`, value: l.value }));
 const LANG_VALUES: ReadonlySet<string> = new Set(LANG_OPTIONS.map((l) => l.value));
@@ -20,12 +23,36 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
   const t = useTranslations("TranslationGlossary");
   const tCommon = useTranslations("common");
   const { message } = App.useApp();
+  const isMobile = useIsMobile();
   const exportFile = useFileExport();
-  const { activeGlossaryPreset, updateGlossaryPreset, targetLanguage } = useTranslationContext();
+  const {
+    glossaryEnabled = false,
+    setGlossaryEnabled,
+    glossaryPresets = [],
+    activeGlossaryPreset,
+    createGlossaryPreset,
+    updateGlossaryPreset,
+    targetLanguage,
+  } = useTranslationContext();
   const [selectedLang, setSelectedLang] = useState<string>(targetLanguage || "zh");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
 
   const allTerms = useMemo(() => activeGlossaryPreset?.terms ?? [], [activeGlossaryPreset]);
+  const totalCompleteCount = useMemo(
+    () => allTerms.filter((term) => term.source.trim() && term.target.trim()).length,
+    [allTerms],
+  );
+
+  // Turning the feature on with no glossary yet seeds a default one, so the user
+  // can start adding terms immediately instead of: + -> name modal -> add.
+  const handleToggle = (checked: boolean) => {
+    setGlossaryEnabled?.(checked);
+    if (checked && glossaryPresets.length === 0 && createGlossaryPreset) {
+      createGlossaryPreset(t("defaultName"));
+      message.success(t("presetCreated"));
+    }
+  };
   // Terms for the selected language, each carrying its index into the FULL
   // allTerms array (`__originalIdx`, matching RuleTable) so edits map back correctly.
   const visibleTerms = useMemo(() => allTerms.map((term, i) => ({ ...term, __originalIdx: i })).filter((term) => term.targetLang === selectedLang), [allTerms, selectedLang]);
@@ -51,6 +78,13 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
   const completeCount = useMemo(() => visibleTerms.filter((term) => term.source.trim() && term.target.trim()).length, [visibleTerms]);
   const selectedLangLabel = languages.find((l) => l.value === selectedLang)?.nativelabel ?? selectedLang;
 
+  const totalPages = Math.max(1, Math.ceil(searchedTerms.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const mobilePageTerms = useMemo(
+    () => searchedTerms.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [searchedTerms, currentPage],
+  );
+
   // 返回是否真的落盘:活动预设可能在抽屉开着时被另一标签页删掉
   // (useLocalStorage 跨标签同步)—— 调用方(importTsv)据此分流提示,
   // 不能在没保存任何东西时报"导入成功"。判【对象】而非 id:删除后 id
@@ -67,6 +101,7 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
   // 用户会以为"添加没反应"。
   const addTerm = () => {
     setSearch("");
+    setPage(1);
     saveTerms([{ source: "", target: "", targetLang: selectedLang }, ...allTerms]);
   };
 
@@ -154,57 +189,226 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
     { title: "", width: 48, render: (_: unknown, term: (typeof visibleTerms)[number]) => <Button danger type="text" icon={<DeleteOutlined />} aria-label={tCommon("remove")} onClick={() => removeTerm(term.__originalIdx)} /> },
   ];
 
+  const hintTooltipContent = (
+    <span>
+      {t("exampleHint")}
+      <br />
+      {t("langHint")}
+    </span>
+  );
+
   return (
-    <Drawer title={`${t("drawerTitle")}${activeGlossaryPreset ? ` · ${activeGlossaryPreset.name}` : ""}`} open={open} onClose={onClose} size="min(520px, 90vw)">
-      <Space style={{ width: "100%", marginBottom: 12 }} wrap>
-        <span id="glossary-lang-label">{tCommon("targetLanguage")}</span>
-        <Select aria-labelledby="glossary-lang-label" style={{ minWidth: 200 }} showSearch={{ optionFilterProp: "label" }} value={selectedLang} onChange={setSelectedLang} options={LANG_OPTIONS} />
-        <Tooltip title={t("tsvHint")}>
-          <Upload accept=".tsv,.txt" showUploadList={false} beforeUpload={importTsv}>
-            <Button icon={<UploadOutlined aria-hidden />}>{t("importTsv")}</Button>
-          </Upload>
-        </Tooltip>
-        {/* Split button: click = current language (2-col, DeepL-TSV compatible);
-            menu = all languages (3-col with targetLang). */}
-        <Space.Compact>
-          <Button icon={<DownloadOutlined aria-hidden />} onClick={exportTsv} disabled={allTerms.length === 0}>
-            {t("exportTsv")}
-          </Button>
-          <Dropdown
-            menu={{
-              items: [{ key: "all", label: t("exportAllTsv") }],
-              onClick: ({ key }) => {
-                if (key === "all") exportAllTsv();
-              },
-            }}
-            disabled={allTerms.length === 0}>
-            {/* The split button's toggle half has no text of its own, so without a
-                label its only accessible name was antd's English glyph name ("down"). */}
-            <Button icon={<DownOutlined aria-hidden />} aria-label={tCommon("exportOptions")} />
-          </Dropdown>
-        </Space.Compact>
-      </Space>
-      <Space style={{ width: "100%", marginBottom: 12, justifyContent: "space-between" }} wrap>
-        <Input allowClear dir="auto" prefix={<SearchOutlined />} style={{ width: 220 }} placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Typography.Text type="secondary">{t("termCount", { count: completeCount })}</Typography.Text>
-      </Space>
-      {/* 终端用户反馈:习惯把术语表写进系统提示词的用户不知道这里该填什么 ——
-          一句话讲清行格式 + 自动生效,不留猜测空间。 */}
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        {t("exampleHint")}
-        <br />
-        {t("langHint")}
-      </Typography.Paragraph>
-      {duplicateSources.size > 0 && <Alert type="warning" showIcon title={t("duplicateHint")} style={{ marginBottom: 12 }} />}
-      <Button block type="dashed" icon={<PlusOutlined aria-hidden />} style={{ marginBottom: 12 }} onClick={addTerm}>{t("addTerm")}</Button>
-      <Table
-        size="small"
-        rowKey="__originalIdx"
-        columns={columns}
-        dataSource={searchedTerms}
-        pagination={searchedTerms.length > PAGE_SIZE ? { pageSize: PAGE_SIZE, showSizeChanger: false } : false}
-        locale={{ emptyText: t("noTermsForLang") }}
-      />
+    <Drawer
+      size={isMobile ? "100vw" : "min(640px, 92vw)"}
+      open={open}
+      onClose={onClose}
+      styles={{
+        header: isMobile ? { padding: "12px 16px" } : undefined,
+        body: { padding: isMobile ? 12 : 20 },
+      }}
+      title={
+        <Space size="small" wrap>
+          <BookOutlined aria-hidden />
+          <span>{t("title")}</span>
+          {activeGlossaryPreset && (
+            <Tag color={glossaryEnabled ? "success" : "default"} style={{ margin: 0 }}>
+              {t("termCount", { count: totalCompleteCount })}
+            </Tag>
+          )}
+        </Space>
+      }
+      extra={
+        isMobile ? (
+          <Tooltip title={t("enable")}>
+            <Switch size="small" checked={glossaryEnabled} onChange={handleToggle} aria-label={t("enable")} />
+          </Tooltip>
+        ) : (
+          <Flex component="label" align="center" gap={8} className="cursor-pointer">
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+              {t("enable")}
+            </Typography.Text>
+            <Switch size="small" checked={glossaryEnabled} onChange={handleToggle} aria-label={t("enable")} />
+          </Flex>
+        )
+      }>
+      <div className={styles.container}>
+        <div className={styles.presetCard}>
+          <p className={styles.subtitle}>{t("subtitle")}</p>
+          <GlossaryPresetPicker />
+        </div>
+
+        {!activeGlossaryPreset ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={glossaryPresets.length === 0 ? t("presetEmptyHint") : t("presetSelect")}>
+            {glossaryPresets.length === 0 &&
+              (!glossaryEnabled ? (
+                <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => handleToggle(true)}>
+                  {t("enable")}
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined aria-hidden />}
+                  onClick={() => {
+                    createGlossaryPreset?.(t("defaultName"));
+                    message.success(t("presetCreated"));
+                  }}>
+                  {t("presetNew")}
+                </Button>
+              ))}
+          </Empty>
+        ) : (
+          <>
+            <div className={styles.toolbar}>
+              <div className={styles.toolbarRow}>
+                <div className={styles.langGroup}>
+                  <span id="glossary-lang-label" className={styles.langLabel}>
+                    {tCommon("targetLanguage")}
+                  </span>
+                  <Select
+                    aria-labelledby="glossary-lang-label"
+                    className={styles.langSelect}
+                    showSearch={{ optionFilterProp: "label" }}
+                    value={selectedLang}
+                    onChange={(val) => {
+                      setSelectedLang(val);
+                      setPage(1);
+                    }}
+                    options={LANG_OPTIONS}
+                  />
+                </div>
+                <div className={styles.tsvActions}>
+                  <Tooltip title={t("tsvHint")}>
+                    <Upload accept=".tsv,.txt" showUploadList={false} beforeUpload={importTsv}>
+                      <Button icon={<UploadOutlined aria-hidden />}>{t("importTsv")}</Button>
+                    </Upload>
+                  </Tooltip>
+                  {/* Split button: click = current language (2-col, DeepL-TSV compatible);
+                      menu = all languages (3-col with targetLang). */}
+                  <Space.Compact>
+                    <Button icon={<DownloadOutlined aria-hidden />} onClick={exportTsv} disabled={allTerms.length === 0}>
+                      {t("exportTsv")}
+                    </Button>
+                    <Dropdown
+                      menu={{
+                        items: [{ key: "all", label: t("exportAllTsv") }],
+                        onClick: ({ key }) => {
+                          if (key === "all") exportAllTsv();
+                        },
+                      }}
+                      disabled={allTerms.length === 0}>
+                      {/* The split button's toggle half has no text of its own, so without a
+                          label its only accessible name was antd's English glyph name ("down"). */}
+                      <Button icon={<DownOutlined aria-hidden />} aria-label={tCommon("exportOptions")} />
+                    </Dropdown>
+                  </Space.Compact>
+                </div>
+              </div>
+
+              <div className={styles.searchRow}>
+                <Input
+                  allowClear
+                  dir="auto"
+                  prefix={<SearchOutlined aria-hidden />}
+                  className={styles.searchInput}
+                  placeholder={t("searchPlaceholder")}
+                  aria-label={t("searchPlaceholder")}
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                />
+                <span className={styles.countText}>{t("termCount", { count: completeCount })}</span>
+                {visibleTerms.length > 0 && (
+                  <Tooltip title={hintTooltipContent}>
+                    <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+
+            {visibleTerms.length === 0 && (
+              <p className={styles.inlineHint}>
+                {t("exampleHint")}
+                <br />
+                {t("langHint")}
+              </p>
+            )}
+
+            {duplicateSources.size > 0 && <Alert type="warning" showIcon title={t("duplicateHint")} />}
+
+            <Button block type="dashed" icon={<PlusOutlined aria-hidden />} onClick={addTerm}>
+              {t("addTerm")}
+            </Button>
+
+            {isMobile ? (
+              searchedTerms.length === 0 ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("noTermsForLang")} />
+              ) : (
+                <>
+                  <div className={styles.mobileTermList}>
+                    {mobilePageTerms.map((term) => (
+                      <div key={term.__originalIdx} className={styles.mobileTermCard}>
+                        <div className={styles.mobileTermHeader}>
+                          <span className={styles.mobileTermLabel}>{t("colSource")}</span>
+                          <Button
+                            danger
+                            type="text"
+                            size="small"
+                            icon={<DeleteOutlined aria-hidden />}
+                            aria-label={tCommon("remove")}
+                            onClick={() => removeTerm(term.__originalIdx)}
+                          />
+                        </div>
+                        <Input
+                          value={term.source}
+                          dir="auto"
+                          placeholder={t("sourcePlaceholder")}
+                          aria-label={t("sourcePlaceholder")}
+                          status={duplicateSources.has(term.source.trim()) ? "warning" : undefined}
+                          onChange={(e) => editTerm(term.__originalIdx, { source: e.target.value })}
+                        />
+                        <span className={styles.mobileTermLabel}>{`${t("colTarget")} · ${selectedLangLabel}`}</span>
+                        <Input
+                          value={term.target}
+                          dir="auto"
+                          placeholder={t("targetPlaceholder")}
+                          aria-label={t("targetPlaceholder")}
+                          status={term.source.trim() && !term.target.trim() ? "warning" : undefined}
+                          onChange={(e) => editTerm(term.__originalIdx, { target: e.target.value })}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  {searchedTerms.length > PAGE_SIZE && (
+                    <div className={styles.mobilePagination}>
+                      <Pagination
+                        simple
+                        current={currentPage}
+                        pageSize={PAGE_SIZE}
+                        total={searchedTerms.length}
+                        onChange={setPage}
+                      />
+                    </div>
+                  )}
+                </>
+              )
+            ) : (
+              <Table
+                size="small"
+                tableLayout="fixed"
+                rowKey="__originalIdx"
+                columns={columns}
+                dataSource={searchedTerms}
+                pagination={searchedTerms.length > PAGE_SIZE ? { pageSize: PAGE_SIZE, showSizeChanger: false } : false}
+                locale={{ emptyText: t("noTermsForLang") }}
+              />
+            )}
+          </>
+        )}
+      </div>
     </Drawer>
   );
 };

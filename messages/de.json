@@ -15,7 +15,7 @@
     "presetEmptyHint": "Kein Glossar vorhanden — auf + klicken zum Erstellen",
     "presetNew": "Neues Glossar",
     "presetRename": "Umbenennen",
-    "presetDelete": "Löschen",
+    "presetDelete": "Glossar löschen",
     "presetDeleteConfirm": "Dieses Glossar löschen?",
     "presetNamePlaceholder": "Glossarname (z. B. eine Serie)",
     "edit": "Begriffe bearbeiten",
@@ -50,14 +50,27 @@
     "ignoredSourceLangCodes": "Zielsprachcodes, die der Quellsprache entsprechen, wurden ignoriert: {codes}",
     "partialExportFailed": "Export einiger Sprachen fehlgeschlagen: {items}",
     "userGuide": "Benutzerhandbuch",
-    "apiKeyPrivacy": "Wird nur in diesem Browser gespeichert und nie mit einem Server synchronisiert.",
+    "apiKeyPrivacy": "Der Schlüssel bleibt in diesem Browser gespeichert und wird an den gewählten Dienst gesendet. Bei Weiterleitung erhält auch der Proxy den Schlüssel und den zu übersetzenden Text.",
     "dragAndDropText": "Klicken oder Datei hierher ziehen zum Hochladen",
+    "dropFilesHere": "Dateien hier ablegen",
+    "uploadFile": "Hochladen",
     "supportedFormats": "Unterstützte Formate:",
+    "unsupportedFileFormat": "Nicht unterstütztes Dateiformat: {files} (unterstützt: {formats})",
     "configuration": "Konfiguration",
     "operation": "Operation",
     "optional": "Optional",
     "pleaseWait": "Bitte warten...",
-    "pasteUploadContent": "Oder Text hier eingeben/einfügen",
+    "batchProcessing": "Verarbeite {current}/{total}: {fileName}",
+    "batchResult": "Stapelverarbeitung abgeschlossen. {exported} von {total} Dateien ausgegeben.",
+    "browserDownloadRequested": "Zum Download an den Browser übergeben: {fileName}",
+    "emptyResult": "Verarbeitung abgeschlossen. Das Ergebnis ist leer.",
+    "loadExample": "Beispiel laden",
+    "fileEncoding": "Dateikodierung",
+    "resetDefaults": "Standard wiederherstellen",
+    "selectPreset": "Voreinstellung wählen",
+    "lineCount": "{count} Zeilen",
+    "apiKey": "API-Schlüssel",
+    "pasteUploadContent": "Text eingeben oder einfügen, oder Dateien hierher ziehen",
     "example": "Beispiel",
     "sourceLanguage": "Quellsprache",
     "targetLanguage": "Zielsprache",
@@ -117,7 +130,7 @@
     "sameLanguageTarget": "Quell- und Zielsprache sind gleich; Zielsprache automatisch angepasst auf",
     "sameLanguageSource": "Quell- und Zielsprache sind gleich; Quellsprache automatisch angepasst auf",
     "enterApiKey": "API-Schlüssel eingeben oder zur kostenlosen API wechseln.",
-    "enterApiUrl": "Bitte konfigurieren Sie die API-URL in „Weitere Provider-Einstellungen“.",
+    "enterApiUrl": "Bitte konfigurieren Sie die API-URL in „Einstellungen für Übersetzungsdienste“.",
     "serviceUnavailable": "{service} ist vorübergehend nicht erreichbar — prüfen Sie Netzwerk und Dienstadresse, versuchen Sie es später erneut oder wechseln Sie zu einem anderen Übersetzungsdienst.",
     "serviceUnavailableSwitched": "{service} ist vorübergehend nicht erreichbar — automatisch zu {fallback} gewechselt. Prüfen Sie den Dienst und wechseln Sie in den Einstellungen zurück, wenn Sie ihn weiter nutzen möchten.",
     "noFileUploaded": "Bitte laden Sie zuerst eine Datei hoch.",
@@ -125,7 +138,6 @@
     "noSourceText": "Bitte Text eingeben oder einfügen.",
     "textExtracted": "Text extrahiert, ",
     "sourceArea": "Eingabebereich",
-    "resultArea": "Ergebnisbereich",
     "translationMode": "Übersetzungsmodus",
     "textProcessed": "Verarbeitung abgeschlossen",
     "updateCount": "Aktualisierte Einträge",
@@ -141,6 +153,9 @@
     "replaceText": "Text ersetzen",
     "generateJson": "JSON generieren",
     "exportSettingTooltip": "Konfiguration in Datei exportieren",
+    "exportSettingsShare": "Teilbare Einstellungen exportieren",
+    "exportSettingsBackup": "Sicherung mit Zugangsdaten",
+    "exportSettingsBackupWarning": "Diese Datei enthält API-Schlüssel und Verbindungseinstellungen im Klartext. Bewahren Sie sie privat auf.",
     "importSettingTooltip": "Konfiguration aus Datei importieren",
     "exportSettingSuccess": "Einstellungen exportiert",
     "exportSettingError": "Export fehlgeschlagen, bitte erneut versuchen",
@@ -191,7 +206,7 @@
     "apiStatusFailed": "Verbindung fehlgeschlagen",
     "apiStatusTimeout": "Zeitüberschreitung der Verbindung",
     "testConnection": "Verbindung testen",
-    "moreProviderSettings": "Weitere Provider-Einstellungen",
+    "translationServiceSettings": "Einstellungen für Übersetzungsdienste",
     "networkUnavailable": "Der Übersetzungsdienst ist vorübergehend nicht erreichbar — möglicherweise ein Netzwerkproblem oder der Dienst hat einen kurzen Aussetzer. Versuchen Sie es später erneut oder wechseln Sie zu einem anderen Übersetzungsdienst.",
     "translationTimeout": "Die Übersetzungsanfrage hat das Zeitlimit überschritten — möglicherweise ein langsames Netzwerk oder der Dienst braucht zu lange zum Antworten. Versuche es später erneut oder wechsle zu einem anderen Übersetzungsdienst.",
     "translationTimeoutLocal": "Zeitüberschreitung bei der Übersetzung mit dem lokalen Modell. Häufige Ursachen: Die Parallelität übersteigt die parallelen Slots deines lokalen Servers, sodass Anfragen dort bis zur Zeitüberschreitung warten; oder das Modell hängt in einer Wiederholungsschleife (meist falsche Ausgangssprache). Verringere bei diesem Dienst „Aufrufparameter → Parallele Zeilen“ oder erhöhe „Erweiterte Einstellungen → Zeitüberschreitung“, und prüfe, ob die gewählte Ausgangssprache zum Text passt.",
@@ -221,14 +236,12 @@
     "errorHint429": "Anfragelimit überschritten, bitte später erneut versuchen",
     "errorHint456": "Übersetzungskontingent für diesen Zeitraum aufgebraucht",
     "errorHint5xx": "Serverfehler, bitte später erneut versuchen",
-    "errorHintRelay": "Netzwerkfehler (möglicherweise CORS) — aktivieren Sie „API-Relay“ unter „Weitere Provider-Einstellungen“",
-    "errorHintRelay403": "Die API hat 403 Forbidden zurückgegeben — aktivieren Sie „API-Relay“ unter „Weitere Provider-Einstellungen“",
+    "errorHintRelay": "Netzwerkfehler (möglicherweise CORS) — aktivieren Sie „API-Relay“ unter „Einstellungen für Übersetzungsdienste“",
+    "errorHintRelay403": "Die API hat 403 Forbidden zurückgegeben — aktivieren Sie „API-Relay“ unter „Einstellungen für Übersetzungsdienste“",
     "errorHintCors": "Diese Adresse ist nicht erreichbar — prüfen Sie die Adresse und ob der Dienst Cross-Origin-Anfragen (CORS) erlaubt. Eigene Gateways und lokale Modelle müssen das selbst aktivieren, oder nutzen Sie Ihr eigenes API-Relay",
     "errorHintGeminiKey": "Gemini nicht erreichbar: Prüfen Sie zuerst Ihr Netzwerk (manche Netzwerke erreichen Google-Dienste nicht direkt). Ist das Netzwerk in Ordnung, lehnt Google seit dem 19.06.2026 uneingeschränkte API-Schlüssel ab — erstellen Sie Ihren Schlüssel in AI Studio neu (standardmäßig eingeschränkt) oder fügen Sie dem alten Schlüssel in der Google Cloud Console eine Gemini-API-Einschränkung hinzu",
     "rateLimitCooldown": "Anfragelimit erreicht — kurze Pause, automatischer neuer Versuch",
     "faqHeading": "Häufige Fragen",
-    "homeIndexEyebrow": "Index",
-    "homeCategoryEyebrow": "{n} Kategorien",
     "openNavigation": "Navigation öffnen",
     "goHome": "Zur Startseite",
     "primaryNav": "Hauptnavigation",
@@ -240,7 +253,24 @@
     "selectLanguage": "Sprache auswählen",
     "noMatchFound": "Kein Treffer",
     "backToTop": "Zurück nach oben",
-    "exportOptions": "Exportoptionen"
+    "exportOptions": "Exportoptionen",
+    "searchToolsPlaceholder": "Tools oder Formate suchen (SRT, Markdown, JSON)...",
+    "quickJump": "Schnellzugriff",
+    "recentTools": "Zuletzt verwendet",
+    "pinnedTools": "Angeheftet",
+    "pinTool": "Tool anheften",
+    "unpinTool": "Anheften aufheben",
+    "featuredTranslation": "KI-Übersetzung",
+    "trustOpenSource": "Kostenlos & Open Source",
+    "trustLocalFirst": "Lokale Browser-Verarbeitung",
+    "trustMultiEngine": "30+ KI-Engines",
+    "footerTagline": "Kostenlos & Open Source · Verarbeitung läuft lokal im Browser",
+    "commandPaletteHint": "↑↓ Wählen · Enter Öffnen · Esc Schließen",
+    "progressProbing": "Verbindung wird geprüft…",
+    "progressRateLimited": "Ratenlimit erreicht, Pause…",
+    "resumeTranslation": "Übersetzung fortsetzen",
+    "retranslate": "Erneut übersetzen",
+    "batchFilesExported": "{count} Dateien exportiert"
   },
   "SubtitleTranslator": {
     "clientDescription": "Untertiteldatei hochladen oder Inhalt einfügen, Zielsprache wählen für schnelle Übersetzung. Unterstützt Stapelverarbeitung und behält Zeitachse bei.",
@@ -276,8 +306,11 @@
     "assStyleTitle": "ASS-Stileinstellungen",
     "assPresetLabel": "Voreinstellung",
     "assPresetDefault": "Standard",
+    "assPresetBilingual": "Zweifarbig",
     "assPresetLarge": "Groß",
     "assPresetCinematic": "Kinematisch",
+    "assPresetAnime": "Anime-Blau",
+    "assPresetStreaming": "Streaming",
     "assPresetBoxed": "Kasten",
     "assPresetCustom": "Benutzerdefiniert",
     "assGlobalGroup": "Global",
@@ -313,7 +346,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Lateinisch / Kyrillisch / Griechisch"
-    }
+    },
+    "subtitleCueCount": "{count} Untertitel",
+    "outputModeLabel": "Ausgabemodus",
+    "bilingualOrderLabel": "Zweisprachige Reihenfolge",
+    "bilingualFormatLabel": "Zweisprachiges Format",
+    "assNativeModeLabel": "Nativer ASS-Stil",
+    "reviewSearchPlaceholder": "Original oder Übersetzung suchen...",
+    "reviewEditedCount": "{count} bearbeitet",
+    "reviewOnlyEdited": "Nur bearbeitete ({count})",
+    "reviewResetRow": "Zeile zurücksetzen",
+    "liveJumpLatest": "Zum Ende springen",
+    "viewRawSubtitle": "Untertitel-Quelltext",
+    "liveCollapse": "Einklappen",
+    "liveExpand": "Ausklappen"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Konfiguration auf Standardwerte zurückgesetzt",
@@ -323,7 +369,6 @@
     "resetCache": "Cache löschen",
     "resetCacheSuccess": "Übersetzungscache gelöscht",
     "resetCacheFail": "Übersetzungs-Cache konnte nicht geleert werden",
-    "resetConfig": "Standard wiederherstellen",
     "testConfig": "API testen",
     "testConfigTooltip": "Prüfen, ob aktuelle API-Konfiguration gültig ist",
     "testConfigSuccess": "API-Konfiguration gültig",
@@ -359,7 +404,7 @@
     "delayTime": "Verzögerungszeit",
     "delayTimeExtra": "Wartezeit zwischen aufeinanderfolgenden Anfragen. Erhöhen, wenn Sie häufig in die Ratenbegrenzung geraten",
     "useRelay": "API-Relay",
-    "useRelayTooltip": "Aktiviere das API-Relay bei CORS- oder 403-Fehlern. Anfragen laufen dann über das Relay zum Provider – es leitet nur weiter und speichert nichts.",
+    "useRelayTooltip": "Bei aktivierter Weiterleitung geht die Übersetzungsanfrage zuerst an den Proxy und dann an den Anbieter.",
     "useRelayCustomUrl": "Benutzerdefinierter Endpunkt in Verwendung: Das eingebaute öffentliche Relay leitet nur von ihm deklarierte Adressen weiter, daher wird diese Adresse nie dorthin gesendet — Anfragen gehen direkt. Um über ein Relay zu gehen, aktivieren Sie den Schalter und tragen Sie unten Ihre eigene Relay-Adresse ein.",
     "useRelayLocalOnly": "Lokale oder private Adresse: Nur dieser Rechner erreicht sie, ein Relay kommt nicht hin – bei dieser Adresse bleibt der Schalter wirkungslos.",
     "relayBase": "Relay-Adresse",
@@ -368,7 +413,6 @@
     "reasoningEffort": "Reasoning-Aufwand",
     "reasoningEffortExtra": "Off deaktiviert das Denken (Standard); aktiviert ist es meist genauer, aber langsamer und verbraucht mehr Tokens. Benutzerdefinierte Modelle bieten zudem Auto = der modelleigenen Voreinstellung folgen (nur verwenden, wenn Off einen API-Fehler verursacht).",
     "reasoningEffortNoOff": "Dieser Anbieter unterstützt kein vollständiges Abschalten des Reasonings — Min sendet seine niedrigste Stufe, es wird also weiterhin nachgedacht und abgerechnet. Höhere Stufen sind meist genauer, aber langsamer und teurer. Benutzerdefinierte Modelle bieten zusätzlich Auto = dem Standard des Modells folgen.",
-    "presetSelect": "Voreinstellung wählen",
     "presetSave": "Als neue Voreinstellung speichern",
     "presetDelete": "Aktuelle Voreinstellung löschen",
     "presetNamePlaceholder": "Voreinstellungsname (z. B. Untertitel / Technische Doku)",
@@ -391,9 +435,12 @@
     "globalPrompts": "LLM-Prompts (global)",
     "globalPromptsExtra": "Alle LLM-Dienste teilen sich diese Prompts; ein Dienstwechsel setzt sie nicht zurück",
     "credentialsGroup": "Zugangsdaten",
-    "modelGroup": "Modell",
     "callParamsGroup": "Aufrufparameter",
-    "temperature": "Temperatur"
+    "temperature": "Temperatur",
+    "serviceConfigTab": "Dienst-Konfig.",
+    "searchProviders": "Anbieter suchen...",
+    "filterAll": "Alle",
+    "noMatchingProviders": "Keine passenden Anbieter"
   },
   "tools": {
     "subtitleTranslator": {
@@ -403,28 +450,20 @@
       "metaDescription": "KI-Untertitelübersetzer für SRT, ASS, SSA, VTT, SBV, LRC. 30+ Engines: DeepSeek, Claude, GPT, DeepL. 130+ Sprachen, zweisprachig.",
       "faq": [
         {
+          "q": "Wie erstelle ich zweisprachige Untertitel für YouTube oder zum Sprachenlernen?",
+          "a": "Wähle den zweisprachigen Modus und die Zielsprache und exportiere als SRT. Jeder Untertitel enthält Original und Übersetzung mit dem ursprünglichen Zeitcode. Lade die SRT-Datei in YouTube Studio hoch."
+        },
+        {
           "q": "Welche Untertitelformate werden unterstützt? Können SRT, ASS, SSA, VTT, SBV und LRC übersetzt werden?",
           "a": "Sechs Formate unterstützt: SRT, ASS, SSA, VTT, SBV und LRC. SRT/VTT für YouTube, HTML5-Player und Creator-Dashboards (YouTube-Untertitel via yt-dlp exportieren); ASS/SSA für Aegisub und Anime-Fansubs, Positions-Tags am Zeilenanfang (\\\\an8 etc.) werden nach der Übersetzung wiederhergestellt; SBV ist das native Exportformat des Untertitel-Editors von YouTube Studio; LRC für Liedtexte. Dateikodierung (UTF-8 / UTF-16 / GBK / Shift-JIS) wird via jschardet automatisch erkannt. Komplexe ASS-Inline-Effekt-Tags (Farben, Animation, Karaoke) werden während der Übersetzung vereinfacht."
         },
         {
-          "q": "Untertitel: Maschinelle Übersetzung oder KI/LLM-Übersetzung verwenden? Was ist beste Qualität, was am günstigsten?",
-          "a": "Für günstig maschinelle Übersetzung, für Qualität KI/LLM. Maschinelle Übersetzung (MT) ist günstig oder kostenlos, klingt bei Dialogen aber flach: die kostenlose Google-Version kostet nichts (lange Eingaben werden gekürzt); DeepL ist Spitzenklasse für europäische Sprachen; Qwen-MT und Azure Translate sind ähnlich. Große KI-Sprachmodelle (LLM) rechnen pro Token ab, klingen aber merklich natürlicher — DeepSeek bietet das beste Preis-Leistungs-Verhältnis für Staffel-Batches; Claude Sonnet oder GPT-6 liefern die natürlichsten Dialoge; Gemini mit 1M-Token-Kontext bewältigt buchlange Untertitel. Die Engine-Konfiguration wird mit [JSON-Übersetzer](../json-translate) und [Markdown-Übersetzer](../md-translator) geteilt."
-        },
-        {
-          "q": "Wie erstelle ich zweisprachige Untertitel für YouTube oder zum Sprachenlernen?",
-          "a": "Wählen Sie den 'Zweisprachig'-Modus mit Ihrer Zielsprache. Position der Übersetzung wählbar: oben (Lernfokus) oder unten (Konsumfokus). Export als ASS für farbige zweisprachige Untertitel, direkt für YouTube, Premiere oder DaVinci Resolve einsetzbar."
-        },
-        {
-          "q": "Wie viele Untertiteldateien kann ich gleichzeitig im Batch übersetzen? Was ist mit einer ganzen Serienstaffel?",
-          "a": "Laden Sie die Untertitel einer ganzen Staffel für die parallele Übersetzung hoch — ohne harte Dateigrenze (das tatsächliche Limit hängt von der Engine-Parallelität und Ihrem API-Kontingent ab). Jede Datei wird unabhängig übersetzt und gecached (IndexedDB), sodass das Neuladen der Seite keine übersetzten Dateien verliert. Für einheitliche Terminologie über mehrere Episoden hinweg (Charakternamen, Ortsnamen) hinterlegen Sie ein Glossar im System-Prompt — alle Dateien teilen denselben Kontext für konsistente Übersetzungen über die ganze Staffel."
-        },
-        {
           "q": "Wie behalte ich Personennamen, Markennamen und Eigennamen in Untertiteln im Original, ohne sie falsch zu übersetzen?",
-          "a": "Fügen Sie ein Glossar im System-Prompt hinzu; alle KI/LLM-Engines werden es respektieren. Beispiel: „Wörtlich beibehalten: iPhone, OpenAI, Premiere, Personenname John Smith.\" Besonders empfohlen für TV-Serien — alle Episoden teilen sich dasselbe Terminologie-Wörterbuch, sodass die Hauptfigur in Episode 1 nicht so und in Episode 8 anders heißt. Maschinelle Übersetzung (Google, DeepL, Qwen-MT) akzeptiert keine Prompt-Anpassung, erfordert manuelle Nachbearbeitung."
+          "a": "Glossar aktivieren. Begriffe sind nach Zielsprache gruppiert: Sprache oben wechseln zum Bearbeiten; bei der Übersetzung gelten nur die Begriffe der aktiven Zielsprache. Sobald ein Begriff hinzugefügt ist, wird der Ausgangsbegriff beim Übersetzen automatisch mit der vorgegebenen Übersetzung wiedergegeben — das Glossar muss nicht in den System-Prompt"
         },
         {
-          "q": "Wie konvertiere ich SRT zu VTT oder ASS? Brauche ich einen separaten Untertitelformat-Konverter?",
-          "a": "Kein separates Tool nötig. Wählen Sie während der Übersetzung Zielsprache und Exportformat für die Ein-Klick-Konvertierung: SRT ↔ VTT, SRT/VTT → ASS sowie zweisprachiger ASS/SRT-Export. Bei VTT zu SRT werden inline <c.classname>-Tags und <00:00:06.040> Karaoke-Timestamps automatisch behandelt; die ASS-Konvertierung behält \\an8-Positions-Tags mit Standardstil bei. Hinweis: Identische Quell- und Zielsprache werden durch Validierung blockiert, sodass Formatkonvertierung derzeit einen tatsächlichen Übersetzungsdurchgang erfordert."
+          "q": "Welche Ausgabeformate stehen zur Verfügung?",
+          "a": "Im zweisprachigen Modus können Sie SRT oder VTT als ASS oder SRT exportieren. Im Modus „Nur Übersetzung“ bleibt das Quellformat erhalten."
         },
         {
           "q": "Kann ich Untertitel in Klartextskripte umwandeln? Oder nur bestimmte Zeilen exportieren?",
@@ -432,16 +471,16 @@
         },
         {
           "q": "Was tun bei Timecode-Abweichungen oder Zeichensalat (□□□) nach der Übersetzung?",
-          "a": "Das Tool übersetzt nur Text und ändert Timecodes nie. Timing-Abweichungen kommen von Framerate-Unterschieden (23,976 vs 25 fps) zwischen Quelle und Zielvideo — mit Aegisub oder Subtitle Edit korrigieren. Kodierung: jschardet erkennt UTF-8/UTF-16/GBK/Shift-JIS automatisch; bei Fehlschlag Standardeinstellung UTF-8. Bei Problemen Quelldatei als UTF-8 neu speichern."
+          "a": "Der Export übernimmt das Timing der Vorlage und kann Timecodes normalisieren. ASS verwendet Hundertstelsekunden. Lässt sich die Kodierung nicht erkennen, speichern Sie die Datei als UTF-8 und versuchen Sie es erneut."
         },
         {
           "q": "Werden Untertiteldateien auf Ihre Server hochgeladen? Ist es privat und sicher?",
-          "a": "Vollständig clientseitig: Lesen, Parsen und Übersetzungsanfragen der Untertiteldateien laufen alle im Browser — Originalinhalte berühren nie unsere Server. LLM-Engine-Anfragen gehen direkt aus Ihrem Browser an den konfigurierten API-Endpunkt (OpenAI, DeepSeek usw.), API-Keys werden nur im lokalen localStorage gespeichert. Der Übersetzungscache nutzt browserseitiges IndexedDB und bleibt sitzungsübergreifend erhalten."
+          "a": "Der Browser liest und analysiert die Datei. Der gewählte Übersetzungsdienst erhält den Text und bei Bedarf den API-Schlüssel. Bei Verwendung eines integrierten oder eigenen Proxys erhält auch dieser die Daten. Der Übersetzungscache liegt in IndexedDB."
         }
       ],
       "features": [
         "Unterstützt SRT, ASS, SSA, VTT, SBV, LRC, ASS-Positions-Tags (\\\\an8 etc.) werden beibehalten",
-        "Timecodes unverändert — nur Text wird übersetzt, Original-Timing erhalten",
+        "Export orientiert sich am Timing der Vorlage",
         "Automatische UTF-8/UTF-16/GBK-Kodierungserkennung",
         "Zweisprachige Untertitelposition: oben (Lernen) oder unten (Anschauen)",
         "30+ Übersetzungs-Engines: Google kostenlos, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -474,7 +513,7 @@
     },
     "dataBatch": {
       "title": "Batch-Datenprozessor",
-      "description": "Excel-Stapelverarbeitung — Deduplizierung, Spaltenextraktion, Textverbindung, mehrere Regeln in Reihenfolge"
+      "description": "Tabellendaten einfügen, Duplikate anhand der ersten beiden Spalten entfernen und die dritte Spalte extrahieren. Steht in Spalte zwei Approved, zählt auch Spalte drei für die Duplikatprüfung."
     },
     "textJoiner": {
       "title": "Text-Zusammenführer",
@@ -544,7 +583,7 @@
     "title": "ToolsByAI | Kostenlose KI-Dev- & Übersetzungstools",
     "description": "ToolsByAI: 20 Open-Source-Tools für Untertitel-, Markdown- und JSON-i18n-Übersetzung. Ohne Installation, im Browser.",
     "homeTitle": "ToolsByAI Werkzeugkasten",
-    "homeDescription": "20 Tools für Übersetzung, Text, JSON und Datenkonvertierung. Effizienzsteigerung für Entwickler und Creator.",
+    "homeDescription": "Bearbeite Texte und Dateien im Stapel und spare dir das Ändern einzelner Zeilen und ständiges Kopieren und Einfügen.",
     "ogTitle": "ToolsByAI | Kostenlose KI-Dev- & Übersetzungstools",
     "ogDescription": "ToolsByAI: 20 Open-Source-Tools für Untertitel-, Markdown- und JSON-i18n-Übersetzung. Ohne Installation, im Browser."
   },
@@ -709,7 +748,6 @@
   },
   "NotFound": {
     "title": "Seite nicht gefunden",
-    "description": "Die aufgerufene Seite existiert nicht oder wurde verschoben.",
-    "goHome": "Zur Startseite"
+    "description": "Die aufgerufene Seite existiert nicht oder wurde verschoben."
   }
 }

@@ -177,6 +177,95 @@ const protectInlineCode = (line: string, store: (span: string) => string): strin
   return out;
 };
 
+type BlockContainer = "quote" | number; // List continuation indentation in columns.
+
+// Match only the containers already open. A new list item or the end of a
+// quote terminates an unclosed fence in the previous container.
+function continueContainers(line: string, containers: BlockContainer[]) {
+  let offset = 0;
+  let depth = 0;
+  for (const container of containers) {
+    if (container === "quote") {
+      const mark = /^ {0,3}> ?/.exec(line.slice(offset));
+      if (!mark) break;
+      offset += mark[0].length;
+    } else {
+      if (!line.startsWith(" ".repeat(container), offset)) break;
+      offset += container;
+    }
+    depth++;
+  }
+  return { offset, depth };
+}
+
+function protectCodeBlocks(text: string, protect: (source: string) => string): string {
+  const lines = text.split("\n");
+  // Tabs advance to four-column stops. Only the recognition copy is expanded.
+  const expanded = lines.map(line => {
+    let extra = 0;
+    return line.replace(/\t/g, (_, index: number) => {
+      const width = 4 - (index + extra) % 4;
+      extra += width - 1;
+      return " ".repeat(width);
+    });
+  });
+  const output: string[] = [];
+  let containers: BlockContainer[] = [];
+  let inParagraph = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = expanded[i];
+    if (/^ *$/.test(line)) {
+      inParagraph = false;
+      output.push(lines[i]);
+      continue;
+    }
+    const { offset, depth } = continueContainers(line, containers);
+    if (depth < containers.length) inParagraph = false;
+    containers = containers.slice(0, depth);
+    let body = line.slice(offset);
+    // Four columns of indentation after the container introduce code, so a
+    // marker inside that code must never open another container.
+    for (;;) {
+      const quote = /^ {0,3}> ?/.exec(body);
+      const item = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?=\S)| |$)/.exec(body);
+      const marker = quote ?? item;
+      if (!marker) break;
+      containers.push(quote ? "quote" : marker[0].length);
+      body = body.slice(marker[0].length);
+      inParagraph = false;
+    }
+    if (!inParagraph && body.startsWith("    ")) {
+      output.push(protect(lines[i]));
+      continue;
+    }
+    const fence = /^ {0,3}(`{3,})(?!`)[^`]*$|^ {0,3}(~{3,})/.exec(body);
+    if (!fence) {
+      inParagraph = !!body.trim() && !/^ {0,3}(?:#{1,6}(?: |$)|(?:[-*_] *){3,}$|=+ *$)/.test(body);
+      output.push(lines[i]);
+      continue;
+    }
+    const marker = fence[1] ?? fence[2];
+    const close = new RegExp("^ {0,3}" + marker[0] + "{" + marker.length + ",} *$");
+    let end = i + 1;
+    for (; end < lines.length; end++) {
+      const next = expanded[end];
+      const continued = continueContainers(next, containers);
+      if (continued.depth < containers.length) {
+        if (/^ *$/.test(next) && containers.slice(continued.depth).every(c => c !== "quote")) continue;
+        break;
+      }
+      if (close.test(next.slice(continued.offset))) {
+        end++;
+        break;
+      }
+    }
+    output.push(protect(lines.slice(i, end).join("\n")));
+    i = end - 1;
+    inParagraph = false;
+  }
+  return output.join("\n");
+}
+
 export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions) => {
   const contentLines: string[] = [];
   const contentIndices: number[] = [];
@@ -231,69 +320,8 @@ export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions)
     });
   }
 
-  // 多行代码块。CommonMark 围栏 = ≥3 个同种字符(```/~~~)起始,以"不短于
-  // 开栏长度"的同种围栏行收尾 —— 旧的懒惰 /```…```/ 会把 4 反引号外栏的
-  // 内嵌 3 反引号围栏错配,内层代码被送翻译后写坏代码块。
-  // 开栏/闭栏允许前导空白(规范允许 0-3 空格,列表内围栏缩进更深 —— 锚死
-  // 行首会让所有列表内代码块完全失去保护)。
   if (!mdOptions.translateMultilineCode) {
-    const storeFence = (match: string) => {
-      return store(codePlaceholders, "MULTILINE_CODE", "code", match);
-    };
-    // 单趟行扫描按【文档顺序】配对围栏(CommonMark 语义):
-    //   - 开栏 = ≥3 个同种字符;反引号栏的 info string 不得含反引号(规范
-    //     明文 —— 否则行首 ```cmd``` 行内代码 span 会被当开栏),波浪线栏
-    //     无此限制;
-    //   - 闭栏 = 同种字符、长度 ≥ 开栏、整行仅该字符(两侧允许空白);
-    //   - 无闭栏 → 块延伸到文档末尾(规范);零内容围栏(```bash 紧跟 ```)
-    //     正常配对。
-    // ⚠ 别改回两趟全文正则:波浪栏内的字面 ``` 行会跨块配对、吞掉两块间的正文
-    // (输出与源文逐字节相同却报成功);且懒惰回溯对病态输入(几万行 ```x 开栏)
-    // 是 O(n²) 卡死主线程。行扫描两者皆除,O(行数)。
-    const srcLines = fullText.split("\n");
-    const outLines: string[] = [];
-    // blockquote 前缀("> "、"> > ",规范允许 0-3 前导空格):引用块内的围栏
-    // 按 CommonMark 仍是代码围栏 —— 不剥前缀直接匹配会让 "> ```js" 的整块
-    // 引用代码(changelog、引用回答里很常见)当散文送翻,代码被机翻写坏。
-    const BQ_PREFIX_RE = /^(?:[ \t]{0,3}>[ \t]?)+/;
-    for (let i = 0; i < srcLines.length; i++) {
-      const bq = srcLines[i].match(BQ_PREFIX_RE);
-      const openerBody = bq ? srcLines[i].slice(bq[0].length) : srcLines[i];
-      const opener = openerBody.match(/^[ \t]*(`{3,})[^`]*$|^[ \t]*(~{3,})/);
-      if (!opener) {
-        outLines.push(srcLines[i]);
-        continue;
-      }
-      const fenceChar = opener[1] ? "`" : "~";
-      const minLen = (opener[1] ?? opener[2]!).length;
-      let end = i + 1;
-      let closerAt: number | null = null;
-      while (end < srcLines.length) {
-        let body = srcLines[end];
-        if (bq) {
-          // 引用块围栏的内容/闭栏行必须仍带 > 前缀(围栏不是段落,没有
-          // lazy continuation);无前缀行 = 引用块结束,围栏块随之截止。
-          const m = body.match(BQ_PREFIX_RE);
-          if (!m) break;
-          body = body.slice(m[0].length);
-        }
-        // 只容忍 space/tab(与开栏一致):trim() 会连 NBSP/全角空格一起吞,
-        // 把 "　```" 这种按规范属于代码内容的行误判成闭栏,栏后内容
-        // 泄漏出保护、残留的真闭栏再开出幻影围栏吞掉后续正文。
-        const t = body.replace(/^[ \t]+|[ \t]+$/g, "");
-        if (t.length >= minLen && [...t].every((c) => c === fenceChar)) {
-          closerAt = end;
-          break;
-        }
-        end++;
-      }
-      // 闭栏行收尾;无闭栏时:引用块围栏到引用块最后一行为止,顶层围栏
-      // 延伸到文档末尾(规范)。
-      const blockEnd = closerAt ?? (bq ? end - 1 : srcLines.length - 1);
-      outLines.push(storeFence(srcLines.slice(i, blockEnd + 1).join("\n")));
-      i = blockEnd;
-    }
-    fullText = outLines.join("\n");
+    fullText = protectCodeBlocks(fullText, block => store(codePlaceholders, "MULTILINE_CODE", "code", block));
   }
 
   // HTML 注释:必须在整文阶段处理 —— <!-- --> 常跨多行([\s\S] 写对了但旧代码

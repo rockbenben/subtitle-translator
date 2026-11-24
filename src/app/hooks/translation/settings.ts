@@ -8,18 +8,28 @@ import { downloadFile, readTextFile } from "@/app/utils";
 import {
   isTranslationSettings,
   sanitizeSettings,
+  shareableProviderConfig,
+  validProviderConfigs,
   type TranslationSettings,
 } from "@/app/lib/translation/settingsSchema";
 
-/**
- * Export translation settings to a JSON file
- * Returns true on success, throws error on failure
- */
+/** Export a portable configuration or a complete settings backup. */
 export const exportTranslationSettings = async (
-  settings: Omit<TranslationSettings, "exportDate" | "version">,
+  settings: Omit<TranslationSettings, "exportDate" | "version" | "kind">,
+  includeCredentials = false,
 ): Promise<void> => {
+  const configs = validProviderConfigs(settings.translationConfigs);
   const exportData: TranslationSettings = {
     ...settings,
+    translationConfigs: includeCredentials
+      ? configs
+      : Object.fromEntries(Object.entries(configs).map(([method, config]) => [method, shareableProviderConfig(config)])),
+    ...(!includeCredentials && {
+      llmPresets: settings.llmPresets?.map((preset) => ({ ...preset, config: shareableProviderConfig(preset.config ?? {}) })),
+      activeLlmPresetId: undefined,
+      relayBase: undefined,
+    }),
+    kind: includeCredentials ? "backup" : "shareable",
     exportDate: new Date().toISOString(),
     version: "1.0",
   };

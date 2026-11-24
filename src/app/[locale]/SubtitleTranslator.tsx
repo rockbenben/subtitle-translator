@@ -1,8 +1,20 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { Flex, Card, Button, Typography, Form, Space, App, Tooltip, Segmented, Spin, Row, Col, Divider, Collapse, Alert, Switch, theme } from "antd";
-import { SettingOutlined, FileTextOutlined, FormatPainterOutlined, GlobalOutlined, ImportOutlined, SaveOutlined, ControlOutlined } from "@ant-design/icons";
+import { Card, Button, Typography, Form, Space, App, Tooltip, Segmented, Spin, Collapse, Alert, Switch, Tag, Input, theme } from "antd";
+import {
+  FileTextOutlined,
+  FormatPainterOutlined,
+  GlobalOutlined,
+  ImportOutlined,
+  ControlOutlined,
+  ClockCircleOutlined,
+  CheckCircleFilled,
+  CopyOutlined,
+  DownloadOutlined,
+  QuestionCircleOutlined,
+} from "@ant-design/icons";
+import TranslationSettingsExport from "@/app/components/TranslationSettingsExport";
 import { useTranslations } from "next-intl";
 import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import useFileUpload from "@/app/hooks/useFileUpload";
@@ -11,6 +23,8 @@ import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import { useTextStats } from "@/app/hooks/useTextStats";
 import { useExportFilename } from "@/app/hooks/useExportFilename";
 import { useRevealResult } from "@/app/hooks/useRevealResult";
+import { buildReviewPairs, formatSubtitleDuration, inspectSubtitleSource } from "./subtitleCues";
+import { deriveBilingualControlsVisibility, type DetectedSubtitleFormat } from "./bilingualControls";
 
 import { splitTextIntoLines, downloadFile, applyRemoveCharsToLines, describeError, describeExport, getFileTypePresetConfig, joinLanguageCount } from "@/app/utils";
 import {
@@ -38,14 +52,14 @@ import ApiStatusBlock from "@/app/components/ApiStatusBlock";
 import ContextTranslationBlock from "@/app/components/ContextTranslationBlock";
 import TranslationProgressStrip from "@/app/components/TranslationProgressStrip";
 import { useTranslationContext } from "@/app/components/TranslationContext";
-import ResultCard from "@/app/components/ResultCard";
-import Section from "@/app/components/styled/Section";
+import StatsFooter from "@/app/components/StatsFooter";
 import ToggleRow from "@/app/components/styled/ToggleRow";
 import AdvancedTranslationSettings from "@/app/components/AdvancedTranslationSettings";
 import { estimateZipBytes, finalizeBatchZip, ZIP_MAX_ESTIMATED_BYTES, type ZipEntry } from "@/app/hooks/translation/batchZip";
 import TranslateFailurePanel from "@/app/components/TranslateFailurePanel";
 
 import UploadSourceCard from "@/app/components/UploadSourceCard";
+import styles from "./subtitleTranslator.module.css";
 
 import dynamic from "next/dynamic";
 import { useFileExport } from "@/app/hooks/useFileExport";
@@ -65,15 +79,16 @@ const MultiLanguageSettingsModal = dynamic(() => import("@/app/components/MultiL
 });
 
 const { Text } = Typography;
+const { TextArea } = Input;
 
 const uploadFileTypes = getFileTypePresetConfig("subtitle");
+type OutputView = "review" | "raw" | "extracted";
 
 const SubtitleTranslator = () => {
   const tSubtitle = useTranslations("SubtitleTranslator");
   const t = useTranslations("common");
 
   const { copyToClipboard } = useCopyToClipboard();
-  // ... useFileUpload destructuring ...
   const upload = useFileUpload("subtitle-translator");
   const {
     isFileProcessing,
@@ -84,7 +99,6 @@ const SubtitleTranslator = () => {
     singleFileMode,
     setSingleFileMode,
   } = upload;
-  // ... useTranslationContext destructuring ...
   const {
     exportSettings,
     importSettings,
@@ -121,10 +135,13 @@ const SubtitleTranslator = () => {
     recordLiveLine,
     progressPercent,
     progressInfo,
+    runContext,
+    batchSummary,
     handleLanguageChange,
     handleSwapLanguages,
     requestCancel,
     isCancelRequested,
+    runCancelled,
     retryCount,
     setRetryCount,
     requestTimeoutSec,
@@ -132,6 +149,7 @@ const SubtitleTranslator = () => {
     runBatchTranslation,
     reportLangFailure,
     noteFileFailure,
+    recordBatchTarget,
   } = useTranslationContext();
 
   useLockExportFolder(isTranslating);
@@ -141,8 +159,10 @@ const SubtitleTranslator = () => {
   const { token } = theme.useToken();
 
   const sourceStats = useTextStats(sourceText);
-  const resultStats = useTextStats(translatedText);
-  const [reviewDirty, setReviewDirty] = useState(false);
+  const [reviewDraft, setReviewDraft] = useState<{ text: string; editedCount: number } | null>(null);
+  const effectiveTranslatedText = reviewDraft?.text ?? translatedText;
+  const resultStats = useTextStats(effectiveTranslatedText);
+
   // 多语言 >1 时【下载调用成功】的语种（浏览器是否真正落盘不可观测；异常会走
   // catch，不会记录）。不能用 failedLangs 反推：runTranslation 在 validate 之前
   // 就 clearFailures()，重试卡在校验时会把上一轮的失败语种“洗白”，于是页面会
@@ -155,10 +175,6 @@ const SubtitleTranslator = () => {
   // 与当前目标集求交集：移除一个语种后，它的旧文件不该继续出现在汇总里。
   const exportedSummaryLangs = multiLanguageMode && targetLanguages.length > 1 ? targetLanguages.filter((code) => exportedLangs.includes(code)) : [];
   const showExportedSummary = Boolean(!isTranslating && !isCancelRequested() && exportedSummaryLangs.length > 0);
-  // 有失败时不自动滚到结果：失败面板在结果上方，滚过去会把「哪几行失败 / 重试」
-  // 挤出视野，让一次部分失败看起来像全成功。
-  // 取消后保留进度条作为续跑凭据，不把用户带到可能存在的半成品结果上。
-  const resultRef = useRevealResult(isTranslating, (hasVisibleResult || showExportedSummary) && !(failedCount > 0 || failedLangs.length > 0 || runHadFailures) && !isCancelRequested());
 
   const [exportMode, setExportMode] = useLocalStorage<"translatedOnly" | "bilingual" | "both">("subtitle-translator-exportMode", "translatedOnly");
   // bilingualOrder 标识双语拼接顺序:谁先呈现(SRT/VTT/ASS 多行 = 在上;LRC 行内 = 在前)
@@ -173,6 +189,7 @@ const SubtitleTranslator = () => {
   // 直接换 key 让旧值过期、回落到新默认(不写迁移垫片,符合项目"旧版过期"约定)。
   const [assStyle, setAssStyle] = useLocalStorage<AssStyleConfig>("subtitle-translator-assStyle-v2", ASS_STYLE_PRESETS.default);
   const [assPreset, setAssPreset] = useLocalStorage<AssStylePreset | "custom">("subtitle-translator-assPreset", "default");
+  const safeAssPreset: AssStylePreset | "custom" = assPreset === "custom" || assPreset in ASS_STYLE_PRESETS ? assPreset : "default";
   // 自定义配置单独存:切到预设再切回「自定义」时恢复,避免一切换自定义就丢。
   const [assCustomStyle, setAssCustomStyle] = useLocalStorage<AssStyleConfig>("subtitle-translator-assCustomStyle", ASS_STYLE_PRESETS.default);
   // 单一入口:同步 config + preset;preset 为 custom 时把配置落进 customStyle。
@@ -192,56 +209,82 @@ const SubtitleTranslator = () => {
   // 双语模式标志:exportMode 是 "bilingual" 或 "both" 时需要生成双语版本
   const needsBilingual = exportMode === "bilingual" || exportMode === "both";
 
-  // 源格式检测:单文件看 sourceText,多文件用第一个文件的扩展名作代表
-  // deps 只列实际读取的字段(firstFileName),避免整个 multipleFiles 数组引用变化触发重算
-  const firstFileName = multipleFiles[0]?.name;
-  const sourceFileType = useMemo<"ass" | "vtt" | "srt" | "lrc" | "sbv" | "error" | null>(() => {
-    if (sourceText.trim()) {
-      return detectSubtitleFormat(splitTextIntoLines(sourceText));
-    }
-    if (!firstFileName) return null;
-    const ext = firstFileName.split(".").pop()?.toLowerCase();
-    if (ext === "ass" || ext === "vtt" || ext === "srt" || ext === "lrc" || ext === "sbv") return ext;
-    // SSA(v4.00)与 ASS 共用同一条管线,内部 fileType 统一为 "ass"
-    if (ext === "ssa") return "ass";
-    return null;
-  }, [sourceText, firstFileName]);
+  // 单文件文本格式检测（供预览标牌、结构检查、提取纯文本与单文件模式控制显隐使用）。
+  const sourceFileType = useMemo<DetectedSubtitleFormat | null>(
+    () => (sourceText.trim() ? detectSubtitleFormat(splitTextIntoLines(sourceText)) : null),
+    [sourceText],
+  );
+  const batchFileNames = useMemo(() => multipleFiles.map((f) => f.name), [multipleFiles]);
 
-  // ASS/SRT 格式选项只在 SRT/VTT 源 + 双语时显示——ASS/LRC 源选项无法兑现,避免 UI 撒谎
-  const showBilingualFormatChoice = needsBilingual && (sourceFileType === "srt" || sourceFileType === "vtt");
-  // 原生 ASS 双语:显示「沿用源样式 / 重新排版」选择;选重新排版才用本工具样式。
-  const nativeAss = sourceFileType === "ass";
-  const showNativeRebuildChoice = needsBilingual && nativeAss;
-  // 「ASS 样式」可调:SRT/VTT 转 ASS,或 原生 ASS + 重新排版。
-  const showAssStyle = (showBilingualFormatChoice && bilingualFormat === "ass") || (showNativeRebuildChoice && assNativeRebuild);
+  const sourceInspection = useMemo(
+    () => (uploadMode === "single" && sourceText.trim() && sourceFileType && sourceFileType !== "error" ? inspectSubtitleSource(sourceText, sourceFileType) : null),
+    [uploadMode, sourceText, sourceFileType],
+  );
+
+  // 未上传前在双语模式下预展示格式/ASS 样式入口；上传后按实际格式精准收口（批量模式检查全部文件）。
+  const { showBilingualFormatChoice, showNativeRebuildChoice, showAssStyle } = deriveBilingualControlsVisibility({
+    needsBilingual,
+    bilingualFormat,
+    assNativeRebuild,
+    uploadMode: uploadMode === "multiple" ? "multiple" : "single",
+    singleSourceFormat: sourceFileType,
+    batchFileNames,
+  });
   const [contextAware, setContextAware] = useLocalStorage("subtitle-translator-contextAware", SUBTITLE_DEFAULTS.contextAware); // 上下文感知翻译开关,默认值与 CLI 共用
   // 默认关：媒体服务器（Plex/Jellyfin/MKVToolNix）要的是散装文件，自动打包会
   // 直接破坏那条用法；ZIP 是给「一跑上百个语种、浏览器会拦连续下载」的场景用的。
   const [zipMultiLanguage, setZipMultiLanguage] = useLocalStorage<boolean>("subtitle-translator-zipMultiLanguage", false);
-  // 面板 key 必须与下方 Collapse items 的 key("subtitle"/"advanced")一致 ——
-  // 旧默认值 "SubtitleTranslator" 不匹配任何面板,导出控件永远默认收起。
-  const [collapseKeys, setCollapseKeys] = useLocalStorage<string[]>("subtitle-translator-collapseKeys", ["subtitle"]);
+  const [advancedOpen, setAdvancedOpen] = useLocalStorage<boolean>("subtitle-translator-advancedOpen", false);
   const [multiLangModalOpen, setMultiLangModalOpen] = useState(false);
   const [assStyleOpen, setAssStyleOpen] = useState(false);
   // 提取出的纯文本预览 — 只在 SubtitleTranslator 和 MDTranslator 用,
   // 不应该污染 TranslationProvider 的共享 state。
   const [extractedText, setExtractedText] = useState("");
-  // 记录最近一次写入 translatedText 时使用的扩展名,导出按钮按它生成文件名;
-  // 避免用户翻译后改 exportMode/bilingualFormat,再点导出时扩展名跟内容错位
-  const [translatedTextExt, setTranslatedTextExt] = useState<string | null>(null);
-  // 标记 translatedText 是否是 exportMode="both" 的 bilingual 版本(需要 .bilingual 后缀);
-  // both 模式下同时下载两份文件,如果两份 ext 相同(LRC/ASS/SRT+format=srt)文件名会冲突
-  const [needsBilingualSuffix, setNeedsBilingualSuffix] = useState(false);
-  // 记录 translatedText 是否含原文(双语产物)。校对面板不能只看【当前】
-  // exportMode:双语翻译后把开关切回 translatedOnly,旧的双语产物仍在
-  // translatedText 里(改设置不清结果,见上),按 index 与源配对必错位
-  // (format=ass 时是 2N 条 Dialogue)。
-  const [translatedTextBilingual, setTranslatedTextBilingual] = useState(false);
-  // 多语言下 translatedText 是预览语种而非主 targetLanguage，不记的话导出文件名会标错语种
-  const [translatedTextLang, setTranslatedTextLang] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{
+    extension: string;
+    language: string;
+    bilingual: boolean;
+    bilingualSuffix: boolean;
+    sourceText: string;
+    sourceFormat: string;
+  } | null>(null);
+  const translatedTextLang = preview?.language;
   const reviewLangCode = translatedTextLang ?? targetLanguages[0] ?? targetLanguage;
   const reviewLanguageLabel = multiLanguageMode && targetLanguages.length > 1 ? targetOptions.find((option) => option.value === reviewLangCode)?.label : undefined;
   const { customFileName, setCustomFileName, generateFileName } = useExportFilename("subtitle-translator");
+
+  const canReviewBase = Boolean(
+    uploadMode === "single" &&
+      translatedText &&
+      preview &&
+      sourceText === preview.sourceText &&
+      exportMode === "translatedOnly" &&
+      !preview.bilingual &&
+      failedCount === 0 &&
+      !isTranslating,
+  );
+  const reviewPairCount = useMemo(
+    () => (canReviewBase && preview ? buildReviewPairs(preview.sourceText, preview.sourceFormat, translatedText, preview.extension).length : 0),
+    [canReviewBase, preview, translatedText],
+  );
+  const canReview = canReviewBase && reviewPairCount > 0;
+
+  const [preferredView, setPreferredView] = useState<OutputView>("review");
+  const effectiveView: OutputView =
+    preferredView === "extracted" && extractedText
+      ? "extracted"
+      : preferredView === "raw" && hasVisibleResult
+        ? "raw"
+        : canReview
+          ? "review"
+          : hasVisibleResult
+            ? "raw"
+            : "extracted";
+
+  // 有失败时不自动滚到结果：失败面板在结果上方，滚过去会把「哪几行失败 / 重试」
+  // 挤出视野，让一次部分失败看起来像全成功。
+  // 取消后保留进度条作为续跑凭据，不把用户带到可能存在的半成品结果上。
+  const resultRef = useRevealResult(isTranslating, (hasVisibleResult || canReview || showExportedSummary) && !(failedCount > 0 || failedLangs.length > 0 || runHadFailures) && !isCancelRequested());
 
   // 源文一变，上一轮的「已导出」就不再属于当前内容（哪怕只是粘贴了新台词）；
   // 汇总必须跟着消失，否则它会在新源文上宣称旧文件已导出。
@@ -337,14 +380,15 @@ const SubtitleTranslator = () => {
 
     // 跟踪当前文件是否有任何 lang 翻译失败;末尾合并到 failedFilesRef
     let hasFailedLang = false;
+    // 批量多文件模式不挂载实时流，避免高速切文件反复清屏闪烁，也省去 ASS 逐行还原开销。
+    const enableLiveStream = uploadMode === "single" && (totalFiles ?? 1) <= 1;
 
     for (const currentTargetLang of targetLangs) {
       // 取消刹车:translateBatch 的入口守卫本来也会把后续语言逐个抛掉(级联标记
       // → 下面 catch 静默 continue),在这里刹住只是不做那 N 次空转。
       if (isCancelRequested()) break;
-      // 每个语言(或文件)开始前清掉上一轮的实时行 —— 新一轮结果从空列表
-      // 重新累积(多语言循环里每个 lang 的流是独立的)。
-      clearLiveLines();
+      // 每个语言开始前清掉上一轮的实时行 —— 新一轮结果从空列表重新累积。
+      if (enableLiveStream) clearLiveLines();
       try {
         // Translate content using the specific target language
         // 软填(保留原文)槽位:removeChars 绝不能碰 —— 碰了就写出既非原文也非
@@ -356,26 +400,21 @@ const SubtitleTranslator = () => {
           lineNumbers: sourceLineNumbers,
           fileName,
           collectSoftFilled: softFilled,
-          // 实时逐行流:引擎每定稿一行就推一个事件,这里立刻上屏 —— 不等整批
-          // 返回。「这一行最终没译出」的标记由 hook 在失败面板更新时统一处理
-          // (markLiveLinesFailed),这里只管内容流。
-          //
-          // ⚠ ASS 必须在这里还原成人能读的形态。发给引擎的是 cleanLines
-          // (prepareAssForTranslation 把 `\N`+标签串换成了 ###n### 占位符),
-          // 引擎忠实地把它当"原文"发回来 —— 直接上屏就是满面板的 ###0###。
-          // 原文取 contentLines(文件里的真样子),译文过一遍与导出同一个
-          // restoreAssAfterTranslation:面板看到的和最终文件里的是同一形态。
-          onLineTranslated: (result) => {
-            recordLiveLine(
-              isAss
-                ? {
-                    ...result,
-                    original: contentLines[result.index] ?? result.original,
-                    translation: restoreAssAfterTranslation([result.translation], [tagMaps[result.index]])[0],
-                  }
-                : result,
-            );
-          },
+          // 实时逐行流:仅单文件模式启用。引擎每定稿一行就推一个事件，立即上屏。
+          // ⚠ ASS 必须在这里还原成人能读的形态(prepareAssForTranslation 换成了 ###n###)。
+          onLineTranslated: enableLiveStream
+            ? (result) => {
+                recordLiveLine(
+                  isAss
+                    ? {
+                        ...result,
+                        original: contentLines[result.index] ?? result.original,
+                        translation: restoreAssAfterTranslation([result.translation], [tagMaps[result.index]])[0],
+                      }
+                    : result,
+                );
+              }
+            : undefined,
         });
         // removeChars 只清理【原始译文】,且必须在 ASS 标签/verbatim 还原【之前】
         // 应用 —— restore 之后应用会损坏 \N 硬换行、{\anX} 标签和绘图坐标行。
@@ -422,16 +461,16 @@ const SubtitleTranslator = () => {
               message.success(describeExport(t, { fileName: `${writtenOnly.fileName}, ${writtenBilingual.fileName}`, dir: writtenOnly.dir }));
             }
             recordExportedLang(currentTargetLang);
+            recordBatchTarget(currentTargetLang);
           }
 
           // 多语言模式下只把 previewLang(常规跑 = 第一个语言)写入 translatedText
           // 作 UI 预览;其它语言已落盘(或收进 zipEntries),UI 不再重复展示
           if (currentTargetLang === previewLang) {
             setTranslatedText(bilingualSubtitle);
-            setTranslatedTextExt(bilingualExt);
-            setNeedsBilingualSuffix(true);
-            setTranslatedTextBilingual(true);
-            setTranslatedTextLang(currentTargetLang);
+            setPreview({ extension: bilingualExt, language: currentTargetLang, bilingual: true, bilingualSuffix: true, sourceText, sourceFormat: fileType });
+            setPreferredView("review");
+            setReviewDraft(null);
           }
         } else {
           // Generate single version based on mode
@@ -448,15 +487,15 @@ const SubtitleTranslator = () => {
             } else {
               await downloadFile(finalSubtitle, downloadFileName);
               recordExportedLang(currentTargetLang);
+              recordBatchTarget(currentTargetLang);
             }
           }
 
           if (currentTargetLang === previewLang) {
             setTranslatedText(finalSubtitle);
-            setTranslatedTextExt(fileExt);
-            setNeedsBilingualSuffix(false);
-            setTranslatedTextBilingual(needsBilingual);
-            setTranslatedTextLang(currentTargetLang);
+            setPreview({ extension: fileExt, language: currentTargetLang, bilingual: needsBilingual, bilingualSuffix: false, sourceText, sourceFormat: fileType });
+            setPreferredView("review");
+            setReviewDraft(null);
           }
         }
 
@@ -487,7 +526,10 @@ const SubtitleTranslator = () => {
       }
       // 记账放在【落盘成功】之后：打包失败时「已导出：xx、yy」不该与
       // 「ZIP 打包失败」同屏出现（界面声称的状态必须与真实状态一致）。
-      zipLangs.forEach((lang) => recordExportedLang(lang));
+      zipLangs.forEach((lang) => {
+        recordExportedLang(lang);
+        recordBatchTarget(lang);
+      });
     }
     if (hasFailedLang) noteFileFailure(fileName);
 
@@ -509,20 +551,35 @@ const SubtitleTranslator = () => {
     }
   };
 
-  const handleExportFile = () => {
+  const handleExportFile = (contentOverride?: string, successToast?: string) => {
     const uploadFileName = multipleFiles[0]?.name || "subtitle";
-    // ResultCard 只在 translatedText 非空时渲染,而 translatedText 写入必伴随 ext/lang
+    // 输出卡片只在 translatedText 非空时渲染,而 translatedText 写入必伴随 ext/lang
     // 的同帧 setState,所以 handleExportFile 触发时两者必非 null —— ?? 仅作类型收窄兜底
-    const fileExt = translatedTextExt ?? "srt";
+    const fileExt = preview?.extension ?? "srt";
     const langLabel = translatedTextLang ?? targetLanguage;
 
     // Use custom filename if set, otherwise use default pattern
     let fileName = generateFileName(uploadFileName, langLabel, fileExt, multiLanguageMode);
     // both 模式下的 bilingual 预览要加 .bilingual 后缀,跟翻译时下载的 bilingual 文件名一致
-    if (needsBilingualSuffix) {
+    if (preview?.bilingualSuffix) {
       fileName = appendBilingualSuffix(fileName);
     }
-    void exportFile(translatedText, fileName);
+    void exportFile(contentOverride ?? translatedText, fileName, undefined, successToast);
+  };
+
+  const handleCopyResult = () => {
+    copyToClipboard(effectiveTranslatedText);
+  };
+
+  const handleExportResult = () => {
+    if (reviewDraft) {
+      const committed = reviewDraft.text;
+      setTranslatedText(committed);
+      setReviewDraft(null);
+      handleExportFile(committed, tSubtitle("reviewDownloaded"));
+      return;
+    }
+    handleExportFile();
   };
 
   const handleExtractText = () => {
@@ -538,15 +595,16 @@ const SubtitleTranslator = () => {
     // 裸秒 SRT 变体先归一时间码,否则 filterSubLines 找不到任何 cue 边界、预览为空
     const extractLines = normalizeSrtVariantTimecodes(splitTextIntoLines(sourceText), sourceFileType);
     const { contentLines } = filterSubLines(extractLines, sourceFileType);
-    const extractedText = contentLines.join("\n").trim();
+    const extracted = contentLines.join("\n").trim();
 
-    if (!extractedText) {
+    if (!extracted) {
       message.error(tSubtitle("noExtractedText"));
       return;
     }
 
-    setExtractedText(extractedText);
-    copyToClipboard(extractedText, tSubtitle("textExtracted"));
+    setExtractedText(extracted);
+    setPreferredView("extracted");
+    copyToClipboard(extracted, tSubtitle("textExtracted"));
   };
 
   // 作废上一轮翻译产物:Clear All 与换/删上传文件时调用,使译文结果、导出元数据、
@@ -557,51 +615,95 @@ const SubtitleTranslator = () => {
   const clearResults = () => {
     resetProgress();
     setTranslatedText("");
-    setTranslatedTextExt(null);
-    setNeedsBilingualSuffix(false);
-    setTranslatedTextBilingual(false);
-    setTranslatedTextLang(null);
+    setPreview(null);
+    setReviewDraft(null);
+    setPreferredView("review");
     setExportedLangs([]);
     clearLiveLines();
     clearFailures();
   };
 
+  const viewOptions: { label: string; value: OutputView }[] = [];
+  if (canReview) viewOptions.push({ label: tSubtitle("reviewTitle"), value: "review" });
+  if (hasVisibleResult) viewOptions.push({ label: tSubtitle("viewRawSubtitle"), value: "raw" });
+  if (extractedText) viewOptions.push({ label: t("extractedText"), value: "extracted" });
+
+  const hasOutputCard = hasVisibleResult || canReview || Boolean(extractedText);
+
+  const singleViewTitle =
+    effectiveView === "extracted" ? t("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : t("translationResult");
+
+  const handleStartTranslate = () => {
+    setExportedLangs([]);
+    return uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"));
+  };
+
+  const currentLangLabel =
+    runContext.targetLang && (multiLanguageMode && targetLanguages.length > 1 || (runContext.targetCount ?? 0) > 1)
+      ? (targetOptions.find((option) => option.value === runContext.targetLang)?.label ?? runContext.targetLang)
+      : undefined;
+
+  const isRunActiveOrStopped = isTranslating || runCancelled || (progressPercent > 0 && progressPercent < 100);
+
   return (
     <Spin spinning={isFileProcessing} description={t("pleaseWait")} size="large">
-      <Row gutter={[24, 24]}>
-        {/* Left Column: Upload and Main Actions */}
-        <Col xs={24} lg={14} xl={15}>
-          <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating} onClear={clearResults} onSourceChange={clearResults}>
-
-            <Divider />
-
-            <Flex gap="small" wrap className="mt-auto pt-4">
-              <Button
-                type="primary"
-                size="large"
-                icon={<GlobalOutlined spin={isTranslating} aria-hidden />}
-                className="flex-1"
-                style={{ whiteSpace: "normal", height: "auto", minHeight: 40 }}
-                onClick={() => {
-                  setExportedLangs([]);
-                  return uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"));
-                }}
-                disabled={isTranslating}
-                loading={isTranslating}>
-                {multiLanguageMode ? `${t("translate")} | ${joinLanguageCount(t("totalLanguages"), targetLanguages.length || 0)}` : t("translate")}
-              </Button>
-
-              {uploadMode === "single" && sourceText && (
-                <Button size="large" onClick={handleExtractText} icon={<FormatPainterOutlined aria-hidden />}>
-                  {t("extractText")}
-                </Button>
+      <div className={styles.workspace}>
+        <div className={styles.workbenchGrid}>
+          {/* Left Column: Upload, Inspection Strip, Primary Action & Live Stream */}
+          <div className={styles.paneCol}>
+            <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating} onClear={clearResults} onSourceChange={clearResults}>
+              {uploadMode === "single" && sourceText.trim() && (
+                sourceFileType === "error" ? (
+                  <Alert type="warning" showIcon title={tSubtitle("unsupportedSub")} className="!mt-3" />
+                ) : sourceInspection ? (
+                  <div className={styles.inspectionBar}>
+                    <div className={styles.inspectionMeta}>
+                      <span className={styles.formatBadge}>{sourceFileType?.toUpperCase()}</span>
+                      <span className={styles.metaStat}>{tSubtitle("subtitleCueCount", { count: sourceInspection.cueCount })}</span>
+                      {sourceInspection.durationMs !== null && sourceInspection.durationMs > 0 && (
+                        <>
+                          <span aria-hidden className={styles.metaDot}>·</span>
+                          <span dir="ltr" className={`${styles.metaStat} font-mono`}>
+                            <ClockCircleOutlined aria-hidden />
+                            {formatSubtitleDuration(sourceInspection.durationMs)}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <Button
+                      type="text"
+                      size="small"
+                      disabled={isTranslating}
+                      onClick={handleExtractText}
+                      icon={<FormatPainterOutlined aria-hidden />}
+                      className={styles.extractBtn}>
+                      {t("extractText")}
+                    </Button>
+                  </div>
+                ) : null
               )}
-            </Flex>
+            </UploadSourceCard>
+
+            {!isRunActiveOrStopped && (
+              <div className={styles.actionFooter}>
+                <Button
+                  type="primary"
+                  size="large"
+                  block
+                  icon={<GlobalOutlined aria-hidden />}
+                  className={styles.translateBtn}
+                  onClick={handleStartTranslate}>
+                  {multiLanguageMode ? `${t("translate")} | ${joinLanguageCount(t("totalLanguages"), targetLanguages.length || 0)}` : t("translate")}
+                </Button>
+              </div>
+            )}
 
             <TranslationProgressStrip
+              cancelled={runCancelled}
               isTranslating={isTranslating}
               percent={progressPercent}
               onCancel={requestCancel}
+              onResume={handleStartTranslate}
               resumable={useCache}
               onDismiss={resetProgress}
               multiLanguageMode={multiLanguageMode}
@@ -610,275 +712,338 @@ const SubtitleTranslator = () => {
               lineFailures={failedCount > 0}
               currentCount={progressInfo.current}
               totalCount={progressInfo.total}
-            />
+              runContext={runContext}
+              currentLangLabel={currentLangLabel}
+              batchSummary={uploadMode === "multiple" ? batchSummary : null}>
+              {isTranslating && uploadMode === "single" && <LiveTranslationResults embedded store={liveLinesStore} processedCount={progressInfo.current} />}
+            </TranslationProgressStrip>
+          </div>
 
-            {/* 实时逐行结果 —— 与进度条并行:每定稿一行立即出现,不等整批。
-                ⚠ 只在【跑动时】渲染。它的全部价值是"等待时看见正在发生什么";
-                跑完之后正下方就是完整结果区,再顶着一个不再实时、内容还重复的
-                320px 面板,只是把结果区往下推。进度条不同 —— 它跑完要留成续跑
-                凭据(停在第几行、还能不能续),所以那条自己管自己的 ✕。
-                失败行以琥珀「未译出」标记,细节归下方失败面板。 */}
-            {isTranslating && <LiveTranslationResults store={liveLinesStore} processedCount={progressInfo.current} />}
-          </UploadSourceCard>
-        </Col>
-
-        {/* Right Column: Settings and Configuration */}
-        <Col xs={24} lg={10} xl={9}>
-          <Card
-            title={<Space><SettingOutlined /> {t("configuration")}</Space>}
-            extra={
-              <Space>
-                <Tooltip title={t("exportSettingTooltip")}>
-                  <Button
-                    type="text"
-                    icon={<SaveOutlined />}
-                    size="small"
-                    disabled={isTranslating}
-                    onClick={async () => {
-                      await exportSettings();
-                    }}
-                    aria-label={t("exportSettingTooltip")}
-                  />
-                </Tooltip>
-                <Tooltip title={t("importSettingTooltip")}>
-                  <Button
-                    type="text"
-                    icon={<ImportOutlined />}
-                    size="small"
-                    disabled={isTranslating}
-                    onClick={async () => {
-                      await importSettings();
-                    }}
-                    aria-label={t("importSettingTooltip")}
-                  />
-                </Tooltip>
-                <Tooltip title={t("batchEditMultiLangTooltip")}>
-                  <Button type="text" icon={<GlobalOutlined />} size="small" disabled={isTranslating} onClick={() => setMultiLangModalOpen(true)} aria-label={t("batchEditMultiLangTooltip")} />
-                </Tooltip>
-              </Space>
-            }>
-            <Form layout="vertical" className="w-full !mb-3">
-              <LanguageSelector
-                sourceLanguage={sourceLanguage}
-                targetLanguage={targetLanguage}
-                targetLanguages={targetLanguages}
-                multiLanguageMode={multiLanguageMode}
-                handleLanguageChange={handleLanguageChange}
-                handleSwapLanguages={handleSwapLanguages}
-                setTargetLanguages={setTargetLanguages}
-                setMultiLanguageMode={setMultiLanguageMode}
-                translationMethod={translationMethod}
-                disabled={isTranslating}
-              />
-            </Form>
-
-            <ApiStatusBlock disabled={isTranslating} />
-
-            {LLM_MODELS.includes(translationMethod) && (
-              <ContextTranslationBlock
-                enabled={contextAware}
-                onEnabledChange={setContextAware}
-                disabled={isTranslating}
-              />
-            )}
-
-            <Collapse
-              ghost
-              size="small"
-              activeKey={collapseKeys}
-              onChange={(keys) => setCollapseKeys(typeof keys === "string" ? [keys] : keys)}
-              items={[
-                {
-                  key: "subtitle",
-                  label: (
-                    <Space>
-                      <FileTextOutlined aria-hidden />
-                      <Text strong>{tSubtitle("subtitleFormat")}</Text>
-                    </Space>
-                  ),
-                  children: (
-                    <Section noGap style={{ display: "flex", flexDirection: "column", gap: token.marginXS }}>
-                      {sourceText.trim() && sourceFileType === "error" && (
-                        <Alert type="warning" showIcon title={tSubtitle("unsupportedSub")} />
-                      )}
-                      <Segmented
-                        disabled={isTranslating}
-                        block
-                        size="small"
-                        value={exportMode}
-                        onChange={(value) => setExportMode(value as "translatedOnly" | "bilingual" | "both")}
-                        options={[
-                          { label: tSubtitle("translatedOnly"), value: "translatedOnly" },
-                          { label: tSubtitle("bilingual"), value: "bilingual" },
-                          {
-                            label: (
-                              <Tooltip title={tSubtitle("bilingualTooltip")}>
-                                <div>{tSubtitle("exportBoth")}</div>
-                              </Tooltip>
-                            ),
-                            value: "both",
-                          },
-                        ]}
-                      />
-
-                      {multiLanguageMode && (
-                        <ToggleRow label={t("zipMultiLanguage")} tooltip={t("zipMultiLanguageTooltip")}>
-                          <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={t("zipMultiLanguage")} />
-                        </ToggleRow>
-                      )}
-
-                      {needsBilingual && (
-                        <Segmented
-                        disabled={isTranslating}
-                          block
-                          size="small"
-                          value={bilingualOrder}
-                          onChange={(value) => setBilingualOrder(value as BilingualOrder)}
-                          options={[
-                            // i18n key 跟 enum value 同名;UI 文案保留用户视角的"译文在上/下"
-                            { label: tSubtitle("translationFirst"), value: "translationFirst" },
-                            { label: tSubtitle("originalFirst"), value: "originalFirst" },
-                          ]}
-                        />
-                      )}
-
-                      {showBilingualFormatChoice && (
-                        <Tooltip title={tSubtitle("bilingualFormatTooltip")}>
-                          <Segmented
-                        disabled={isTranslating}
-                            block
-                            size="small"
-                            value={bilingualFormat}
-                            onChange={(value) => setBilingualFormat(value as BilingualFormat)}
-                            options={[
-                              { label: "ASS", value: "ass" },
-                              { label: "SRT", value: "srt" },
-                            ]}
-                          />
-                        </Tooltip>
-                      )}
-
-                      {showNativeRebuildChoice && (
-                        <Tooltip title={tSubtitle("assNativeModeTooltip")}>
-                          <Segmented
-                        disabled={isTranslating}
-                            block
-                            size="small"
-                            value={assNativeRebuild ? "rebuild" : "source"}
-                            onChange={(value) => setAssNativeRebuild(value === "rebuild")}
-                            options={[
-                              { label: tSubtitle("assNativeModeSource"), value: "source" },
-                              { label: tSubtitle("assNativeModeRebuild"), value: "rebuild" },
-                            ]}
-                          />
-                        </Tooltip>
-                      )}
-
-                      {showAssStyle && (
-                        <Tooltip title={tSubtitle("assStyleTooltip")}>
-                          <Button size="small" icon={<FormatPainterOutlined aria-hidden />} disabled={isTranslating} onClick={() => setAssStyleOpen(true)}>
-                            {tSubtitle("assStyleButton")}
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </Section>
-                  ),
-                },
-                {
-                  key: "advanced",
-                  label: (
-                    <Space>
-                      <ControlOutlined aria-hidden />
-                      <Text strong>{t("advancedSettings")}</Text>
-                    </Space>
-                  ),
-                  children: (
-                    <AdvancedTranslationSettings
+          {/* Right Column: Slimmed Craft Studio Configuration */}
+          <div className={styles.paneCol}>
+            <Card
+              title={t("configuration")}
+              extra={
+                <Space size={4}>
+                  <TranslationSettingsExport disabled={isTranslating} onExport={exportSettings} />
+                  <Tooltip title={t("importSettingTooltip")}>
+                    <Button
+                      type="text"
+                      icon={<ImportOutlined aria-hidden />}
+                      size="small"
                       disabled={isTranslating}
-                      customFileName={customFileName}
-                      setCustomFileName={setCustomFileName}
-                      removeChars={removeChars}
-                      setRemoveChars={setRemoveChars}
-                      retryCount={retryCount}
-                      setRetryCount={setRetryCount}
-                      requestTimeoutSec={requestTimeoutSec}
-                      setRequestTimeoutSec={setRequestTimeoutSec}
-                      useCache={useCache}
-                      setUseCache={setUseCache}
-                      singleFileMode={singleFileMode}
-                      setSingleFileMode={setSingleFileMode}
+                      onClick={async () => {
+                        await importSettings();
+                      }}
+                      aria-label={t("importSettingTooltip")}
                     />
-                  ),
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      {/* Partial-failure panel: auto-retried once, still-failed lines kept originals */}
-      <TranslateFailurePanel
-        count={failedCount}
-        lines={failedLines}
-        failedLangs={failedLangs}
-        reason={failedReason}
-        disabled={isTranslating}
-        onRetry={() => runRetry(() => (uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"))))}
-      />
-
-      {/* Results Section */}
-      {uploadMode === "single" && (translatedText || extractedText || showExportedSummary) && (
-        <div className="mt-6" ref={resultRef}>
-          <Row gutter={[24, 24]}>
-            {translatedText && !(multiLanguageMode && targetLanguages.length > 1) && (
-              <Col xs={24} lg={extractedText ? 12 : 24}>
-                <ResultCard
-                  textDirection="auto"
-                  title={t("translationResult")}
-                  content={translatedText}
-                  stats={resultStats}
-                  onCopy={() => {
-                    if (reviewDirty) {
-                      message.warning(tSubtitle("reviewApplyFirst"));
-                      return;
-                    }
-                    copyToClipboard(translatedText);
-                  }}
-                  onExport={() => {
-                    if (reviewDirty) {
-                      message.warning(tSubtitle("reviewApplyFirst"));
-                      return;
-                    }
-                    void handleExportFile();
-                  }}
+                  </Tooltip>
+                </Space>
+              }>
+              <Form layout="vertical" className="w-full !mb-3">
+                <LanguageSelector
+                  sourceLanguage={sourceLanguage}
+                  targetLanguage={targetLanguage}
+                  targetLanguages={targetLanguages}
+                  multiLanguageMode={multiLanguageMode}
+                  handleLanguageChange={handleLanguageChange}
+                  handleSwapLanguages={handleSwapLanguages}
+                  setTargetLanguages={setTargetLanguages}
+                  setMultiLanguageMode={setMultiLanguageMode}
+                  onOpenBatchMultiLang={() => setMultiLangModalOpen(true)}
+                  translationMethod={translationMethod}
+                  disabled={isTranslating}
                 />
-              </Col>
-            )}
+              </Form>
 
-            {showExportedSummary && (
-              <Col xs={24}>
-                <Text type="secondary">
-                  {`${t("exportedFile")}: ${exportedSummaryLangs.map((code) => targetOptions.find((option) => option.value === code)?.label ?? code).join(", ")}`}
-                </Text>
-              </Col>
-            )}
+              <ApiStatusBlock disabled={isTranslating} />
 
-            {extractedText && (
-              <Col xs={24} lg={translatedText ? 12 : 24}>
-                <ResultCard title={t("extractedText")} content={extractedText} textDirection="auto" showStats={false} onCopy={() => copyToClipboard(extractedText)} />
-              </Col>
-            )}
-          </Row>
+              {LLM_MODELS.includes(translationMethod) && (
+                <ContextTranslationBlock
+                  enabled={contextAware}
+                  onEnabledChange={setContextAware}
+                  disabled={isTranslating}
+                  compact
+                />
+              )}
+
+              <div className={styles.outputSection}>
+                <div className={styles.sectionHeading}>
+                  <FileTextOutlined aria-hidden />
+                  <span>{tSubtitle("subtitleFormat")}</span>
+                </div>
+
+                <div className={styles.controlGroup}>
+                  <span className={styles.controlLabelRow}>{tSubtitle("outputModeLabel")}</span>
+                  <Segmented
+                    disabled={isTranslating}
+                    block
+                    size="small"
+                    value={exportMode}
+                    onChange={(value) => setExportMode(value as "translatedOnly" | "bilingual" | "both")}
+                    options={[
+                      { label: tSubtitle("translatedOnly"), value: "translatedOnly" },
+                      { label: tSubtitle("bilingual"), value: "bilingual" },
+                      {
+                        label: (
+                          <Tooltip title={tSubtitle("bilingualTooltip")}>
+                            <div>{tSubtitle("exportBoth")}</div>
+                          </Tooltip>
+                        ),
+                        value: "both",
+                      },
+                    ]}
+                  />
+                </div>
+
+                {needsBilingual && (
+                  <div className={styles.controlGroup}>
+                    <span className={styles.controlLabelRow}>{tSubtitle("bilingualOrderLabel")}</span>
+                    <Segmented
+                      disabled={isTranslating}
+                      block
+                      size="small"
+                      value={bilingualOrder}
+                      onChange={(value) => setBilingualOrder(value as BilingualOrder)}
+                      options={[
+                        // i18n key 跟 enum value 同名;UI 文案保留用户视角的"译文在上/下"
+                        { label: tSubtitle("translationFirst"), value: "translationFirst" },
+                        { label: tSubtitle("originalFirst"), value: "originalFirst" },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {showBilingualFormatChoice && (
+                  <div className={styles.controlGroup}>
+                    <span className={styles.controlLabelRow}>
+                      <span>{tSubtitle("bilingualFormatLabel")}</span>
+                      <Tooltip title={tSubtitle("bilingualFormatTooltip")}>
+                        <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
+                      </Tooltip>
+                    </span>
+                    <Segmented
+                      disabled={isTranslating}
+                      block
+                      size="small"
+                      value={bilingualFormat}
+                      onChange={(value) => setBilingualFormat(value as BilingualFormat)}
+                      options={[
+                        { label: "ASS", value: "ass" },
+                        { label: "SRT", value: "srt" },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {showNativeRebuildChoice && (
+                  <div className={styles.controlGroup}>
+                    <span className={styles.controlLabelRow}>
+                      <span>{tSubtitle("assNativeModeLabel")}</span>
+                      <Tooltip title={tSubtitle("assNativeModeTooltip")}>
+                        <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
+                      </Tooltip>
+                    </span>
+                    <Segmented
+                      disabled={isTranslating}
+                      block
+                      size="small"
+                      value={assNativeRebuild ? "rebuild" : "source"}
+                      onChange={(value) => setAssNativeRebuild(value === "rebuild")}
+                      options={[
+                        { label: tSubtitle("assNativeModeSource"), value: "source" },
+                        { label: tSubtitle("assNativeModeRebuild"), value: "rebuild" },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {showAssStyle && (
+                  <Tooltip title={tSubtitle("assStyleTooltip")}>
+                    <Button
+                      block
+                      icon={<FormatPainterOutlined aria-hidden />}
+                      disabled={isTranslating}
+                      onClick={() => setAssStyleOpen(true)}
+                      className={styles.assStyleBtn}>
+                      <span>{tSubtitle("assStyleButton")}</span>
+                      <Tag className={styles.assPresetTag}>
+                        {tSubtitle(`assPreset${safeAssPreset.charAt(0).toUpperCase()}${safeAssPreset.slice(1)}`)}
+                      </Tag>
+                    </Button>
+                  </Tooltip>
+                )}
+
+                {multiLanguageMode && (
+                  <div className={styles.zipRow}>
+                    <ToggleRow label={t("zipMultiLanguage")} tooltip={t("zipMultiLanguageTooltip")}>
+                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={t("zipMultiLanguage")} />
+                    </ToggleRow>
+                  </div>
+                )}
+              </div>
+
+              <Collapse
+                ghost
+                size="small"
+                className={styles.advancedCollapse}
+                activeKey={advancedOpen ? ["advanced"] : []}
+                onChange={(keys) => setAdvancedOpen(Array.isArray(keys) ? keys.includes("advanced") : keys === "advanced")}
+                items={[
+                  {
+                    key: "advanced",
+                    label: (
+                      <Space>
+                        <ControlOutlined aria-hidden />
+                        <Text strong>{t("advancedSettings")}</Text>
+                      </Space>
+                    ),
+                    children: (
+                      <AdvancedTranslationSettings
+                        disabled={isTranslating}
+                        customFileName={customFileName}
+                        setCustomFileName={setCustomFileName}
+                        removeChars={removeChars}
+                        setRemoveChars={setRemoveChars}
+                        retryCount={retryCount}
+                        setRetryCount={setRetryCount}
+                        requestTimeoutSec={requestTimeoutSec}
+                        setRequestTimeoutSec={setRequestTimeoutSec}
+                        useCache={useCache}
+                        setUseCache={setUseCache}
+                        singleFileMode={singleFileMode}
+                        setSingleFileMode={setSingleFileMode}
+                      />
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+          </div>
         </div>
-      )}
 
-      {/* 对照校对:源↔译逐行并排、可编辑译文,应用后写回下载(全部格式,含 lrc)。
-          仅 translatedOnly 模式,且【产物本身】非双语(translatedTextBilingual)——
-          只看当前 exportMode 不够:双语翻译后切回 translatedOnly,旧双语产物
-          仍在 translatedText 里,含原文(ASS 双 Dialogue → 2N cue),与源配对会错位 */}
-      {uploadMode === "single" && translatedText && exportMode === "translatedOnly" && !translatedTextBilingual && failedCount === 0 && (
-        <BilingualReviewPanel sourceText={sourceText} sourceFormat={sourceFileType} translatedText={translatedText} translatedFormat={translatedTextExt} onApply={setTranslatedText} languageLabel={reviewLanguageLabel} languageCode={reviewLanguageLabel ? reviewLangCode : undefined} onDirtyChange={setReviewDirty} />
-      )}
+        {/* Partial-failure panel: auto-retried once, still-failed lines kept originals */}
+        <TranslateFailurePanel
+          count={failedCount}
+          lines={failedLines}
+          failedLangs={failedLangs}
+          reason={failedReason}
+          disabled={isTranslating}
+          onRetry={() => runRetry(() => (uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"))))}
+        />
+
+        {/* Unified Bottom Output Workbench */}
+        {uploadMode === "single" && (hasOutputCard || showExportedSummary) && (
+          <div className={styles.resultSection} ref={resultRef}>
+            {showExportedSummary && (
+              <div
+                className={styles.exportedBanner}
+                style={{
+                  borderColor: token.colorSuccessBorder,
+                  borderInlineStart: `3px solid ${token.colorSuccess}`,
+                }}>
+                <CheckCircleFilled aria-hidden style={{ color: token.colorSuccess, fontSize: 16, flexShrink: 0 }} />
+                <span className={styles.exportedSummary}>
+                  {`${t("exportedFile")}: `}
+                  {exportedSummaryLangs.map((code) => (
+                    <Tag key={code} color="success" className={styles.exportedLangChip}>
+                      {targetOptions.find((option) => option.value === code)?.label ?? code}
+                    </Tag>
+                  ))}
+                </span>
+              </div>
+            )}
+
+            {hasOutputCard && (
+              <section className={styles.outputCard}>
+                <div className={styles.outputHeader}>
+                  <div className={styles.outputTitleGroup}>
+                    <span aria-hidden className={styles.accentDot} />
+                    {viewOptions.length > 1 ? (
+                      <Segmented
+                        size="small"
+                        value={effectiveView}
+                        onChange={(v) => setPreferredView(v as OutputView)}
+                        options={viewOptions}
+                      />
+                    ) : (
+                      <span className={styles.outputTitle}>{singleViewTitle}</span>
+                    )}
+                    {reviewLanguageLabel && effectiveView !== "extracted" && (
+                      <Tag style={{ margin: 0 }}>{reviewLanguageLabel}</Tag>
+                    )}
+                    {canReview && reviewDraft && effectiveView !== "extracted" && (
+                      <Tag color="processing" style={{ margin: 0 }}>
+                        {tSubtitle("reviewEditedCount", { count: reviewDraft.editedCount })}
+                      </Tag>
+                    )}
+                  </div>
+
+                  <div className={styles.outputActions}>
+                    {effectiveView === "extracted" ? (
+                      <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={() => copyToClipboard(extractedText)}>
+                        {t("copy")}
+                      </Button>
+                    ) : (
+                      <>
+                        <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={handleCopyResult}>
+                          {t("copy")}
+                        </Button>
+                        <Button type="primary" size="small" icon={<DownloadOutlined aria-hidden />} onClick={handleExportResult}>
+                          {reviewDraft ? tSubtitle("reviewApplyDownload") : t("exportFile")}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.outputBody}>
+                  {canReview && preview && (
+                    <div style={{ display: effectiveView === "review" ? undefined : "none" }}>
+                      <BilingualReviewPanel
+                        embedded
+                        sourceText={preview.sourceText}
+                        sourceFormat={preview.sourceFormat}
+                        translatedText={translatedText}
+                        translatedFormat={preview.extension}
+                        onApply={setTranslatedText}
+                        languageLabel={reviewLanguageLabel}
+                        languageCode={reviewLanguageLabel ? reviewLangCode : undefined}
+                        onDraftChange={setReviewDraft}
+                      />
+                    </div>
+                  )}
+
+                  {effectiveView === "raw" && hasVisibleResult && (
+                    <>
+                      <TextArea
+                        value={resultStats.isTooLong ? resultStats.displayText : effectiveTranslatedText}
+                        dir="auto"
+                        rows={10}
+                        readOnly
+                        aria-label={t("translationResult")}
+                        className={styles.rawTextarea}
+                      />
+                      <StatsFooter charCount={resultStats.charCount} lineCount={resultStats.lineCount} isReadOnly={resultStats.isTooLong} />
+                    </>
+                  )}
+
+                  {effectiveView === "extracted" && extractedText && (
+                    <TextArea
+                      value={extractedText}
+                      dir="auto"
+                      rows={10}
+                      readOnly
+                      aria-label={t("extractedText")}
+                      className={styles.rawTextarea}
+                    />
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
 
       {multiLangModalOpen && (
         <MultiLanguageSettingsModal
@@ -896,7 +1061,7 @@ const SubtitleTranslator = () => {
           open={assStyleOpen}
           onClose={() => setAssStyleOpen(false)}
           config={assStyle}
-          preset={assPreset}
+          preset={safeAssPreset}
           customStyle={assCustomStyle}
           onChange={handleAssChange}
           isOriginalFirst={isOriginalFirst}
