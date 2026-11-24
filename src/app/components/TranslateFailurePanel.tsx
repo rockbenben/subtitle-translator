@@ -252,10 +252,11 @@ export default function TranslateFailurePanel({
         width={720}>
         <div role="list" style={{ maxHeight: "60vh", overflowY: "auto", border: `${token.lineWidth}px ${token.lineType} ${token.colorBorder}`, borderRadius: token.borderRadiusLG }}>
           <Listy
-            items={sortedLines.map((item, index) => ({ item, index }))}
-            rowKey="index"
+            items={sortedLines}
+            rowKey={(_, index) => index}
+            rowHoverable={false}
             styles={{ item: { paddingBlock: token.paddingXS } }}
-            itemRender={({ item, index }) => (
+            itemRender={(item, index) => (
               <div role="listitem" style={{ display: "flex", alignItems: "center" }}>
                 <span
                   className="font-mono"

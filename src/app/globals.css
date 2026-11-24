@@ -18,7 +18,7 @@
   --border-subtle: rgba(17, 24, 39, 0.08);
   --border-default: rgba(17, 24, 39, 0.16);
   --accent: #2563eb;
-  --accent-text: #2563eb;
+  --accent-text: #1d4ed8;
   --accent-soft: rgba(37, 99, 235, 0.08);
   --accent-border: rgba(37, 99, 235, 0.24);
   --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04);
@@ -76,6 +76,39 @@ html.dark {
 
 html.light {
   color-scheme: light;
+}
+
+/* 暗色模式下仅对实心主按钮与选中态 CheckableTag 固定深钴蓝底（配合白字 5.17:1），
+   避免覆盖 Button.colorPrimary 导致 text/link/default-hover 按钮在暗底上发暗。 */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .ant-btn.ant-btn-color-primary.ant-btn-variant-solid {
+    --ant-btn-solid-bg-color: #2563eb;
+    --ant-btn-solid-bg-color-hover: #2c6aeb;
+    --ant-btn-solid-bg-color-active: #1d4ed8;
+  }
+  :root:not(.light) .ant-tag-checkable-checked {
+    background-color: #2563eb;
+  }
+  :root:not(.light) .ant-tag-checkable-checked:hover {
+    background-color: #2c6aeb;
+  }
+  :root:not(.light) .ant-tag-checkable:active {
+    background-color: #1d4ed8;
+  }
+}
+html.dark .ant-btn.ant-btn-color-primary.ant-btn-variant-solid {
+  --ant-btn-solid-bg-color: #2563eb;
+  --ant-btn-solid-bg-color-hover: #2c6aeb;
+  --ant-btn-solid-bg-color-active: #1d4ed8;
+}
+html.dark .ant-tag-checkable-checked {
+  background-color: #2563eb;
+}
+html.dark .ant-tag-checkable-checked:hover {
+  background-color: #2c6aeb;
+}
+html.dark .ant-tag-checkable:active {
+  background-color: #1d4ed8;
 }
 
 html,

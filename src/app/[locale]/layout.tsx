@@ -1,4 +1,5 @@
 import React from "react";
+import "@/app/antd.generated.css";
 import "@/app/globals.css";
 import { getLangDir } from "rtl-detect";
 import { setRequestLocale, getTranslations } from "next-intl/server";

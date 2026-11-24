@@ -1,6 +1,5 @@
 import type { Viewport } from "next";
 import { Fragment_Mono, Schibsted_Grotesk } from "next/font/google";
-import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import ThemesProvider from "@/app/ThemesProvider";
@@ -29,25 +28,27 @@ export const siteViewport: Viewport = {
   ],
 };
 
-export async function SiteFrame({ locale, standaloneTool, children }: { locale: string; standaloneTool?: ToolKey; children: React.ReactNode }) {
+export async function SiteFrame({ locale, standaloneTool, children }: {
+  locale: string;
+  standaloneTool?: ToolKey;
+  children: React.ReactNode;
+}) {
   const all = (await getMessages({ locale })) as Record<string, unknown>;
   const t = await getTranslations({ locale, namespace: "common" });
 
   return (
-    <AntdRegistry>
-      <NextIntlClientProvider messages={pickSharedMessages(all)}>
-        <ThemesProvider>
-          <a href="#main-content" className="skip-link">
-            {t("skipToContent")}
-          </a>
-          <Navigation standaloneTool={standaloneTool} />
-          <main id="main-content" className="site-main" tabIndex={-1}>
-            {children}
-          </main>
-          <SiteFooter locale={locale} standaloneTool={standaloneTool} />
-          <BackTop />
-        </ThemesProvider>
-      </NextIntlClientProvider>
-    </AntdRegistry>
+    <NextIntlClientProvider messages={pickSharedMessages(all)}>
+      <ThemesProvider>
+        <a href="#main-content" className="skip-link">
+          {t("skipToContent")}
+        </a>
+        <Navigation standaloneTool={standaloneTool} />
+        <main id="main-content" className="site-main" tabIndex={-1}>
+          {children}
+        </main>
+        <SiteFooter locale={locale} standaloneTool={standaloneTool} />
+        <BackTop />
+      </ThemesProvider>
+    </NextIntlClientProvider>
   );
 }
