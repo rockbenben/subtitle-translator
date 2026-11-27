@@ -262,18 +262,180 @@ body {
   min-height: 24px;
 }
 
-/* allowClear 的 ✕ 命中区撑到 24×24，不改变视觉排版 */
-.ant-input-clear-icon,
+/* Input allowClear 用实际 24×24 的按钮，避免扩大命中区后盖住相邻文本。 */
+.ant-input-clear-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+}
+
+/* Select / Picker 的清空图标覆盖箭头，保留其现有布局。 */
 .ant-select-clear,
 .ant-picker-clear {
   position: relative;
 }
-.ant-input-clear-icon::after,
 .ant-select-clear::after,
 .ant-picker-clear::after {
   content: "";
   position: absolute;
   inset: -6px;
+}
+
+/* 语言选择器与 API 状态栏：纯 CSS 断点替代首屏 useIsMobile，避免 SSR/hydrate 跳动 */
+.lang-selector-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: center;
+}
+.lang-selector-grid.lang-selector-grid-no-swap {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.lang-selector-source-label {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+.lang-selector-source-control {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+.lang-selector-swap-wrap {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+}
+.ant-btn.lang-selector-swap-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ant-color-border-secondary, var(--border-subtle));
+}
+.lang-selector-target-label {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+.lang-selector-target-control {
+  grid-column: 3;
+  grid-row: 2;
+  min-width: 0;
+}
+.lang-selector-grid-no-swap .lang-selector-target-label {
+  grid-column: 2;
+}
+.lang-selector-grid-no-swap .lang-selector-target-control {
+  grid-column: 2;
+}
+
+@media (max-width: 767px) {
+  .lang-selector-grid,
+  .lang-selector-grid.lang-selector-grid-no-swap {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .lang-selector-source-label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .lang-selector-source-control {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-bottom: 2px;
+  }
+  .lang-selector-target-label {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .lang-selector-swap-wrap {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .ant-btn.lang-selector-swap-btn {
+    width: auto;
+    height: 26px;
+    padding-inline: 8px;
+  }
+  .ant-btn.lang-selector-swap-btn:not(:disabled) {
+    background: var(--ant-color-bg-container, var(--bg-surface));
+    color: var(--text-secondary);
+  }
+  .ant-btn.lang-selector-swap-btn .anticon {
+    transform: rotate(90deg);
+  }
+  .lang-selector-target-control,
+  .lang-selector-grid-no-swap .lang-selector-target-control {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+}
+
+.api-status-controls {
+  display: flex;
+  width: 100%;
+}
+.api-status-controls > .ant-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.api-status-controls > .ant-input-affix-wrapper {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.api-status-controls:has(> .ant-input-affix-wrapper) > .ant-select .ant-select-selector {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.api-status-controls > .ant-input-affix-wrapper {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+@media (max-width: 767px) {
+  .api-status-controls {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .api-status-controls > .ant-select,
+  .api-status-controls > .ant-input-affix-wrapper {
+    flex: none;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  .api-status-controls:has(> .ant-input-affix-wrapper) > .ant-select .ant-select-selector {
+    border-start-end-radius: var(--ant-border-radius, 6px);
+    border-end-end-radius: var(--ant-border-radius, 6px);
+  }
+  .api-status-controls > .ant-input-affix-wrapper {
+    border-start-start-radius: var(--ant-border-radius, 6px);
+    border-end-start-radius: var(--ant-border-radius, 6px);
+  }
+}
+
+.home-quick-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.home-quick-strip::-webkit-scrollbar {
+  display: none;
 }
 
 @media (max-width: 343px) {
@@ -689,6 +851,11 @@ html.dark .skip-link {
   --waline-code-color: var(--waline-color);
   --waline-avatar-radius: 50%;
   --waline-box-shadow: none;
+}
+
+/* Keep the localized file input keyboard reachable while Waline renders the visible icon. */
+.feedback-comments #wl-image-upload.sr-only {
+  display: block;
 }
 [data-waline] a {
   max-width: 100%;

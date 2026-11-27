@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { ConfigProvider, Row, Col, Form, Select, Switch, Flex, Tooltip, Typography, Checkbox, Input, Button, Tag, Divider, theme } from "antd";
+import { useCallback, useId, useMemo, useState } from "react";
+import { ConfigProvider, Select, Switch, Flex, Tooltip, Typography, Checkbox, Input, Button, Tag, Divider, theme } from "antd";
 import type { SelectProps } from "antd";
 import { SearchOutlined, SwapOutlined, CaretRightOutlined, CaretDownOutlined, GlobalOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
@@ -53,6 +53,8 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
   const isMobile = useIsMobile();
   const swapDisabled = disabled || sourceLanguage === "auto" || multiLanguageMode;
   const { token } = theme.useToken();
+  const sourceSelectId = useId();
+  const targetSelectId = useId();
   // 最近 5 个选过的语言置顶(122 条里免得翻找);auto 不算语言。重选视为"最新":去重后前插。
   const [recentLanguages, setRecentLanguages] = useLocalStorage<string[]>("translation-recentLanguages", []);
   const pushRecentLanguage = (code: string) => {
@@ -275,111 +277,92 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
         border: `1px solid ${token.colorBorderSecondary}`,
         borderRadius: token.borderRadius,
       }}>
-      {/* <768px(antd md 以下)源/目标改为上下两行。并排时每个 Select 只分到
-          约 115px,「英语 (English)」「阿拉伯语 (العربية)」一律截成
-          「英语 (Engl…」—— 截掉的正是这个工具的主控件正在显示的值。 */}
-      <Row gutter={[8, 8]} align="bottom" wrap={isMobile}>
-        <Col flex={isMobile ? "1 1 100%" : "1"} style={{ minWidth: 0 }}>
-          <Form.Item label={t("sourceLanguage")} className="!mb-0">
+      {/* 响应式单层 CSS Grid 由 globals.css .lang-selector-grid 驱动，消除 SSR / hydrate 跳动。 */}
+      <div className={`lang-selector-grid${handleSwapLanguages ? "" : " lang-selector-grid-no-swap"}`}>
+        <label htmlFor={sourceSelectId} className="lang-selector-source-label">
+          {t("sourceLanguage")}
+        </label>
+        <div className="lang-selector-source-control">
+          <Select
+            id={sourceSelectId}
+            value={sourceLanguage}
+            onChange={(e) => handleLanguagePick("source", e)}
+            options={sourceSelectOptions}
+            placeholder={t("selectSourceLanguage")}
+            showSearch={{
+              optionFilterProp: "children",
+              filterOption: (input, option) => filterLanguageOption({ input, option }),
+            }}
+            className="w-full"
+            aria-label={t("sourceLanguage")}
+          />
+        </div>
+
+        {handleSwapLanguages && (
+          <div className="lang-selector-swap-wrap">
+            <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
+              <Button
+                type="text"
+                size="small"
+                className="lang-selector-swap-btn"
+                icon={<SwapOutlined aria-hidden />}
+                onClick={handleSwapLanguages}
+                disabled={swapDisabled || undefined}
+                aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
+              />
+            </Tooltip>
+          </div>
+        )}
+
+        <label htmlFor={targetSelectId} className="lang-selector-target-label">
+          {t("targetLanguage")}
+        </label>
+        <div className="lang-selector-target-control">
+          {!multiLanguageMode ? (
             <Select
-              value={sourceLanguage}
-              onChange={(e) => handleLanguagePick("source", e)}
-              options={sourceSelectOptions}
-              placeholder={t("selectSourceLanguage")}
+              id={targetSelectId}
+              value={targetLanguage}
+              onChange={(e) => handleLanguagePick("target", e)}
+              options={targetSelectOptions}
+              placeholder={t("selectTargetLanguage")}
               showSearch={{
                 optionFilterProp: "children",
                 filterOption: (input, option) => filterLanguageOption({ input, option }),
               }}
               className="w-full"
-              aria-label={t("sourceLanguage")}
+              aria-label={t("targetLanguage")}
             />
-          </Form.Item>
-        </Col>
-        {handleSwapLanguages && !isMobile && (
-          <Col flex="none" style={{ paddingBottom: 1 }}>
-            <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
-              <Button
-                type="text"
-                size="small"
-                icon={<SwapOutlined aria-hidden />}
-                onClick={handleSwapLanguages}
-                disabled={swapDisabled || undefined}
-                aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
-                style={{ width: 34, height: 34, border: `1px solid ${token.colorBorderSecondary}` }}
-              />
-            </Tooltip>
-          </Col>
-        )}
-        <Col flex="1" style={{ minWidth: 0 }}>
-          {isMobile && (
-            <Flex justify="space-between" align="center" style={{ marginBottom: 6 }}>
-              <Typography.Text style={{ fontSize: 14 }}>{t("targetLanguage")}</Typography.Text>
-              {handleSwapLanguages && (
-                <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<SwapOutlined rotate={90} aria-hidden />}
-                    onClick={handleSwapLanguages}
-                    disabled={swapDisabled || undefined}
-                    aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
-                    style={{
-                      height: 26,
-                      paddingInline: 8,
-                      border: `1px solid ${token.colorBorderSecondary}`,
-                      background: swapDisabled ? undefined : token.colorBgContainer,
-                      color: swapDisabled ? undefined : token.colorTextSecondary,
-                    }}
-                  />
-                </Tooltip>
-              )}
-            </Flex>
+          ) : (
+            <Select
+              id={targetSelectId}
+              open={undefined}
+              value={targetLanguages.length > 0 ? t("selectedCount", { count: targetLanguages.length }) : undefined}
+              placeholder={t("selectMultiTargetLanguages")}
+              popupRender={popupRender}
+              // Lock to bottomRight: target Select sits in the right column;
+              // popping leftward keeps the wide popup inside the viewport
+              // regardless of where antd's auto-flip would have decided to
+              // place it. Min 480/max 720 caps so long native labels can't
+              // stretch the popup into the next county.
+              placement="bottomRight"
+              popupStyle={{
+                // Fixed widths on desktop — 800px fits 3-col grid with the
+                // longest native labels (海地克里奥尔语 / Kreyòl ayisyen) and
+                // any modern viewport ≥ 1024 holds it. Mobile uses vw-bounded
+                // since phones span 320-430px viewport.
+                minWidth: isMobile ? "min(90vw, 360px)" : 520,
+                maxWidth: isMobile ? "min(95vw, 480px)" : 800,
+              }}
+              className="w-full"
+              aria-label={t("targetLanguage")}
+              popupMatchSelectWidth={false}
+              onOpenChange={(open) => {
+                if (!open) setSearchValue("");
+              }}
+            />
           )}
-          <Form.Item label={isMobile ? undefined : t("targetLanguage")} className="!mb-0">
-            {!multiLanguageMode ? (
-              <Select
-                value={targetLanguage}
-                onChange={(e) => handleLanguagePick("target", e)}
-                options={targetSelectOptions}
-                placeholder={t("selectTargetLanguage")}
-                showSearch={{
-                  optionFilterProp: "children",
-                  filterOption: (input, option) => filterLanguageOption({ input, option }),
-                }}
-                className="w-full"
-                aria-label={t("targetLanguage")}
-              />
-            ) : (
-              <Select
-                open={undefined}
-                value={targetLanguages.length > 0 ? t("selectedCount", { count: targetLanguages.length }) : undefined}
-                placeholder={t("selectMultiTargetLanguages")}
-                popupRender={popupRender}
-                // Lock to bottomRight: target Select sits in the right column;
-                // popping leftward keeps the wide popup inside the viewport
-                // regardless of where antd's auto-flip would have decided to
-                // place it. Min 480/max 720 caps so long native labels can't
-                // stretch the popup into the next county.
-                placement="bottomRight"
-                popupStyle={{
-                  // Fixed widths on desktop — 800px fits 3-col grid with the
-                  // longest native labels (海地克里奥尔语 / Kreyòl ayisyen) and
-                  // any modern viewport ≥ 1024 holds it. Mobile uses vw-bounded
-                  // since phones span 320-430px viewport.
-                  minWidth: isMobile ? "min(90vw, 360px)" : 520,
-                  maxWidth: isMobile ? "min(95vw, 480px)" : 800,
-                }}
-                className="w-full"
-                aria-label={t("targetLanguage")}
-                popupMatchSelectWidth={false}
-                onOpenChange={(open) => {
-                  if (!open) setSearchValue("");
-                }}
-              />
-            )}
-          </Form.Item>
-        </Col>
-      </Row>
+        </div>
+      </div>
 
       <Flex justify={onOpenBatchMultiLang ? "space-between" : "end"} align="center" gap={8} style={{ marginTop: token.marginXS }}>
         {onOpenBatchMultiLang && (

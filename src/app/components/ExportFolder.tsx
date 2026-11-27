@@ -71,13 +71,13 @@ export const ExportFolderButton = ({ toolKey }: { toolKey: string }) => {
     () => runLocked,
     () => false,
   );
-  const available = mounted && supportsExportDir();
+  const available = !mounted || supportsExportDir();
 
   // 权限不跨浏览器会话：重启后这里读回 null，界面与落盘位置一起退回下载目录，
   // 点一下即可原地补授权（不会再弹选择器）。见 exportDir.ts 文件头。
   useEffect(() => {
-    if (available) void getExportDirName(toolKey).then(setDir);
-  }, [available, toolKey]);
+    if (mounted && supportsExportDir()) void getExportDirName(toolKey).then(setDir);
+  }, [mounted, toolKey]);
 
   const choose = useCallback(async () => {
     try {
@@ -121,7 +121,7 @@ export const ExportFolderButton = ({ toolKey }: { toolKey: string }) => {
     <Space size={0}>
       <Tooltip title={dir ? t("exportFolderCurrent", { dir }) : t("exportFolderDefault")}>
         {/* || undefined:显式 false 会顶掉外层 ConfigProvider 的锁 */}
-        <Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={choose} disabled={locked || undefined} aria-label={t("exportFolder")}>
+        <Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={choose} disabled={!mounted || locked || undefined} aria-label={t("exportFolder")}>
           {/* 目录直接写在按钮上：这个设置决定几十个文件落在哪，藏进 tooltip 太轻。
               浏览器只给文件夹名，桌面壳给的是完整路径（`C:\Users\…\subs`）—— 后者可以很长，
               而标题行是 flex：实测一条 100 字符的路径在 640px 可用宽（桌面窗口最小 720）下

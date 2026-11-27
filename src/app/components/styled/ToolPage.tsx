@@ -27,6 +27,8 @@ interface ToolPageProps {
    * （批量 / 多语言 / 分割）。目录按 toolKey 分开存。
    */
   showExportFolder?: boolean;
+  /** Optional extra action controls rendered on the right side of the header row. */
+  extra?: React.ReactNode;
   /** Body — the actual tool surface. */
   children: React.ReactNode;
 }
@@ -38,7 +40,7 @@ interface ToolPageProps {
  * 颜色全部走 globals.css 的 CSS 变量（var(--text-*) / var(--accent-*) / var(--border-*)），
  * 避免随系统暗色模式预渲染时的水合色差。
  */
-const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, children }: ToolPageProps) => {
+const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, extra, children }: ToolPageProps) => {
   const t = useTranslations("common");
   const tTools = useTranslations("tools");
   const { recordVisit } = useRecentTools();
@@ -93,13 +95,14 @@ const ToolPage = ({ icon, toolKey, description, guideUrl, showExportFolder, chil
             <span>{tTools(`${toolKey}.title`)}</span>
           </Title>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {showExportFolder && <ExportFolderButton toolKey={toolKey} />}
+          <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
             {guideUrl && (
-              <Button size="small" href={guideUrl} target="_blank" rel="noopener noreferrer" icon={<QuestionCircleOutlined aria-hidden />}>
+              <Button type="text" size="small" href={guideUrl} target="_blank" rel="noopener noreferrer" icon={<QuestionCircleOutlined aria-hidden />}>
                 {t("userGuide")}
               </Button>
             )}
+            {showExportFolder && <ExportFolderButton toolKey={toolKey} />}
+            {extra}
           </div>
         </div>
 

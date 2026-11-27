@@ -9,7 +9,6 @@ import { describeError } from "@/app/utils";
 import { pingSignature } from "@/app/hooks/translation/validation";
 import { useShowHiddenProviders } from "@/app/hooks/translation/useShowHiddenProviders";
 import { useTranslationContext } from "@/app/components/TranslationContext";
-import { useIsMobile } from "@/app/hooks/useIsMobile";
 
 // Visual states the tag/section can show. The first three come from
 // getConfigStatus (registry single-source-of-truth); the last three are
@@ -25,7 +24,6 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
   const tGlossary = useTranslations("TranslationGlossary");
   const { message } = App.useApp();
   const { token } = theme.useToken();
-  const isMobile = useIsMobile();
   const { translationMethod, setTranslationMethod, getSelectedConfig, handleConfigChange, systemPrompt, userPrompt, setApiSettingsOpen, setGlossaryOpen, glossaryEnabled, activeGlossaryPreset, requestTimeoutSec, useCache, setUseCache } = useTranslationContext();
 
   const config = getSelectedConfig();
@@ -191,58 +189,29 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
         )}
       </Flex>
 
-      {/* Mobile: stack Select on top, apiKey input below — 145px-each compact
-          row truncates "Custom (OpenAI-compatible)" / "TokenHub (Tencent)"
-          beyond recognition. Desktop keeps the dense single-row layout. */}
-      {isMobile ? (
-        <Flex vertical gap={token.marginXS}>
-          <Select
-            showSearch
-            value={translationMethod}
-            onChange={handleMethodChange}
-            options={visibleOptions}
-            style={{ width: "100%" }}
-            disabled={disabled}
-            aria-label={t("translationAPI")}
-          />
-          {showApiKey && (
+      {/* 响应式单层布局由 globals.css .api-status-controls 驱动，消除 SSR / hydrate 跳动。 */}
+      <div className="api-status-controls">
+        <Select
+          showSearch
+          value={translationMethod}
+          onChange={handleMethodChange}
+          options={visibleOptions}
+          disabled={disabled}
+          aria-label={t("translationAPI")}
+        />
+        {showApiKey && (
+          <Tooltip title={`${t("enter")} ${apiKeyLabel}`}>
             <Input.Password
               autoComplete="off"
-              placeholder={apiKeyLabel}
+              placeholder={apiKey}
               value={config.apiKey as string | undefined}
               onChange={(e) => handleApiKeyChange(e.target.value)}
-              style={{ width: "100%" }}
               disabled={disabled}
               aria-label={apiKeyLabel}
             />
-          )}
-        </Flex>
-      ) : (
-        <Space.Compact className="w-full">
-          <Select
-            showSearch
-            value={translationMethod}
-            onChange={handleMethodChange}
-            options={visibleOptions}
-            style={{ flex: 1, minWidth: 0 }}
-            disabled={disabled}
-            aria-label={t("translationAPI")}
-          />
-          {showApiKey && (
-            <Tooltip title={`${t("enter")} ${apiKeyLabel}`}>
-              <Input.Password
-                autoComplete="off"
-                placeholder={apiKey}
-                value={config.apiKey as string | undefined}
-                onChange={(e) => handleApiKeyChange(e.target.value)}
-                style={{ flex: 1, minWidth: 0 }}
-                disabled={disabled}
-                aria-label={apiKeyLabel}
-              />
-            </Tooltip>
-          )}
-        </Space.Compact>
-      )}
+          </Tooltip>
+        )}
+      </div>
 
       <Flex justify="space-between" align="center" wrap gap={4} style={{ marginTop: token.marginXS }}>
         <Space size="small" wrap>
