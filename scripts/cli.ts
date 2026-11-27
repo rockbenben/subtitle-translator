@@ -465,11 +465,7 @@ const main = async (): Promise<number> => {
     }
   }
 
-  //    源=目标【跳过这一个语言】,不是整轮中止。网页端对它毫无意见
-  //    (checkLanguageSupport 根本不查,translateCore 直接原文短路),所以
-  //    `sourceLanguage:"en"` + `targetLanguages:["en","zh","ja"]` 这种导出的
-  //    设置在浏览器里跑得好好的,拿给 CLI 却是一行 error + exit 2、zh/ja 一个
-  //    文件都不出。留住原意(别静默写一份没翻的文件当成功),只把粒度改对。
+  // 跳过与源语言相同的目标，其余目标继续翻译，避免把原文写成成功的译文文件。
   //    比较【大小写不敏感】,与紧邻上方按 pathKey 折叠目标语言的那段同一判据:
   //    `-f en -t EN` 裸串比不相等 → EN 活下来 → 语言表校验只打一句听着无害的
   //    warning → translateCore 的同语言短路(也是裸串比)同样不触发 → 每一行都
@@ -623,6 +619,10 @@ const main = async (): Promise<number> => {
           cache,
           signal: controller.signal,
           onProgress: (cur, total) => process.stderr.write(`\r  ${Math.min(Math.floor(cur), total)}/${total} `),
+          onTiming: ({ fileName: timedFile, targetLanguage, provider, model, elapsedMs, status }) => {
+            const engine = model === undefined ? provider : `${provider} / ${model ?? "server-selected model"}`;
+            process.stderr.write(`\n  Timing | ${timedFile ?? fileName} | ${targetLanguage} | ${engine} | ${(elapsedMs / 1000).toFixed(2)} s | ${status}\n`);
+          },
           onRateLimit: () => process.stderr.write("\n  rate-limited — cooling down…"),
           getGlossaryTerms,
           rateLimitedEarlier,
@@ -631,7 +631,6 @@ const main = async (): Promise<number> => {
         meta,
       );
       rateLimitedEarlier ||= outcome.rateLimited;
-      process.stderr.write("\n");
       report(outcome, opts?.independent === true);
       return outcome;
     },

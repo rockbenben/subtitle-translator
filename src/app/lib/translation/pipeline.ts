@@ -21,9 +21,10 @@ import pLimit from "p-limit";
 import pRetry from "p-retry";
 import SparkMD5 from "spark-md5";
 import type { RuntimeGlobals, TranslateTextParams, TranslationConfig, TranslationMethod } from "./types";
-import { LLM_MODELS, deriveThinkingParams } from "./registry";
-import { translationServices } from "./services";
+import { LLM_MODELS, deriveThinkingParams, findMethodLabel, getDefaultConfig } from "./registry";
 import { InvalidTranslationResponseError, isGtxLegacyEndpoint } from "./services/shared";
+
+const loadTranslationServices = async () => (await import("./services")).translationServices;
 import { generateCacheKey, generateCacheSuffix } from "./cache";
 import { cleanTranslatedText, splitTextIntoChunks } from "./utils";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
@@ -35,7 +36,7 @@ import { getRetryConfig, rateLimitGate, abortableSleep, isAuthError, DEFAULT_BAT
 // ⚠ 【直接用 URL_IS_PRIMARY_CRED，不另维一份名单】—— 这里曾经有个
 // LOCAL_TIMEOUT_HINT_METHODS，与它逐字相等：“哪几家是自托管”就是同一件事，
 // 两份名单分在两个文件里，下一个自托管 provider 志必只加一处，而漏掉这一
-// 处只会让错误提示退化（静默）。PREFLIGHT_PROBE_METHODS 同类，已记在 AGENTS.md。
+// 处只会让错误提示退化（静默）。预探测的选择规则见 docs/provider-maintenance.md。
 import { URL_IS_PRIMARY_CRED } from "./registry";
 import { extractTranslatedLinesWithNumbers, wrapTranslateTaggedLine, extractTaggedSingleLine, getStandaloneSubtitleIndex, extractStandaloneSubtitleLine, findAdjacentDuplicateSlots, buildContextPrompt, buildTaggedSubtitlePrompt, isBlankLine, prefillFromLineCache } from "./contextTranslation";
 import { isAbortError, formatErrorWithCause } from "@/app/utils/errorUtils";
@@ -60,6 +61,7 @@ export interface PipelineCache {
 }
 
 export interface PipelineDeps {
+  onTiming?: (timing: TranslationTiming) => void;
   cache?: PipelineCache;
   /**
    * The single-request translate (cache lookup + service dispatch + cleanup).
@@ -68,7 +70,7 @@ export interface PipelineDeps {
    * network seam its hook tests mock, so it must stay injectable, not be
    * hard-wired here. Headless callers (CLI) omit it and get translateCore.
    */
-  translate?: (params: TranslateTextParams) => Promise<string>;
+  translate?: (params: TranslateTextParams, onServiceUsage?: (usedService: boolean) => void) => Promise<string>;
   /** External cancellation (cancel button / Ctrl-C). The pipeline chains its own run controller off it. */
   signal?: AbortSignal;
   /**
@@ -297,6 +299,18 @@ export interface PipelineOutcome {
   rateLimited: boolean;
 }
 
+export interface TranslationTiming {
+  fileName?: string;
+  targetLanguage: string;
+  provider: string;
+  /** null means the server chooses the model; undefined means the service exposes no model setting. */
+  model?: string | null;
+  elapsedMs: number;
+  /** False when the pipeline reused local data without calling the translation service. */
+  usedService?: boolean;
+  status: "completed" | "incomplete" | "failed" | "cancelled";
+}
+
 // ─── Internal run context ───────────────────────────────────────────────────
 
 type RunCtx = {
@@ -351,10 +365,11 @@ const HTML_ENCODING_METHODS: ReadonlySet<string> = new Set(["gtxFreeAPI", "googl
  * Translate text using the specified method. Throws on error to allow retry
  * logic to work properly. Cache injected — absent = no read/write.
  */
-export const translateCore = async (params: TranslateTextParams, cache?: PipelineCache): Promise<string> => {
+export const translateCore = async (params: TranslateTextParams, cache?: PipelineCache, onServiceUsage?: (usedService: boolean) => void): Promise<string> => {
   const { text, cacheSuffix, translationMethod, targetLanguage, sourceLanguage, useCache = true } = params;
 
   if (!needsTranslation(text, sourceLanguage, targetLanguage)) {
+    onServiceUsage?.(false);
     return text;
   }
 
@@ -362,15 +377,19 @@ export const translateCore = async (params: TranslateTextParams, cache?: Pipelin
   const cacheKey = useCache && cache ? generateCacheKey(text, cacheSuffix) : undefined;
   if (cacheKey && cache) {
     const cachedTranslation = await cache.get(cacheKey);
-    if (cachedTranslation) return cachedTranslation;
+    if (cachedTranslation) {
+      onServiceUsage?.(false);
+      return cachedTranslation;
+    }
   }
 
   // Get translation service
-  const service = translationServices[translationMethod];
+  const service = (await loadTranslationServices())[translationMethod];
   if (!service) {
     throw new Error(`Unsupported translation method: ${translationMethod}`);
   }
 
+  onServiceUsage?.(true);
   const translatedText = await service(params);
 
   if (!translatedText) {
@@ -823,9 +842,21 @@ const translateSingleWithGlossary = async (text: string, cacheSuffix: string, co
 
 /** deps.translate wins; otherwise the built-in cache-aware translateCore. */
 const resolveTranslate =
-  (deps: PipelineDeps) =>
-  (params: TranslateTextParams): Promise<string> =>
-    deps.translate ? deps.translate(params) : translateCore(params, deps.cache);
+  (deps: PipelineDeps, onServiceUsage?: (usedService: boolean) => void) =>
+  async (params: TranslateTextParams): Promise<string> => {
+    if (!deps.translate) return translateCore(params, deps.cache, onServiceUsage);
+    if (!onServiceUsage) return deps.translate(params);
+    let reported = false;
+    try {
+      return await deps.translate(params, (usedService) => {
+        reported = true;
+        onServiceUsage(usedService);
+      });
+    } finally {
+      // Older injected translators provide no provenance, so keep their results eligible for history.
+      if (!reported) onServiceUsage(true);
+    }
+  };
 
 // ─── Context-aware batch translation ────────────────────────────────────────
 
@@ -1306,7 +1337,36 @@ export const translateLines = async (
   documentType?: "subtitle" | "markdown" | "generic",
   meta?: TranslateBatchMeta,
 ): Promise<PipelineOutcome> => {
-  const outcome = await runTranslateLines(contentLines, config, deps, documentType, meta);
+  const startedAt = performance.now();
+  let usedService = false;
+  const recordServiceUsage = deps.onTiming ? (used: boolean) => { usedService ||= used; } : undefined;
+  let outcome: PipelineOutcome | undefined;
+  try {
+    outcome = await runTranslateLines(contentLines, config, deps, documentType, meta, recordServiceUsage);
+  } finally {
+    if (deps.onTiming && contentLines.length) {
+      const elapsedMs = performance.now() - startedAt;
+      const method = config.translationMethod;
+      const model = URL_IS_PRIMARY_CRED.has(method)
+        ? config.model?.trim() || null
+        : config.model || getDefaultConfig(method)?.model;
+      deps.onTiming({
+        fileName: meta?.fileName,
+        targetLanguage: config.targetLanguage,
+        provider: findMethodLabel(method),
+        model,
+        elapsedMs,
+        usedService,
+        status: deps.signal?.aborted || deps.shouldStop?.()
+          ? "cancelled"
+          : !outcome
+            ? "failed"
+            : outcome.failures.length > 0
+              ? "incomplete"
+              : "completed",
+      });
+    }
+  }
   // meta.collectSoftFilled 的填充【只在这里】。内层有五个 return 点,指望每个都
   // 记得填就是迟早漏一个;而这个字段漏填的后果是调用方拿到空 Set → 把软填槽位
   // 当成译好的 → removeChars 去删未翻译的原文。
@@ -1325,6 +1385,7 @@ const runTranslateLines = async (
   deps: PipelineDeps,
   documentType?: "subtitle" | "markdown" | "generic",
   meta?: TranslateBatchMeta,
+  onServiceUsage?: (usedService: boolean) => void,
 ): Promise<PipelineOutcome> => {
   const state = { lastError: undefined as unknown, rateLimited: deps.rateLimitedEarlier ?? false };
   const failures: FailedLine[] = [];
@@ -1340,7 +1401,7 @@ const runTranslateLines = async (
 
   const ctx: RunCtx = {
     cache: deps.cache,
-    translate: resolveTranslate(deps),
+    translate: resolveTranslate(deps, onServiceUsage),
     run: runController,
     // 本轮会话 id：**在这里生成一次**，本轮所有请求共用（见 types.ts 里 sessionId 的注释）。
     // 生成点选在这里而不是各请求处，是因为"会话"的边界就是一次 runTranslateLines ——
@@ -1746,7 +1807,8 @@ export const runReachabilityProbe = async (translationMethod: TranslationMethod,
     ...(signal && { signal }),
   };
   try {
-    const result = await translationServices[translationMethod](params);
+    const service = (await loadTranslationServices())[translationMethod];
+    const result = await service(params);
     if (!result) throw new Error("Translation Test failed, no result received.");
     return result;
   } catch (error) {

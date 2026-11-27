@@ -24,6 +24,7 @@ import {
   type FailedLine,
   type TranslateBatchMeta,
   type TranslationConfig,
+  type TranslationTiming,
 } from "@/app/lib/translation";
 import { type GlossaryTerm } from "@/app/lib/translation/glossary";
 import { translationCache } from "@/app/lib/storage/indexedDBStorage";
@@ -201,7 +202,7 @@ const useTranslationState = () => {
   };
 
   // Extracted concerns
-  const { isTranslating, setIsTranslating, progressPercent, setProgressPercent, progressInfo, runContext, beginRun, setRunPhase, updateRunTarget, finishRun, abortControllerRef, disposedRef, makeUpdateProgress, resetProgress: resetProgressState, liveLinesStore, clearLiveLines, recordLiveLine, markLiveLinesFailed } = useTranslationProgress();
+  const { isTranslating, setIsTranslating, progressPercent, setProgressPercent, progressInfo, runContext, beginRun, setRunPhase, updateRunTarget, finishRun, recordTiming, abortControllerRef, disposedRef, makeUpdateProgress, resetProgress: resetProgressState, liveLinesStore, clearLiveLines, recordLiveLine, markLiveLinesFailed } = useTranslationProgress();
   const [batchSummary, setBatchSummary] = useState<BatchRunSummary | null>(null);
 
   // ─── 取消 ────────────────────────────────────────────────────────────────
@@ -679,7 +680,7 @@ const useTranslationState = () => {
     fileIndex: number = 0,
     totalFiles: number = 1,
     documentType?: "subtitle" | "markdown" | "generic",
-    meta?: TranslateBatchMeta,
+    meta?: TranslateBatchMeta & { onTiming?: (timing: TranslationTiming) => void },
     // 翻译单元互相独立、必须逐单元往返(JSON 值)时置 true。它压住【两条】批处理
     // 路径,不止一条:组装线剥 chunkSize 挡住 chunk,引擎的 `!config.independent`
     // 挡住 LLM 上下文 marker 批 —— 后者的分支排在 chunkSize 之前,只剥 chunkSize
@@ -742,6 +743,10 @@ const useTranslationState = () => {
           signal: runController.signal,
           shouldStop: () => disposedRef.current,
           onProgress: updateProgress,
+          onTiming: (timing) => {
+            recordTiming(timing);
+            meta?.onTiming?.(timing);
+          },
           onRateLimit: notifyRateLimit,
           getGlossaryTerms,
           // Carry the run-scoped 429 memory across per-file/per-lang pipeline

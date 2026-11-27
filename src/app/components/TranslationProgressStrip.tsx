@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, ConfigProvider, Progress, Tooltip, Typography, theme } from "antd";
+import { Button, Collapse, ConfigProvider, Progress, Tooltip, Typography, theme } from "antd";
 import { CheckCircleFilled, CloseOutlined, ExclamationCircleFilled, PlayCircleOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import type { BatchRunSummary, RunContextInfo } from "@/app/hooks/useTranslationProgress";
@@ -114,7 +114,41 @@ const TranslationProgressStrip = ({
   const stopped = !isTranslating && (cancelled || (percent > 0 && percent < 100));
   const doneWithFailures = done && failed;
 
-  if (!isTranslating && !stopped && percent <= 0) return null;
+  const timings = runContext?.timings;
+  const timingDetails = !isTranslating && timings?.length ? (
+    <Collapse
+      className={styles.timingDetails}
+      size="small"
+      defaultActiveKey={[]}
+      items={[{
+        key: "timings",
+        label: t("translationTimings"),
+        children: (
+          <ul className={styles.timingList} role="list">
+            {timings.map(({ fileName, targetLanguage, provider, model, elapsedMs, status }, index) => (
+              <li key={index} className={styles.timingRow}>
+                <div className={styles.timingMeta}>
+                  {fileName && <bdi className="font-medium">{fileName}</bdi>}
+                  <Text type="secondary" className={styles.timingLanguage}><bdi>{targetLanguage}</bdi></Text>
+                  <Text type="secondary"><bdi>{provider}</bdi>{model !== undefined && <> / <bdi>{model ?? t("serverSelectedModel")}</bdi></>}</Text>
+                </div>
+                <div className={styles.timingResult}>
+                  <Text strong className="tabular-nums">{t("translationElapsed", { seconds: Math.round(elapsedMs / 10) / 100 })}</Text>
+                  {status !== "completed" && (
+                    <Text type={status === "failed" ? "danger" : "warning"}>
+                      {t(status === "cancelled" ? "translationStopped" : status === "failed" ? "translationError" : "translateDoneIncomplete")}
+                    </Text>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ),
+      }]}
+    />
+  ) : null;
+
+  if (!isTranslating && !stopped && percent <= 0) return timingDetails;
 
   // Show at least 1% once translation has kicked off, so the bar moves even
   // while the first batch is still in-flight and no lines have returned yet.
@@ -145,13 +179,14 @@ const TranslationProgressStrip = ({
   const hasMultiLangIndex = Boolean(currentLangLabel && runContext?.targetCount && runContext.targetCount > 1);
   const showLangFallback = isTranslating && !hasMultiLangIndex && multiLanguageMode && targetLanguageCount > 0;
 
-  const elapsedDisplaySec = isTranslating ? (liveElapsedSec >= 1 ? liveElapsedSec : 0) : (runContext?.elapsedSec ?? 0);
+  const elapsedDisplaySec = isTranslating ? liveElapsedSec : (runContext?.elapsedSec ?? 0);
+  const showLiveElapsed = isTranslating && Boolean(startedAt);
 
   // 结束态（完成或部分失败）：收成紧凑的一行 Craft Studio 状态条。
   // 跑完但有软失败：不留任何「已完成」的信号（无进度条、无百分比、无计数、无任何数字），
   // 避免与下方 TranslateFailurePanel 的计数和行动重复或自相矛盾。
   if (done) {
-    return (
+    return (<>
       <div
         role="status"
         aria-live="polite"
@@ -196,7 +231,8 @@ const TranslationProgressStrip = ({
         </span>
         {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={t("dismiss")} style={{ flexShrink: 0 }} />}
       </div>
-    );
+      {timingDetails}
+    </>);
   }
 
   const hintText = isRateLimited
@@ -207,7 +243,7 @@ const TranslationProgressStrip = ({
         ? t("resumeFromCache")
         : t("cancelKeepsProgress");
 
-  return (
+  return (<>
     <div
       role="status"
       aria-live="polite"
@@ -221,20 +257,22 @@ const TranslationProgressStrip = ({
       <div className={styles.dockBody}>
         <div className={styles.headerRow}>
           <span className={styles.titleGroup}>
-            <span
-              aria-hidden
-              className={`${styles.statusDot}${isTranslating ? ` ${styles.statusDotPulse}` : ""}`}
-              style={{ background: accent }}
-            />
-            <Text strong style={{ fontSize: 13.5 }}>
-              {headline}
-            </Text>
+            <span className={styles.statusGroup}>
+              <span
+                aria-hidden
+                className={`${styles.statusDot}${isTranslating ? ` ${styles.statusDotPulse}` : ""}`}
+                style={{ background: accent }}
+              />
+              <Text strong style={{ fontSize: 13.5 }}>
+                {headline}
+              </Text>
+            </span>
             {(hasFileContext || hasMultiLangIndex || showLangFallback || (stopped && currentLangLabel)) && (
               <span className={styles.contextPills}>
                 {hasFileContext && runContext?.fileName && (
                   <Tooltip title={runContext.fileName}>
                     <span className={`${styles.contextPill} ${styles.filePill}`}>
-                      <span className={styles.filePillName}>{runContext.fileName}</span>
+                      <span className={styles.pillLabel}>{runContext.fileName}</span>
                       <span dir="ltr" className={styles.pillCount}>
                         {runContext.fileIndex}/{runContext.totalFiles}
                       </span>
@@ -242,15 +280,21 @@ const TranslationProgressStrip = ({
                   </Tooltip>
                 )}
                 {hasMultiLangIndex && currentLangLabel && (
-                  <span className={styles.contextPill}>
-                    <span>{currentLangLabel}</span>
-                    <span dir="ltr" className={styles.pillCount}>
-                      {runContext?.targetIndex}/{runContext?.targetCount}
+                  <Tooltip title={currentLangLabel}>
+                    <span className={`${styles.contextPill} ${styles.langPill}`}>
+                      <span className={styles.pillLabel}>{currentLangLabel}</span>
+                      <span dir="ltr" className={styles.pillCount}>
+                        {runContext?.targetIndex}/{runContext?.targetCount}
+                      </span>
                     </span>
-                  </span>
+                  </Tooltip>
                 )}
                 {!hasMultiLangIndex && stopped && currentLangLabel && (
-                  <span className={styles.contextPill}>{currentLangLabel}</span>
+                  <Tooltip title={currentLangLabel}>
+                    <span className={`${styles.contextPill} ${styles.langPill}`}>
+                      <span className={styles.pillLabel}>{currentLangLabel}</span>
+                    </span>
+                  </Tooltip>
                 )}
                 {showLangFallback && (
                   <span className={styles.contextPill}>
@@ -264,19 +308,18 @@ const TranslationProgressStrip = ({
             )}
           </span>
 
-          <span dir="ltr" className={styles.metricsGroup} aria-live="off">
-            <span className={`${styles.percentText} font-display`} style={{ color: token.colorText }}>
-              {displayPercent}%
+          {(hasCountInfo || showLiveElapsed) && (
+            <span dir="ltr" className={styles.metricsGroup} aria-live="off">
+              {hasCountInfo && (
+                <span className={styles.counterText}>
+                  {currentCount} / {totalCount}
+                </span>
+              )}
+              {showLiveElapsed && (
+                <span className={styles.elapsedText}>{formatElapsed(elapsedDisplaySec)}</span>
+              )}
             </span>
-            {hasCountInfo && (
-              <span className={styles.counterText}>
-                {currentCount} / {totalCount}
-              </span>
-            )}
-            {isTranslating && elapsedDisplaySec >= 1 && (
-              <span className={styles.elapsedText}>{formatElapsed(elapsedDisplaySec)}</span>
-            )}
-          </span>
+          )}
         </div>
 
         <div className={styles.progressWrap}>
@@ -284,7 +327,13 @@ const TranslationProgressStrip = ({
             percent={displayPercent}
             status={stopped || isRateLimited ? "normal" : "active"}
             strokeColor={stopped || isRateLimited ? token.colorWarning : token.colorPrimary}
-            showInfo={false}
+            showInfo
+            format={() => (
+              <span dir="ltr" aria-live="off">
+                {displayPercent}%
+              </span>
+            )}
+            classNames={{ indicator: `${styles.percentText} font-display` }}
             strokeLinecap="round"
             size={{ height: 6 }}
             style={{ marginBottom: 0, lineHeight: 1 }}
@@ -322,7 +371,8 @@ const TranslationProgressStrip = ({
 
       {isTranslating && children && <div className={styles.liveSlot}>{children}</div>}
     </div>
-  );
+    {timingDetails}
+  </>);
 };
 
 export default TranslationProgressStrip;

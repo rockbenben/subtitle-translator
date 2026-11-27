@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useDeferredValue, useState, useMemo } from "react";
 import { Card, Button, Typography, Form, Space, App, Tooltip, Segmented, Spin, Collapse, Alert, Switch, Tag, Input, theme } from "antd";
 import {
   FileTextOutlined,
@@ -51,6 +51,7 @@ import { useLanguageOptions } from "@/app/components/languages";
 import ApiStatusBlock from "@/app/components/ApiStatusBlock";
 import ContextTranslationBlock from "@/app/components/ContextTranslationBlock";
 import TranslationProgressStrip from "@/app/components/TranslationProgressStrip";
+import { createTranslationHistoryRecorder } from "@/app/lib/storage/translationHistory";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import StatsFooter from "@/app/components/StatsFooter";
 import ToggleRow from "@/app/components/styled/ToggleRow";
@@ -209,16 +210,19 @@ const SubtitleTranslator = () => {
   // 双语模式标志:exportMode 是 "bilingual" 或 "both" 时需要生成双语版本
   const needsBilingual = exportMode === "bilingual" || exportMode === "both";
 
+  // 延迟大图与统计检视计算，避免粘贴大字幕时阻塞输入事件（改善 INP）。
+  const deferredSourceText = useDeferredValue(sourceText);
+
   // 单文件文本格式检测（供预览标牌、结构检查、提取纯文本与单文件模式控制显隐使用）。
   const sourceFileType = useMemo<DetectedSubtitleFormat | null>(
-    () => (sourceText.trim() ? detectSubtitleFormat(splitTextIntoLines(sourceText)) : null),
-    [sourceText],
+    () => (deferredSourceText.trim() ? detectSubtitleFormat(splitTextIntoLines(deferredSourceText)) : null),
+    [deferredSourceText],
   );
   const batchFileNames = useMemo(() => multipleFiles.map((f) => f.name), [multipleFiles]);
 
   const sourceInspection = useMemo(
-    () => (uploadMode === "single" && sourceText.trim() && sourceFileType && sourceFileType !== "error" ? inspectSubtitleSource(sourceText, sourceFileType) : null),
-    [uploadMode, sourceText, sourceFileType],
+    () => (uploadMode === "single" && deferredSourceText.trim() && sourceFileType && sourceFileType !== "error" ? inspectSubtitleSource(deferredSourceText, sourceFileType) : null),
+    [uploadMode, deferredSourceText, sourceFileType],
   );
 
   // 未上传前在双语模式下预展示格式/ASS 样式入口；上传后按实际格式精准收口（批量模式检查全部文件）。
@@ -358,6 +362,7 @@ const SubtitleTranslator = () => {
     const previewLang = multiLanguageMode && isScopedRetry() && translatedTextLang ? (targetLangs.includes(translatedTextLang) ? translatedTextLang : null) : targetLangs[0];
 
     const fileName = fileNameSet || multipleFiles[0]?.name || "subtitle";
+    const captureHistory = createTranslationHistoryRecorder("subtitle", sourceText);
     // 源文件物理扩展名:SSA 与 ASS 共用 "ass" 管线,导出时靠它回写 .ssa
     const dotIdx = fileName.lastIndexOf(".");
     const sourceExt = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : undefined;
@@ -389,6 +394,7 @@ const SubtitleTranslator = () => {
       if (isCancelRequested()) break;
       // 每个语言开始前清掉上一轮的实时行 —— 新一轮结果从空列表重新累积。
       if (enableLiveStream) clearLiveLines();
+      const history = captureHistory();
       try {
         // Translate content using the specific target language
         // 软填(保留原文)槽位:removeChars 绝不能碰 —— 碰了就写出既非原文也非
@@ -400,6 +406,7 @@ const SubtitleTranslator = () => {
           lineNumbers: sourceLineNumbers,
           fileName,
           collectSoftFilled: softFilled,
+          onTiming: history.onTiming,
           // 实时逐行流:仅单文件模式启用。引擎每定稿一行就推一个事件，立即上屏。
           // ⚠ ASS 必须在这里还原成人能读的形态(prepareAssForTranslation 换成了 ###n###)。
           onLineTranslated: enableLiveStream
@@ -435,6 +442,7 @@ const SubtitleTranslator = () => {
           // Generate and download both translated-only and bilingual versions
           const translatedOnlySubtitle = generateSubtitle(false, translatedLines, currentTargetLang, softFilled, emptiedSlots);
           const bilingualSubtitle = generateSubtitle(true, translatedLines, currentTargetLang, softFilled, emptiedSlots);
+          history.enqueue(translatedOnlySubtitle);
           const translatedOnlyExt = getOutputFileExtension(fileType, false, bilingualFormat, sourceExt);
           // 原生 ASS 重新排版产出 v4.00+,即使源是 .ssa 也回写 .ass(仅双语版被重排)。
           const bilingualExt = fileType === "ass" && assNativeRebuild ? "ass" : getOutputFileExtension(fileType, true, bilingualFormat, sourceExt);
@@ -475,6 +483,7 @@ const SubtitleTranslator = () => {
         } else {
           // Generate single version based on mode
           const finalSubtitle = generateSubtitle(needsBilingual, translatedLines, currentTargetLang, softFilled, emptiedSlots);
+          history.enqueue(finalSubtitle);
           // 原生 ASS 重新排版(双语)产出 v4.00+ → .ass,即使源是 .ssa。
           const fileExt = fileType === "ass" && needsBilingual && assNativeRebuild ? "ass" : getOutputFileExtension(fileType, needsBilingual, bilingualFormat, sourceExt);
           const downloadFileName = generateFileName(fileName, langLabel, fileExt, multiLanguageMode);
@@ -587,14 +596,15 @@ const SubtitleTranslator = () => {
       message.warning(tSubtitle("noSourceText"));
       return;
     }
-    // 复用 sourceFileType useMemo,免重复 detect
-    if (!sourceFileType || sourceFileType === "error") {
+    const liveLines = splitTextIntoLines(sourceText);
+    const liveFileType = detectSubtitleFormat(liveLines);
+    if (!liveFileType || liveFileType === "error") {
       message.error(tSubtitle("unsupportedSub"));
       return;
     }
     // 裸秒 SRT 变体先归一时间码,否则 filterSubLines 找不到任何 cue 边界、预览为空
-    const extractLines = normalizeSrtVariantTimecodes(splitTextIntoLines(sourceText), sourceFileType);
-    const { contentLines } = filterSubLines(extractLines, sourceFileType);
+    const extractLines = normalizeSrtVariantTimecodes(liveLines, liveFileType);
+    const { contentLines } = filterSubLines(extractLines, liveFileType);
     const extracted = contentLines.join("\n").trim();
 
     if (!extracted) {

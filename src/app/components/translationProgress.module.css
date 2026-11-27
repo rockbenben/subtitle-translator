@@ -1,5 +1,48 @@
 /* Craft Studio Translation Run Dock — token/CSS-var only surface */
 
+.timingDetails {
+  margin-block-start: 8px;
+  min-width: 0;
+}
+
+.timingList {
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.timingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px 12px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+
+.timingRow + .timingRow {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.timingMeta, .timingResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.timingLanguage {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm, 6px);
+  padding-inline: 5px;
+}
+
+.timingResult {
+  justify-content: flex-end;
+  text-align: end;
+}
+
 .dock {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -38,6 +81,13 @@
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+}
+
+.statusGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .compactMain {
@@ -90,10 +140,14 @@
 }
 
 .filePill {
-  max-width: 220px;
+  max-width: min(220px, 100%);
 }
 
-.filePillName {
+.langPill {
+  max-width: min(260px, 100%);
+}
+
+.pillLabel {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -116,10 +170,14 @@
   flex-shrink: 0;
 }
 
-.percentText {
-  font-size: 16px;
+.progressWrap .percentText {
+  display: inline-block;
+  min-width: 4.5ch;
+  flex-shrink: 0;
+  text-align: end;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 

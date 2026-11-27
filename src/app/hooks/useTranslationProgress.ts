@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { LineTranslatedEvent } from "@/app/lib/translation/pipeline";
+import type { LineTranslatedEvent, TranslationTiming } from "@/app/lib/translation/pipeline";
 
 /** A single live line in the streaming results list. */
 export interface LiveLine {
@@ -54,6 +54,7 @@ export interface RunContextInfo {
   targetCount?: number;
   startedAt?: number;
   elapsedSec?: number;
+  timings?: TranslationTiming[];
 }
 
 /** Batch multi-file completion summary when more than one file ran. */
@@ -138,6 +139,11 @@ export const useTranslationProgress = () => {
       phase: "idle",
       elapsedSec: prev.startedAt ? Math.max(0, Math.round((Date.now() - prev.startedAt) / 1000)) : prev.elapsedSec,
     }));
+  };
+
+  const recordTiming = (timing: TranslationTiming) => {
+    if (disposedRef.current) return;
+    setRunContext((prev) => ({ ...prev, timings: [...(prev.timings ?? []), timing] }));
   };
 
   const resetProgress = () => {
@@ -275,6 +281,7 @@ export const useTranslationProgress = () => {
     setRunPhase,
     updateRunTarget,
     finishRun,
+    recordTiming,
     abortControllerRef,
     disposedRef,
     makeUpdateProgress,

@@ -15,10 +15,12 @@
     "cli": "tsx scripts/cli.ts"
   },
   "dependencies": {
-    "@formatjs/icu-messageformat-parser": "^3.4.0",
     "@ant-design/icons": "^6",
+    "@formatjs/icu-messageformat-parser": "^3.4.0",
+    "@tanstack/react-virtual": "^3.14.23",
     "antd": "^6",
     "deepl-node": "^1",
+    "diff": "^9",
     "file-saver": "^2.0.5",
     "idb": "^8.0.4",
     "idb-keyval": "^6.3.0",
