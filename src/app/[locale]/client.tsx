@@ -8,6 +8,7 @@ import { TranslationProvider } from "@/app/components/TranslationContext";
 import { getDocUrl } from "@/app/utils";
 import ToolPage from "@/app/components/styled/ToolPage";
 import ApiSettingsDrawer from "@/app/components/ApiSettingsDrawer";
+import TranslationHistory from "@/app/components/TranslationHistory";
 
 const ClientPage = () => {
   const tSubtitle = useTranslations("SubtitleTranslator");
@@ -16,7 +17,7 @@ const ClientPage = () => {
 
   return (
     <TranslationProvider>
-      <ToolPage showExportFolder icon={<VideoCameraOutlined />} toolKey="subtitleTranslator" description={tSubtitle("clientDescription")} guideUrl={userGuideUrl}>
+      <ToolPage showExportFolder icon={<VideoCameraOutlined />} toolKey="subtitleTranslator" description={tSubtitle("clientDescription")} guideUrl={userGuideUrl} extra={<TranslationHistory tool="subtitle" />}>
         <SubtitleTranslator />
       </ToolPage>
       <ApiSettingsDrawer />

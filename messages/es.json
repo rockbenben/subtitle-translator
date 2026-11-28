@@ -15,7 +15,7 @@
     "presetEmptyHint": "Sin glosarios aún — pulsa + para crear uno",
     "presetNew": "Nuevo glosario",
     "presetRename": "Renombrar",
-    "presetDelete": "Eliminar",
+    "presetDelete": "Eliminar glosario",
     "presetDeleteConfirm": "¿Eliminar este glosario?",
     "presetNamePlaceholder": "Nombre del glosario (p. ej. una serie)",
     "edit": "Editar términos",
@@ -47,16 +47,30 @@
     "fileReadFailed": "No se pudo leer el archivo",
     "unrecognizedLangCodes": "Códigos de idioma no reconocidos: {codes}",
     "ignoredLangCodes": "Se ignoraron códigos de idioma no reconocidos: {codes}",
+    "ignoredSourceLangCodes": "Se ignoraron códigos de idioma destino iguales al idioma de origen: {codes}",
     "partialExportFailed": "No se pudieron exportar algunos idiomas: {items}",
     "userGuide": "Guía de Usuario",
-    "apiKeyPrivacy": "Se guarda solo en este navegador; nunca se sincroniza con un servidor.",
+    "apiKeyPrivacy": "Se guarda en este navegador y se envía al servicio elegido. Si se usa un proxy integrado o personalizado, este recibe la clave y el texto.",
     "dragAndDropText": "Haz clic o arrastra un archivo aquí para subir",
+    "dropFilesHere": "Suelta los archivos aquí",
+    "uploadFile": "Subir",
     "supportedFormats": "Formatos soportados:",
+    "unsupportedFileFormat": "Formato de archivo no compatible: {files} (compatibles: {formats})",
     "configuration": "Configuración",
     "operation": "Operación",
     "optional": "Opcional",
     "pleaseWait": "Por favor espera...",
-    "pasteUploadContent": "O escribe/pega texto aquí",
+    "batchProcessing": "Procesando {current}/{total}: {fileName}",
+    "batchResult": "Lote completado. Se generaron {exported} de {total} archivos.",
+    "browserDownloadRequested": "Enviado al navegador para descargar: {fileName}",
+    "emptyResult": "Procesamiento completado. El resultado está vacío.",
+    "loadExample": "Cargar Ejemplo",
+    "fileEncoding": "Codificación del archivo",
+    "resetDefaults": "Restaurar Predeterminados",
+    "selectPreset": "Seleccionar preset",
+    "lineCount": "{count} líneas",
+    "apiKey": "Clave de API",
+    "pasteUploadContent": "Escribe o pega texto, o arrastra y suelta archivos aquí",
     "example": "Ejemplo",
     "sourceLanguage": "Idioma Origen",
     "targetLanguage": "Idioma Destino",
@@ -116,7 +130,7 @@
     "sameLanguageTarget": "Idiomas origen y destino iguales; destino ajustado automáticamente a",
     "sameLanguageSource": "Idiomas origen y destino iguales; origen ajustado automáticamente a",
     "enterApiKey": "Introduce clave API o cambia a API Gratuita.",
-    "enterApiUrl": "Por favor, configura la URL de API en «Más ajustes del Provider».",
+    "enterApiUrl": "Por favor, configura la URL de API en «Ajustes del servicio de traducción».",
     "serviceUnavailable": "{service} no está disponible temporalmente: comprueba la red y la dirección del servicio, inténtalo más tarde o cambia a otro servicio de traducción.",
     "serviceUnavailableSwitched": "{service} no está disponible temporalmente: se cambió automáticamente a {fallback}. Compruébalo y vuelve a seleccionarlo en los ajustes si quieres seguir usándolo.",
     "noFileUploaded": "Por favor sube un archivo primero.",
@@ -124,7 +138,6 @@
     "noSourceText": "Por favor introduce o pega texto.",
     "textExtracted": "Texto extraído, ",
     "sourceArea": "Área Entrada",
-    "resultArea": "Área Resultado",
     "translationMode": "Modo Traducción",
     "textProcessed": "Procesamiento Completo",
     "updateCount": "Entradas actualizadas",
@@ -140,6 +153,9 @@
     "replaceText": "Reemplazar Texto",
     "generateJson": "Generar JSON",
     "exportSettingTooltip": "Exportar configuración a archivo",
+    "exportSettingsShare": "Exportar ajustes para compartir",
+    "exportSettingsBackup": "Copia con credenciales",
+    "exportSettingsBackupWarning": "Este archivo contiene claves API y ajustes de conexión en texto plano. Guárdelo en un lugar privado.",
     "importSettingTooltip": "Importar configuración desde archivo",
     "exportSettingSuccess": "Ajustes exportados",
     "exportSettingError": "Fallo al exportar, reintenta",
@@ -150,6 +166,13 @@
     "removeCharsAfterTranslationTooltip": "Eliminar automáticamente caracteres especificados tras traducir (separar con espacios)",
     "search": "Buscar",
     "noMatches": "Sin herramientas coincidentes",
+    "selectAllSupported": "Seleccionar todas las disponibles ({count})",
+    "zipMultiLanguage": "Descargar en un ZIP",
+    "zipMultiLanguageTooltip": "En modo multiidioma, empaqueta todas las traducciones de este archivo en un ZIP. Evita que el navegador bloquee una serie de descargas separadas; un ZIP por archivo de origen.",
+    "zipExported": "ZIP exportado: {fileName} ({count} archivos)",
+    "zipExportedToFolder": "Guardado en {dir}: {fileName} (ZIP, {count} archivos)",
+    "zipTooLarge": "El resultado estimado es de unos {size} MB, por encima del límite de {limit} MB para empaquetar; se descargan los archivos por separado. Tu navegador puede bloquear las descargas múltiples; permítelas para esta página o define una carpeta de exportación.",
+    "zipExportFailed": "Falló la exportación ZIP y también el guardado individual de los archivos: {error}",
     "clearAll": "Limpiar todo",
     "cancel": "Cancelar",
     "apply": "Aplicar",
@@ -163,7 +186,7 @@
     "requestTimeoutSec": "Tiempo de espera",
     "requestTimeoutSecTooltip": "Espera máxima por solicitud (segundos). El pensamiento de LLM tarda más; se recomiendan 180 s o más.",
     "customExportFilename": "Patrón de nombre de archivo",
-    "customExportFilenameTooltip": "'{'name'}' = nombre original, '{'lang'}' = idioma, '{'ext'}' = extensión, '{'date'}' = fecha, '{'time'}' = hora; en modo multiidioma se agrega '{'lang'}' automáticamente para evitar conflictos de nombres",
+    "customExportFilenameTooltip": "'{'name'}' = nombre original, '{'lang'}' = código de idioma, '{'langName'}' = nombre del idioma (los espacios y paréntesis se convierten en guiones bajos), '{'ext'}' = extensión, '{'date'}' = fecha, '{'time'}' = hora; en modo multiidioma se agrega '{'lang'}' automáticamente para evitar conflictos de nombres. Los nombres de idioma no son códigos ISO, así que los servidores multimedia podrían no detectar el idioma: usa '{'lang'}' cuando eso importe.",
     "partialFailureTitle": "{count} línea(s) fallaron",
     "partialFailureDesc": "Esas líneas conservan el texto original, así que la estructura del archivo está intacta. Reintentar solo las reenvía; el resto sale de la caché.",
     "partialFailureWhy": "Habitual en servicios gratuitos y autoalojados; casi nunca es tu configuración.",
@@ -183,7 +206,7 @@
     "apiStatusFailed": "Fallo de conexión",
     "apiStatusTimeout": "Tiempo de conexión agotado",
     "testConnection": "Probar conexión",
-    "moreProviderSettings": "Más ajustes del Provider",
+    "translationServiceSettings": "Ajustes del servicio de traducción",
     "networkUnavailable": "El servicio de traducción está temporalmente inaccesible — podría ser un problema de red o el servicio está teniendo un percance. Inténtalo de nuevo más tarde o cambia a otro servicio de traducción.",
     "translationTimeout": "La solicitud de traducción agotó el tiempo de espera — podría ser una red lenta o el servicio está tardando demasiado en responder. Inténtalo de nuevo más tarde o cambia a otro servicio de traducción.",
     "translationTimeoutLocal": "Se agotó el tiempo de espera de la traducción con el modelo local. Causas habituales: la concurrencia supera las ranuras paralelas de tu servidor local y las solicitudes esperan en cola hasta agotar el tiempo; o el modelo se queda en un bucle repetitivo (normalmente por un idioma de origen incorrecto). Reduce «Parámetros de llamada → Líneas simultáneas» en este servicio o aumenta «Ajustes Avanzados → Tiempo de espera», y comprueba que el idioma de origen coincida con el texto real.",
@@ -213,14 +236,12 @@
     "errorHint429": "Límite de solicitudes superado, inténtalo más tarde",
     "errorHint456": "Cuota de traducción agotada para este período",
     "errorHint5xx": "Error del servidor, inténtelo más tarde",
-    "errorHintRelay": "Error de red (posiblemente CORS): active \"Relé API\" en «Más ajustes del Provider»",
-    "errorHintRelay403": "La API devolvió 403 Forbidden: active \"Relé API\" en «Más ajustes del Provider»",
+    "errorHintRelay": "Error de red (posiblemente CORS): active \"Relé API\" en «Ajustes del servicio de traducción»",
+    "errorHintRelay403": "La API devolvió 403 Forbidden: active \"Relé API\" en «Ajustes del servicio de traducción»",
     "errorHintCors": "No se puede conectar con esta dirección: compruebe la dirección y que el servicio permita solicitudes de origen cruzado (CORS). Las pasarelas autoalojadas y los modelos locales deben habilitarlo, o use su propio Relé API",
     "errorHintGeminiKey": "No se puede conectar con Gemini: compruebe primero su red (algunas redes no pueden acceder directamente a los servicios de Google). Si la red funciona, desde el 19 de junio de 2026 Google rechaza las claves API sin restricciones — regenere su clave en AI Studio (restringida por defecto) o añada una restricción de Gemini API a la clave antigua en la consola de Google Cloud",
     "rateLimitCooldown": "Límite de solicitudes alcanzado — pausa breve, se reintentará automáticamente",
     "faqHeading": "Preguntas frecuentes",
-    "homeIndexEyebrow": "Índice",
-    "homeCategoryEyebrow": "{n} categorías",
     "openNavigation": "Abrir navegación",
     "goHome": "Ir a la página de inicio",
     "primaryNav": "Navegación principal",
@@ -232,7 +253,56 @@
     "selectLanguage": "Seleccionar idioma",
     "noMatchFound": "Sin resultados",
     "backToTop": "Volver arriba",
-    "exportOptions": "Opciones de exportación"
+    "exportOptions": "Opciones de exportación",
+    "searchToolsPlaceholder": "Buscar herramientas o formatos (SRT, Markdown, JSON)...",
+    "quickJump": "Acceso rápido",
+    "recentTools": "Usadas recientemente",
+    "pinnedTools": "Fijadas",
+    "pinTool": "Fijar herramienta",
+    "unpinTool": "Desfijar herramienta",
+    "featuredTranslation": "Traducción con IA",
+    "trustOpenSource": "Gratis y de código abierto",
+    "trustLocalFirst": "Procesamiento local en el navegador",
+    "trustMultiEngine": "Más de 30 motores de IA",
+    "footerTagline": "Gratis y de código abierto · Prioridad al uso local",
+    "commandPaletteHint": "↑↓ Navegar · Enter Abrir · Esc Cerrar",
+    "progressProbing": "Comprobando conexión…",
+    "progressRateLimited": "Límite alcanzado, pausando…",
+    "resumeTranslation": "Reanudar traducción",
+    "retranslate": "Traducir de nuevo",
+    "translationTimings": "Tiempos de traducción",
+    "translationElapsed": "{seconds, number} s",
+    "serverSelectedModel": "Modelo elegido por el servidor",
+    "translationHistory": "Historial de traducciones",
+    "translationHistoryUnsaved": "Sin guardar",
+    "translationHistoryRetrySave": "Reintentar guardado",
+    "translationHistoryExport": "Exportar historial",
+    "translationHistoryImport": "Importar historial",
+    "translationHistoryImportInvalid": "Elige un archivo JSON del historial de traducciones exportado desde esta herramienta.",
+    "translationHistoryImportResult": "Importados: {added}. Duplicados omitidos: {skipped}.",
+    "translationHistoryLocal": "El historial se guarda en este navegador.",
+    "translationHistoryEmpty": "Aún no hay traducciones en el historial.",
+    "translationHistoryUnavailable": "El historial de traducciones no está disponible.",
+    "translationHistoryFileLanguage": "Archivo e idioma de destino",
+    "translationHistoryRun": "Traducción {number} para comparar",
+    "translationHistoryRemove": "¿Eliminar esta traducción del historial?",
+    "translationHistoryCount": "{count} registros",
+    "translationHistorySearch": "Buscar archivos, idiomas o modelos…",
+    "translationHistoryFilterAll": "Todos",
+    "translationHistoryFilterComparable": "Comparables",
+    "translationHistoryRunCount": "{count} veces",
+    "translationHistoryViewSingle": "Ver",
+    "translationHistoryViewCompare": "Comparar",
+    "translationHistoryViewDiff": "Diferencias",
+    "translationHistorySwap": "Intercambiar elementos",
+    "translationHistoryDiffOnlyChanges": "Solo cambios",
+    "translationHistoryDiffIdentical": "Ambas traducciones son idénticas",
+    "translationHistoryDiffTooLarge": "Las diferencias son demasiado grandes para resaltarlas en tiempo real.",
+    "translationHistoryDiffCollapsed": "{count} líneas sin cambios ocultas",
+    "translationHistoryClearConfirm": "¿Vaciar todo el historial de traducción de esta herramienta? Esta acción no se puede deshacer.",
+    "translationHistoryCleared": "Historial de traducción vaciado",
+    "translationHistoryBackToList": "Volver a la lista del historial",
+    "batchFilesExported": "{count} archivos exportados"
   },
   "SubtitleTranslator": {
     "clientDescription": "Sube subtítulos o pega contenido. Selecciona idioma destino para traducción rápida. Soporta procesamiento por lotes y conserva línea de tiempo.",
@@ -248,7 +318,7 @@
     "bilingualFormatTooltip": "ASS: estilos de fuente/color separados para original y traducción. SRT: texto plano, ambas líneas apiladas en el mismo bloque temporal.",
     "translationFirst": "Traducción Arriba",
     "originalFirst": "Traducción Abajo",
-    "unsupportedSub": "Formato no reconocido. Asegúrate de que el archivo sea SRT, ASS, VTT, SBV o LRC.",
+    "unsupportedSub": "Formato no reconocido. Asegúrate de que el archivo sea SRT, ASS, SSA, VTT, SBV o LRC.",
     "noFileUploaded": "Por favor sube un archivo de subtítulos primero.",
     "noSourceText": "Por favor sube archivo o pega texto.",
     "noExtractedText": "No se extrajo contenido, verifica formato de archivo.",
@@ -259,6 +329,7 @@
     "reviewColTarget": "Traducción",
     "reviewApplyDownload": "Aplicar y descargar",
     "reviewDownloaded": "Subtítulo revisado descargado",
+    "reviewApplyFirst": "Los cambios de revisión aún no se han aplicado. Usa “Aplicar y descargar” primero.",
     "assStyleButton": "Estilo ASS",
     "assStyleTooltip": "Personaliza fuente, tamaño, color y posición de los subtítulos ASS bilingües",
     "assNativeModeSource": "Mantener estilo original",
@@ -267,8 +338,11 @@
     "assStyleTitle": "Configuración de estilo ASS",
     "assPresetLabel": "Preajuste",
     "assPresetDefault": "Predeterminado",
+    "assPresetBilingual": "Bicolor",
     "assPresetLarge": "Grande",
     "assPresetCinematic": "Cinematográfico",
+    "assPresetAnime": "Anime azul",
+    "assPresetStreaming": "Streaming",
     "assPresetBoxed": "Recuadro",
     "assPresetCustom": "Personalizado",
     "assGlobalGroup": "Global",
@@ -304,7 +378,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Latín / Cirílico / Griego"
-    }
+    },
+    "subtitleCueCount": "{count} subtítulos",
+    "outputModeLabel": "Modo de salida",
+    "bilingualOrderLabel": "Orden bilingüe",
+    "bilingualFormatLabel": "Formato bilingüe",
+    "assNativeModeLabel": "Estilo ASS original",
+    "reviewSearchPlaceholder": "Buscar original o traducción...",
+    "reviewEditedCount": "{count} editados",
+    "reviewOnlyEdited": "Solo editados ({count})",
+    "reviewResetRow": "Restablecer línea",
+    "liveJumpLatest": "Ir al final",
+    "viewRawSubtitle": "Código del subtítulo",
+    "liveCollapse": "Contraer",
+    "liveExpand": "Expandir"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Configuración restablecida a los valores predeterminados",
@@ -314,7 +401,6 @@
     "resetCache": "Borrar Caché",
     "resetCacheSuccess": "Caché de traducción borrada",
     "resetCacheFail": "Error al borrar la caché de traducción",
-    "resetConfig": "Restaurar Predeterminados",
     "testConfig": "Probar API",
     "testConfigTooltip": "Verificar configuración API actual",
     "testConfigSuccess": "Config API Válida",
@@ -325,6 +411,8 @@
     "deeplxUrlExtra": "Opcional, déjalo vacío para usar nuestro servidor público",
     "urlOptionalExtra": "Opcional — déjalo vacío para usar el endpoint predeterminado",
     "customApiHelp": "Funciona con cualquier endpoint de API compatible con OpenAI — servidores locales (Ollama / LM Studio / vLLM) o servicios en la nube (Together AI / Fireworks AI / etc).",
+    "opencodeConsoleHelp": "Console y OpenCode Go son dos planes de la misma cuenta de OpenCode y comparten una sola clave API: aquí se paga por uso con tu saldo, mientras que Go es una suscripción mensual. Los modelos disponibles también son distintos.",
+    "opencodeGoHelp": "Go y OpenCode Console son dos planes de la misma cuenta de OpenCode y comparten una sola clave API: aquí tienes una cuota de suscripción mensual, mientras que Console cobra por uso con tu saldo. Los modelos disponibles también son distintos.",
     "urlAutoCompleted": "URL completada automáticamente",
     "modelExtra": "Nombre modelo LLM, ver documentación API",
     "temperatureExtra": "Temperatura (0-2): Más alto = más aleatorio, más bajo = más determinista. Recomendado: 0.2-0.8",
@@ -348,7 +436,7 @@
     "delayTime": "Retraso",
     "delayTimeExtra": "Tiempo de espera entre peticiones consecutivas. Auméntalo si te aplican límites de frecuencia a menudo",
     "useRelay": "Relé API",
-    "useRelayTooltip": "Activa el relé de API si encuentras errores de CORS o 403. Las peticiones pasarán por el relé de camino al proveedor; solo reenvía, no almacena nada.",
+    "useRelayTooltip": "Al activarlo, la solicitud de traducción pasa por el proxy antes de llegar al proveedor.",
     "useRelayCustomUrl": "Endpoint personalizado en uso: el relé público integrado solo reenvía direcciones que él declara, por lo que esta dirección nunca se envía allí — las solicitudes van directas. Para pasar por un relé, active el interruptor e introduzca abajo la dirección de su propio relé.",
     "useRelayLocalOnly": "Dirección local o de red privada: solo este equipo puede alcanzarla, un relé no puede llegar — el interruptor no tiene efecto en este endpoint.",
     "relayBase": "Dirección del relé",
@@ -357,7 +445,6 @@
     "reasoningEffort": "Esfuerzo de razonamiento",
     "reasoningEffortExtra": "Off desactiva el razonamiento (predeterminado); activarlo suele ser más preciso, pero más lento y consume más tokens. Los modelos personalizados también ofrecen Auto = seguir el valor predeterminado del modelo (úsalo solo si Off provoca un error de la API).",
     "reasoningEffortNoOff": "Este proveedor no permite desactivar el razonamiento: Min envía su nivel más bajo, que sigue razonando y sigue facturando. Los niveles altos suelen ser más precisos, pero más lentos y costosos. Los modelos personalizados también ofrecen Auto = seguir el valor predeterminado del modelo.",
-    "presetSelect": "Seleccionar preset",
     "presetSave": "Guardar como nuevo preset",
     "presetDelete": "Eliminar preset actual",
     "presetNamePlaceholder": "Nombre del preset (p. ej. Subtítulos / Documentación técnica)",
@@ -380,40 +467,35 @@
     "globalPrompts": "Prompts LLM (globales)",
     "globalPromptsExtra": "Todos los servicios LLM comparten estos prompts; cambiar de servicio no los restablecerá",
     "credentialsGroup": "Credenciales",
-    "modelGroup": "Modelo",
     "callParamsGroup": "Parámetros de llamada",
-    "temperature": "Temperatura"
+    "temperature": "Temperatura",
+    "serviceConfigTab": "Config. del servicio",
+    "searchProviders": "Buscar proveedores...",
+    "filterAll": "Todos",
+    "noMatchingProviders": "Sin proveedores coincidentes"
   },
   "tools": {
     "subtitleTranslator": {
       "title": "Traductor Subtítulos",
-      "description": "Traducción por lote SRT, ASS, VTT, SBV, LRC. 120+ idiomas.",
+      "description": "Traducción por lote SRT, ASS, SSA, VTT, SBV, LRC. 130+ idiomas.",
       "metaTitle": "Traductor subtítulos gratis | SRT/VTT/ASS IA bilingüe",
-      "metaDescription": "Traductor IA subtítulos SRT, ASS, VTT, SBV, LRC. 30+ motores: DeepSeek, Claude, GPT, DeepL. 120+ idiomas, timecodes, bilingüe.",
+      "metaDescription": "Traductor IA subtítulos SRT, ASS, SSA, VTT, SBV, LRC. 30+ motores: DeepSeek, Claude, GPT, DeepL. 130+ idiomas, timecodes, bilingüe.",
       "faq": [
         {
-          "q": "¿Qué formatos de subtítulos son compatibles? ¿Se pueden traducir SRT, ASS, VTT, SBV y LRC?",
-          "a": "Cinco formatos compatibles: SRT, ASS, VTT, SBV y LRC. SRT/VTT para YouTube, reproductores HTML5 y paneles de creador (exporta subtítulos de YouTube con yt-dlp); ASS/SSA para Aegisub y fansubs de anime, etiquetas de posición al inicio de línea (\\\\an8) restauradas tras la traducción; SBV es el formato de exportación nativo del editor de subtítulos de YouTube Studio; LRC para letras de música. La codificación (UTF-8 / UTF-16 / GBK / Shift-JIS) se detecta automáticamente con jschardet. Las etiquetas de efectos ASS inline complejas (colores, animación, karaoke) se simplifican durante la traducción."
-        },
-        {
-          "q": "Subtítulos: ¿usar traducción automática o traducción IA/LLM? ¿Cuál es la mejor calidad, cuál la más barata?",
-          "a": "Para lo barato, traducción automática; para calidad, IA/LLM. La traducción automática (MT) es barata o gratis pero plana en diálogos: la versión gratuita de Google no cuesta nada (los textos largos se truncan); DeepL es top para lenguas europeas; Qwen-MT y Azure Translate son similares. Los grandes modelos IA (LLM) facturan por token pero suenan notablemente más naturales — DeepSeek es la mejor relación calidad-precio para lotes de temporadas; Claude Sonnet o GPT-6 dan los diálogos más naturales; el contexto de 1M tokens de Gemini maneja subtítulos del tamaño de un libro. La configuración del motor se comparte con [Traductor JSON](../json-translate) y [Traductor Markdown](../md-translator)."
-        },
-        {
           "q": "¿Cómo crear subtítulos bilingües para YouTube o aprendizaje de idiomas?",
-          "a": "Selecciona el modo 'Bilingüe' con tu idioma de destino. Posición de la traducción: arriba (para aprender) o abajo (para ver contenido). Exporte como ASS para subtítulos bilingües con colores, directamente usable en YouTube, Premiere o DaVinci Resolve."
+          "a": "Elige el modo bilingüe y el idioma de destino y exporta en SRT. Cada subtítulo contiene el original y la traducción con los tiempos de la fuente. Para publicarlos en YouTube, sube el SRT en YouTube Studio."
         },
         {
-          "q": "¿Cuántos archivos de subtítulos puedo traducir por lotes a la vez? ¿Qué tal una temporada entera de series?",
-          "a": "Cargue por lotes los subtítulos de una temporada completa para traducción simultánea — sin límite estricto de archivos (el límite real depende de la concurrencia del motor de traducción y su cuota de API). Cada archivo se traduce y cachea independientemente (IndexedDB), así que refrescar la página no pierde archivos traducidos. Para terminología compartida entre episodios (nombres de personajes, lugares), coloque un glosario en el System Prompt — todos los archivos comparten el mismo contexto, garantizando traducciones consistentes en toda la temporada."
+          "q": "¿Qué formatos de subtítulos son compatibles? ¿Se pueden traducir SRT, ASS, SSA, VTT, SBV y LRC?",
+          "a": "Seis formatos compatibles: SRT, ASS, SSA, VTT, SBV y LRC. SRT/VTT para YouTube, reproductores HTML5 y paneles de creador (exporta subtítulos de YouTube con yt-dlp); ASS/SSA para Aegisub y fansubs de anime, etiquetas de posición al inicio de línea (\\\\an8) restauradas tras la traducción; SBV es el formato de exportación nativo del editor de subtítulos de YouTube Studio; LRC para letras de música. La codificación (UTF-8 / UTF-16 / GBK / Shift-JIS) se detecta automáticamente con jschardet. Las etiquetas de efectos ASS inline complejas (colores, animación, karaoke) se simplifican durante la traducción."
         },
         {
           "q": "¿Cómo conservo nombres propios, marcas y términos específicos en los subtítulos para que no se traduzcan mal?",
-          "a": "Añade un glosario en el System Prompt; todos los motores IA/LLM lo respetarán. Ejemplo: «Mantener literal: iPhone, OpenAI, Premiere, nombre de persona John Smith». Especialmente recomendado para series de TV — todos los episodios comparten el mismo diccionario terminológico, evitando que un protagonista se llame de una forma en el episodio 1 y diferente en el episodio 8. La traducción automática (Google, DeepL, Qwen-MT) no acepta personalización por prompt, requiere post-procesamiento manual."
+          "a": "Activar glosario. Los términos se agrupan por idioma de destino: cambia el idioma arriba para editarlos; al traducir solo se aplican los del idioma de destino activo. Una vez añadido un término, el término de origen se traduce automáticamente con la traducción indicada; no hace falta poner el glosario en el prompt del sistema"
         },
         {
-          "q": "¿Cómo convierto SRT a VTT o ASS? ¿Necesito un conversor de formato de subtítulos aparte?",
-          "a": "No se necesita herramienta aparte. Elija idioma de destino y formato de exportación durante la traducción para una conversión en un clic: SRT ↔ VTT, SRT/VTT → ASS, además de salida ASS/SRT bilingüe. La conversión de VTT a SRT maneja automáticamente las etiquetas inline <c.classname> y los timestamps de karaoke <00:00:06.040>; la conversión a ASS conserva las etiquetas de posición \\an8 con estilo por defecto. Nota: idiomas de origen y destino idénticos son bloqueados por validación, así que la conversión de formato actualmente requiere una pasada real de traducción."
+          "q": "¿En qué formatos puedo exportar?",
+          "a": "La exportación bilingüe de SRT o VTT admite ASS y SRT. La exportación de solo traducción conserva el formato de origen."
         },
         {
           "q": "¿Puedo convertir subtítulos a guiones de texto plano? ¿O exportar solo líneas específicas?",
@@ -421,16 +503,16 @@
         },
         {
           "q": "¿Qué hacer si los timecodes no coinciden o aparecen caracteres ilegibles (□□□)?",
-          "a": "La herramienta solo traduce texto sin modificar timecodes. Los desfases vienen de framerates inconsistentes (23,976 vs 25 fps) entre origen y video destino — ajuste con Aegisub o Subtitle Edit. Codificación: jschardet detecta UTF-8/UTF-16/GBK/Shift-JIS automáticamente; si falla, UTF-8 por defecto. Si aparecen caracteres ilegibles, guarde el archivo origen como UTF-8 con Notepad++ o VS Code."
+          "a": "La exportación sigue la sincronización original y puede normalizar los códigos de tiempo. ASS utiliza centésimas de segundo. Si no se puede detectar la codificación, guarda el archivo como UTF-8 e inténtalo de nuevo."
         },
         {
           "q": "¿Se suben los archivos de subtítulos a su servidor? ¿Es privado y seguro?",
-          "a": "Totalmente del lado cliente: la lectura, parseo y solicitudes de traducción de subtítulos ocurren en su navegador — el contenido original nunca toca nuestros servidores. Las solicitudes del motor LLM van directamente desde su navegador a su endpoint API configurado (OpenAI, DeepSeek, etc.), y las API keys se almacenan solo en el localStorage local. La caché de traducción usa IndexedDB del navegador y persiste entre sesiones. El código fuente está abierto en GitHub (rockbenben/subtitle-translator) para auto-hospedaje o auditoría."
+          "a": "El navegador lee y analiza el archivo. El servicio elegido recibe el texto y, si hace falta, la clave API. Si usas un proxy integrado o propio, también recibe estos datos. La caché de traducción se guarda en IndexedDB."
         }
       ],
       "features": [
-        "Compatible con SRT, ASS, VTT, SBV, LRC, etiquetas de posición ASS (\\\\an8 etc.) preservadas",
-        "Timecodes intactos — solo se traduce el texto, timing original preservado",
+        "Compatible con SRT, ASS, SSA, VTT, SBV, LRC, etiquetas de posición ASS (\\\\an8 etc.) preservadas",
+        "La exportación sigue la sincronización original",
         "Detección automática de codificación UTF-8/UTF-16/GBK",
         "Posición subtítulos bilingües: arriba (aprendizaje) o abajo (visualización)",
         "30+ motores de traducción: Google gratis, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -439,7 +521,7 @@
     },
     "jsonTranslate": {
       "title": "Traductor JSON i18n",
-      "description": "Traducción por lote de archivos de idioma i18n, con coincidencia JSONPath y mapeo de claves"
+      "description": "Traducción por lote de archivos de idioma i18n, con coincidencia JSONPath y mapeo de campos"
     },
     "mdTranslator": {
       "title": "Traductor Markdown",
@@ -463,7 +545,7 @@
     },
     "dataBatch": {
       "title": "Procesador de datos por lotes",
-      "description": "Procesamiento por lotes de datos Excel — deduplicación, extracción por columnas, fusión, reglas encadenadas"
+      "description": "Pega los datos de una tabla para eliminar duplicados según las dos primeras columnas y extraer la tercera. Si la segunda columna contiene Approved, la tercera también se tiene en cuenta al eliminar duplicados."
     },
     "textJoiner": {
       "title": "Unificador de Texto",
@@ -482,7 +564,7 @@
       "description": "Mapeo y migración de valores con JSONPath"
     },
     "jsonValueSwapper": {
-      "title": "Intercambiador Valor JSON",
+      "title": "Intercambiador de Valores de Campos JSON",
       "description": "Intercambiar valores de dos campos en un clic"
     },
     "jsonNodeInserter": {
@@ -499,7 +581,7 @@
     },
     "dataParserFlare": {
       "title": "Convertidor Flare",
-      "description": "Conversión marcadores navegador y formato Flare"
+      "description": "Marcadores HTML a Flare YAML (aplanado)"
     },
     "dataParserImgPrompt": {
       "title": "Generador Datos IMGPrompt",
@@ -511,7 +593,7 @@
     },
     "braceExpander": {
       "title": "Expansor de llaves",
-      "description": "Expande una plantilla en una lista completa, sintaxis de bash"
+      "description": "Expande una plantilla en una lista completa, compatible con la expansión de llaves de Bash"
     }
   },
   "navigation": {
@@ -533,7 +615,7 @@
     "title": "ToolsByAI | Herramientas de Traducción y Dev con IA",
     "description": "ToolsByAI: 20 herramientas open source para traducir subtítulos, Markdown y JSON i18n. Sin instalación, en el navegador.",
     "homeTitle": "Suite ToolsByAI",
-    "homeDescription": "20 herramientas para traducción, texto, JSON y conversión de datos. Impulsa la eficiencia de desarrolladores y creadores.",
+    "homeDescription": "Procesa textos y archivos por lotes y ahorra tiempo en correcciones línea por línea y tareas de copiar y pegar.",
     "ogTitle": "ToolsByAI | Herramientas de Traducción y Dev con IA",
     "ogDescription": "ToolsByAI: 20 herramientas open source para traducir subtítulos, Markdown y JSON i18n. Sin instalación, en el navegador."
   },
@@ -630,6 +712,8 @@
     "as": "Asamés",
     "gom": "Konkani",
     "sa": "Sánscrito",
+    "dv": "Divehi",
+    "or": "Oriya",
     "th": "Tailandés",
     "lo": "Laosiano",
     "my": "Birmano",
@@ -656,6 +740,15 @@
     "ts": "Tsonga",
     "mg": "Malgache",
     "ln": "Lingala",
+    "aa": "Afar",
+    "ff": "Fulani",
+    "rw": "Kinyarwanda",
+    "lg": "Luganda",
+    "rn": "Kirundi",
+    "sn": "Shona",
+    "so": "Somalí",
+    "tw": "Twi",
+    "yo": "Yoruba",
     "ht": "Criollo haitiano",
     "qu": "Quechua",
     "ay": "Aimara",
@@ -687,7 +780,6 @@
   },
   "NotFound": {
     "title": "Página no encontrada",
-    "description": "La página que visitaste no existe o ha sido movida.",
-    "goHome": "Volver al inicio"
+    "description": "La página que visitaste no existe o ha sido movida."
   }
 }

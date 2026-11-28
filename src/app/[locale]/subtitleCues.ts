@@ -1,17 +1,9 @@
 // 带时间轴的 cue 模型 + 译文回写纯函数层(对照校对面板的底层)。
 //
-// 设计:cue 解析【复用】filterSubLines 的全部边界处理(cue id、NOTE/STYLE
-// 块、紧凑 SRT 序号递增、HLS 头、VTT 内联标签剥离),再按【时间码行号】分组
-// (findTimeLineIndexBefore,同 buildAssBilingualBody —— 行号唯一,避免逐字节
-// 相同的时间码把两个独立 cue 错误合并)。不重写一套字幕解析。
-//
-// 与翻译流程解耦:输入是【已生成的字幕文本 + 格式】。parseCues 只读分析,
-// replaceCueText 把编辑后的译文按 cue index 写回(保留时间码/序号/结构)。
-// 两者共用 groupTimedCues / 同一 Dialogue 顺序,index 严格对齐。
-// LRC(歌词,无可靠 end 时间)走行级的 parseReviewTexts / replaceReviewText。
+// 校对按结构位置配对。空正文仍占一个 cue，两个相同时间码也保留各自的位置。
 
 import { splitTextIntoLines } from "@/app/utils";
-import { filterSubLines, findTimeLineIndexBefore, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
+import { ASS_DRAWING_MODE_REGEX, filterSubLines, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
 
 export interface SubtitleCue {
   /** 1-based 展示序号(按出现顺序重排,与源文件 cue 序号无关) */
@@ -20,6 +12,7 @@ export interface SubtitleCue {
   endMs: number;
   /** 去格式标签后的 cue 文本,多行用 \n 连接 */
   text: string;
+  drawing?: boolean;
 }
 
 // SRT/VTT/SBV 时间码 → ms。小数部分是【毫秒】(右补零到 3 位):
@@ -67,6 +60,7 @@ const splitTimeLine = (timeLine: string, format: string): [string, string] => {
  */
 interface TimedGroup {
   timeLine: string;
+  timeIndex: number;
   /** 该 cue 的内容行在 lines 数组里的行号 */
   lineIdxs: number[];
   texts: string[];
@@ -75,27 +69,28 @@ const groupTimedCues = (lines: string[], format: string): TimedGroup[] => {
   const { contentLines, contentIndices } = filterSubLines(lines, format);
   const timeRegex = format === "sbv" ? SBV_TIME_REGEX : VTT_SRT_TIME;
 
-  // 行号唯一(同 buildAssBilingualBody):同一物理 cue 的多行内容聚合,
-  // 时间码逐字节相同的两个独立 cue 不会被错误合并。Map 保留插入顺序。
-  const groups = new Map<number, TimedGroup>();
-  contentIndices.forEach((idx, i) => {
-    const tIdx = findTimeLineIndexBefore(lines, idx, timeRegex);
-    if (tIdx === -1) return;
-    const existing = groups.get(tIdx);
-    if (existing) {
-      existing.lineIdxs.push(idx);
-      existing.texts.push(contentLines[i]);
-    } else {
-      groups.set(tIdx, { timeLine: lines[tIdx].trim(), lineIdxs: [idx], texts: [contentLines[i]] });
+  const groups: TimedGroup[] = [];
+  let current: TimedGroup | undefined;
+  let slot = 0;
+  lines.forEach((line, index) => {
+    if (timeRegex.test(line.trim())) {
+      current = { timeLine: line.trim(), timeIndex: index, lineIdxs: [], texts: [] };
+      groups.push(current);
+    }
+    if (contentIndices[slot] === index) {
+      current?.lineIdxs.push(index);
+      current?.texts.push(contentLines[slot]);
+      slot++;
     }
   });
-  return [...groups.values()];
+  return groups;
 };
 
-const parseTimedCues = (lines: string[], format: string): SubtitleCue[] => {
+const parseTimedCues = (lines: string[], format: string, includeEmpty: boolean): SubtitleCue[] => {
   const cues: SubtitleCue[] = [];
   let n = 0;
   for (const { timeLine, texts } of groupTimedCues(lines, format)) {
+    if (!includeEmpty && texts.length === 0) continue;
     const [startRaw, endRaw] = splitTimeLine(timeLine, format);
     const startMs = parseSrtVttTimeToMs(startRaw);
     const endMs = parseSrtVttTimeToMs(endRaw);
@@ -106,7 +101,7 @@ const parseTimedCues = (lines: string[], format: string): SubtitleCue[] => {
 };
 
 /** ass:Dialogue 行直接 split(时间在行内,非独立时间行) */
-const parseAssCues = (lines: string[]): SubtitleCue[] => {
+const parseAssCues = (lines: string[], includeEmpty: boolean): SubtitleCue[] => {
   // assContentStartIndex = Text 字段起始列(format 行逗号数;默认 9)
   const { assContentStartIndex } = filterSubLines(lines, "ass");
   const cues: SubtitleCue[] = [];
@@ -119,9 +114,11 @@ const parseAssCues = (lines: string[]): SubtitleCue[] => {
     const startMs = parseAssTimeToMs(parts[1] ?? "");
     const endMs = parseAssTimeToMs(parts[2] ?? "");
     if (startMs === null || endMs === null) continue;
-    const text = parts.slice(assContentStartIndex).join(",").trim().replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
-    if (text === "") continue;
-    cues.push({ index: ++n, startMs, endMs, text });
+    const raw = parts.slice(assContentStartIndex).join(",").trim();
+    const text = raw.replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
+    if (!includeEmpty && text === "") continue;
+    const drawing = includeEmpty && ASS_DRAWING_MODE_REGEX.test(raw);
+    cues.push({ index: ++n, startMs, endMs, text, ...(drawing && { drawing }) });
   }
   return cues;
 };
@@ -130,7 +127,7 @@ const parseAssCues = (lines: string[]): SubtitleCue[] => {
  * 解析字幕文本为带时间轴的 cue 数组。支持 srt / vtt / sbv / ass。
  * lrc 及未知格式返回 [](歌词无可靠 end 时间,字幕规范不适用)。
  */
-export const parseCues = (text: string, format: string): SubtitleCue[] => {
+export const parseCues = (text: string, format: string, includeEmpty = false): SubtitleCue[] => {
   if (!text.trim()) return [];
   // 裸秒 SRT 变体(0.00 --> 29.98)先归一成标准时间码;对规范文件是 no-op。
   // 面板源侧直接解析原始 sourceText,不归一的话源 cue 全部丢失。
@@ -138,26 +135,64 @@ export const parseCues = (text: string, format: string): SubtitleCue[] => {
   // SSA(v4.00)与 ASS 共用管线;调用方传的 format 可能是【物理扩展名】
   // (translatedTextExt,.ssa 源回写 .ssa)—— 不归一的话 .ssa 文件的对照
   // 校对面板永不渲染,而同内容粘贴(无扩展名,检测为 ass)又正常,行为自相矛盾。
-  if (format === "ass" || format === "ssa") return parseAssCues(lines);
-  if (format === "srt" || format === "vtt" || format === "sbv") return parseTimedCues(lines, format);
+  if (format === "ass" || format === "ssa") return parseAssCues(lines, includeEmpty);
+  if (format === "srt" || format === "vtt" || format === "sbv") return parseTimedCues(lines, format, includeEmpty);
   return [];
+};
+
+export const formatSubtitleDuration = (ms: number): string => {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+};
+
+export const formatCueRange = (startMs: number, endMs: number): string =>
+  `${formatSubtitleDuration(startMs)} → ${formatSubtitleDuration(endMs)}`;
+
+export const inspectSubtitleSource = (text: string, format: string | null): { cueCount: number; durationMs: number | null } => {
+  if (!text.trim() || !format || format === "error") return { cueCount: 0, durationMs: null };
+  if (format === "lrc") {
+    const { contentLines } = filterSubLines(splitTextIntoLines(text), "lrc");
+    return { cueCount: contentLines.length, durationMs: null };
+  }
+  const cues = parseCues(text, format, false);
+  let maxEndMs = 0;
+  for (const cue of cues) {
+    if (cue.endMs > maxEndMs) maxEndMs = cue.endMs;
+  }
+  return { cueCount: cues.length, durationMs: cues.length > 0 ? maxEndMs : null };
 };
 
 // ─── 译文回写(对照校对编辑后导出)────────────────────────────────────────
 
 /** srt / vtt / sbv:把第 n 个 cue 的内容行替换为新文本(首行位置放全部新行,
  *  其余原内容行删除);时间码/序号/空行保留。index 与 parseCues 严格对齐。 */
-const replaceTimedCueText = (lines: string[], format: string, newTextByIndex: Map<number, string>): string => {
+const replaceTimedCueText = (lines: string[], format: string, newTextByIndex: Map<number, string>, includeEmpty: boolean): string => {
+  const insertAfter = new Map<number, string[]>();
   const replaceByFirst = new Map<number, string[]>();
   const removeLines = new Set<number>();
   let n = 0;
-  for (const { timeLine, lineIdxs } of groupTimedCues(lines, format)) {
+  for (const { timeLine, timeIndex, lineIdxs } of groupTimedCues(lines, format)) {
+    if (!includeEmpty && lineIdxs.length === 0) continue;
     const [s, e] = splitTimeLine(timeLine, format);
     if (parseSrtVttTimeToMs(s) === null || parseSrtVttTimeToMs(e) === null) continue; // 同 parseTimedCues 跳过
     n++;
     const nt = newTextByIndex.get(n);
     if (nt === undefined) continue;
-    replaceByFirst.set(lineIdxs[0], nt.split("\n"));
+    // A blank line ends a timed cue. Keep an invisible body for intentional clearing.
+    const body = splitTextIntoLines(nt).filter((line) => line.trim());
+    if (lineIdxs.length === 0) {
+      if (body.length > 0) {
+        if (lines[timeIndex + 1] === " ") replaceByFirst.set(timeIndex + 1, body);
+        else insertAfter.set(timeIndex, body);
+      }
+      continue;
+    }
+    replaceByFirst.set(lineIdxs[0], body.length ? body : [" "]);
     for (const li of lineIdxs.slice(1)) removeLines.add(li);
   }
   const out: string[] = [];
@@ -165,12 +200,14 @@ const replaceTimedCueText = (lines: string[], format: string, newTextByIndex: Ma
     const rep = replaceByFirst.get(idx);
     if (rep) out.push(...rep);
     else if (!removeLines.has(idx)) out.push(line);
+    const insert = insertAfter.get(idx);
+    if (insert) out.push(...insert);
   });
   return out.join("\n");
 };
 
 /** ass:替换 Dialogue 的 Text 字段(真实换行转回 \N,保留前缀字段)。 */
-const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>): string => {
+const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>, includeEmpty: boolean): string => {
   const { assContentStartIndex } = filterSubLines(lines, "ass");
   let n = 0;
   return lines
@@ -179,12 +216,15 @@ const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>)
       const parts = line.split(",");
       if (parts.length <= assContentStartIndex) return line;
       if (parseAssTimeToMs(parts[1] ?? "") === null || parseAssTimeToMs(parts[2] ?? "") === null) return line;
-      const text = parts.slice(assContentStartIndex).join(",").trim().replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
-      if (text === "") return line; // 同 parseAssCues 跳过,保持 index 对齐
+      const original = parts.slice(assContentStartIndex).join(",").trim();
+      const text = original.replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
+      if (!includeEmpty && text === "") return line; // 同 parseAssCues 跳过,保持 index 对齐
       n++;
       const nt = newTextByIndex.get(n);
       if (nt === undefined) return line;
-      return [...parts.slice(0, assContentStartIndex), nt.replace(/\n/g, "\\N")].join(",");
+      if (ASS_DRAWING_MODE_REGEX.test(original)) return line;
+      const leadingTags = original.match(/^(?:\{[^}]*\})+/)?.[0] ?? "";
+      return [...parts.slice(0, assContentStartIndex), leadingTags + nt.replace(/\r\n?|\n/g, "\\N")].join(",");
     })
     .join("\n");
 };
@@ -193,14 +233,14 @@ const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>)
  * 把编辑后的译文按 cue index(parseCues 的 1-based index)写回字幕,保留时间码/
  * 序号/空行/结构。newTextByIndex 里没有的 index 保持原文。lrc/未知格式原样返回。
  */
-export const replaceCueText = (text: string, format: string, newTextByIndex: Map<number, string>): string => {
+export const replaceCueText = (text: string, format: string, newTextByIndex: Map<number, string>, includeEmpty = false): string => {
   if (!text.trim()) return text;
   // 与 parseCues 同一份归一:parse 与回写看到的物理行必须一致,cue index 才对得齐
   const lines = normalizeSrtVariantTimecodes(splitTextIntoLines(text), format);
   // ssa 归一同 parseCues —— 只归一 parse 不归一写回的话,.ssa 面板能渲染但
   // 「应用并下载」原样返回未编辑的译文。
-  if (format === "ass" || format === "ssa") return replaceAssCueText(lines, newTextByIndex);
-  if (format === "srt" || format === "vtt" || format === "sbv") return replaceTimedCueText(lines, format, newTextByIndex);
+  if (format === "ass" || format === "ssa") return replaceAssCueText(lines, newTextByIndex, includeEmpty);
+  if (format === "srt" || format === "vtt" || format === "sbv") return replaceTimedCueText(lines, format, newTextByIndex, includeEmpty);
   return text;
 };
 
@@ -209,34 +249,68 @@ export const replaceCueText = (text: string, format: string, newTextByIndex: Map
 // LRC 行首时间标签串(可多个,卡拉 OK 行):写回时保留为前缀
 const LRC_LEADING_TAGS = /^\s*(?:\[\d{2}:\d{2}(?:\.\d{2,3})?\])*/;
 
-/**
- * 对照校对的行单位。lrc 无可靠 end 时间(不入质检/时间轴),但「行序 ↔ 文本」
- * 对照照样成立 —— 用 filterSubLines 的内容行(已剥时间标签)做行级视图;
- * timed 格式(srt/vtt/sbv/ass)复用 parseCues,index 语义一致(1-based 顺序)。
- */
-export const parseReviewTexts = (text: string, format: string): string[] => {
-  if (format !== "lrc") return parseCues(text, format).map((c) => c.text);
-  if (!text.trim()) return [];
-  return filterSubLines(splitTextIntoLines(text), "lrc").contentLines;
+/** Rows in translated-only output retain the order of timing records, including empty cues. */
+export interface ReviewRow {
+  index: number;
+  timing: string;
+  startMs?: number;
+  endMs?: number;
+  text: string;
+  editable: boolean;
+}
+
+export const parseReviewRows = (text: string, format: string): ReviewRow[] => {
+  if (format === "lrc") {
+    const lines = splitTextIntoLines(text);
+    const { contentIndices, contentLines } = filterSubLines(lines, "lrc");
+    const textByLine = new Map(contentIndices.map((index, slot) => [index, contentLines[slot]]));
+    return lines.flatMap((line, index) => {
+      const timing = line.match(LRC_LEADING_TAGS)?.[0].trim() ?? "";
+      const text = textByLine.get(index) ?? "";
+      return timing || text ? [{ index: index + 1, timing, text, editable: true }] : [];
+    });
+  }
+  return parseCues(text, format, true).map(({ index, startMs, endMs, text, drawing }) => ({
+    index, timing: `${startMs}:${endMs}`, startMs, endMs, text, editable: !drawing,
+  }));
 };
 
-/**
- * 对照校对写回。timed 格式走 replaceCueText;lrc 保留行首时间标签前缀、
- * 替换其后内容(真实换行压成空格 —— LRC 无多行 cue)。index 与
- * parseReviewTexts 严格对齐。
- */
-export const replaceReviewText = (text: string, format: string, newTextByIndex: Map<number, string>): string => {
-  if (format !== "lrc") return replaceCueText(text, format, newTextByIndex);
-  if (!text.trim()) return text;
-  const lines = splitTextIntoLines(text);
-  const { contentIndices } = filterSubLines(lines, "lrc");
-  contentIndices.forEach((lineIdx, i) => {
-    const nt = newTextByIndex.get(i + 1);
-    if (nt === undefined) return;
-    const prefix = (lines[lineIdx].match(LRC_LEADING_TAGS)?.[0] ?? "").trimStart();
-    const body = nt.replace(/\n/g, " ").trim();
-    lines[lineIdx] = prefix ? `${prefix} ${body}` : body;
+export interface ReviewPair {
+  index: number;
+  timing: string;
+  startMs?: number;
+  endMs?: number;
+  src: string;
+  trg: string;
+  /** 译文里存在该 index 的 cue(replaceCueText 写得回去)才可编辑 */
+  editable: boolean;
+}
+
+export const buildReviewPairs = (
+  sourceText: string,
+  sourceFormat: string | null,
+  translatedText: string,
+  translatedFormat: string | null,
+): ReviewPair[] => {
+  const src = parseReviewRows(sourceText, sourceFormat ?? "");
+  const trg = parseReviewRows(translatedText, translatedFormat ?? "");
+  if (sourceFormat !== "lrc" && (src.length !== trg.length || src.some((row, i) => row.timing !== trg[i].timing))) {
+    return [];
+  }
+  const byIndex = new Map(trg.map((row) => [row.index, row]));
+  return src.flatMap((row) => {
+    const target = byIndex.get(row.index);
+    if (!target || target.timing !== row.timing || (!row.text && !target.text)) return [];
+    return [{ index: row.index, timing: row.timing, startMs: row.startMs, endMs: row.endMs, src: row.text, trg: target.text, editable: target.editable }];
   });
-  return lines.join("\n");
 };
 
+export const replaceReviewText = (text: string, format: string, edits: Map<number, string>): string => {
+  if (format !== "lrc") return replaceCueText(text, format, edits, true);
+  return splitTextIntoLines(text).map((line, index) => {
+    const edit = edits.get(index + 1);
+    if (edit === undefined) return line;
+    const timing = line.match(LRC_LEADING_TAGS)?.[0].trim() ?? "";
+    return [timing, edit.replace(/\r\n?|\n/g, " ").trim()].filter(Boolean).join(" ");
+  }).join("\n");
+};

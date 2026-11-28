@@ -84,3 +84,35 @@ const getFileTypeConfig = (...categories: FileTypeCategory[]) => {
 };
 
 export const getFileTypePresetConfig = (preset: FileTypePreset) => getFileTypeConfig(...fileTypePresets[preset]);
+
+/** Check whether a File matches a comma-separated HTML `accept` string. */
+export const isAcceptedFile = (file: Pick<File, "name" | "type">, accept?: string): boolean => {
+  if (!accept?.trim()) return true;
+  const name = file.name.toLowerCase();
+  const mime = (file.type || "").toLowerCase();
+  return accept.split(",").some((raw) => {
+    const token = raw.trim().toLowerCase();
+    if (!token) return false;
+    if (token === "*" || token === "*/*") return true;
+    if (token.startsWith(".")) return name.endsWith(token);
+    if (token.endsWith("/*")) return mime.startsWith(token.slice(0, -1));
+    return mime === token;
+  });
+};
+
+/** Partition files into accepted and rejected arrays according to `accept`. */
+export const partitionAcceptedFiles = <T extends Pick<File, "name" | "type">>(files: readonly T[], accept?: string): { accepted: T[]; rejected: T[] } => {
+  const accepted: T[] = [];
+  const rejected: T[] = [];
+  for (const file of files) {
+    if (isAcceptedFile(file, accept)) accepted.push(file);
+    else rejected.push(file);
+  }
+  return { accepted, rejected };
+};
+
+/** Format up to 3 rejected file names for user warnings, appending `(+N)` when truncated. */
+export const formatRejectedFileNames = (files: readonly Pick<File, "name">[]): string => {
+  const names = files.slice(0, 3).map((f) => f.name);
+  return files.length > 3 ? `${names.join(", ")} (+${files.length - 3})` : names.join(", ");
+};

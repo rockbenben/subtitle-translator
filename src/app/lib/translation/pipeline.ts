@@ -21,22 +21,24 @@ import pLimit from "p-limit";
 import pRetry from "p-retry";
 import SparkMD5 from "spark-md5";
 import type { RuntimeGlobals, TranslateTextParams, TranslationConfig, TranslationMethod } from "./types";
-import { LLM_MODELS, deriveThinkingParams } from "./registry";
-import { translationServices } from "./services";
+import { LLM_MODELS, deriveThinkingParams, findMethodLabel, getDefaultConfig } from "./registry";
+import { InvalidTranslationResponseError, isGtxLegacyEndpoint } from "./services/shared";
+
+const loadTranslationServices = async () => (await import("./services")).translationServices;
 import { generateCacheKey, generateCacheSuffix } from "./cache";
 import { cleanTranslatedText, splitTextIntoChunks } from "./utils";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
 import { applyGlossaryToText, buildGlossaryPromptBlock, buildStrictGlossaryPromptBlock, filterTermsMatchingText, findGlossaryViolations, type GlossaryTerm } from "./glossary";
-import { getRetryConfig, rateLimitGate, abortableSleep, isAuthError, isRetryableError, DEFAULT_BATCH_SIZE, DEFAULT_RETRY_COUNT, DEFAULT_RETRY_TIMEOUT } from "./retry";
+import { getRetryConfig, rateLimitGate, abortableSleep, isAuthError, DEFAULT_BATCH_SIZE, DEFAULT_RETRY_COUNT, DEFAULT_RETRY_TIMEOUT } from "./retry";
 // 自托管的那几家（llm / translategemma / milmmt）跑在本地运行时上，超时的主导
 // 原因不是网络/云服务，而是请求在单槽服务器上排队、或模型卡在复读循环，
 // 所以给专门的提示而不是通用的“服务慢，换一个”。
 // ⚠ 【直接用 URL_IS_PRIMARY_CRED，不另维一份名单】—— 这里曾经有个
 // LOCAL_TIMEOUT_HINT_METHODS，与它逐字相等：“哪几家是自托管”就是同一件事，
 // 两份名单分在两个文件里，下一个自托管 provider 志必只加一处，而漏掉这一
-// 处只会让错误提示退化（静默）。PREFLIGHT_PROBE_METHODS 同类，已记在 AGENTS.md。
+// 处只会让错误提示退化（静默）。预探测的选择规则见 docs/provider-maintenance.md。
 import { URL_IS_PRIMARY_CRED } from "./registry";
-import { extractTranslatedLinesWithNumbers, findAdjacentDuplicateSlots, buildContextPrompt, isBlankLine, prefillFromLineCache } from "./contextTranslation";
+import { extractTranslatedLinesWithNumbers, wrapTranslateTaggedLine, extractTaggedSingleLine, getStandaloneSubtitleIndex, extractStandaloneSubtitleLine, findAdjacentDuplicateSlots, buildContextPrompt, buildTaggedSubtitlePrompt, isBlankLine, prefillFromLineCache } from "./contextTranslation";
 import { isAbortError, formatErrorWithCause } from "@/app/utils/errorUtils";
 
 // Caps context window padding around a batch — without this, a large
@@ -59,6 +61,7 @@ export interface PipelineCache {
 }
 
 export interface PipelineDeps {
+  onTiming?: (timing: TranslationTiming) => void;
   cache?: PipelineCache;
   /**
    * The single-request translate (cache lookup + service dispatch + cleanup).
@@ -67,7 +70,7 @@ export interface PipelineDeps {
    * network seam its hook tests mock, so it must stay injectable, not be
    * hard-wired here. Headless callers (CLI) omit it and get translateCore.
    */
-  translate?: (params: TranslateTextParams) => Promise<string>;
+  translate?: (params: TranslateTextParams, onServiceUsage?: (usedService: boolean) => void) => Promise<string>;
   /** External cancellation (cancel button / Ctrl-C). The pipeline chains its own run controller off it. */
   signal?: AbortSignal;
   /**
@@ -126,6 +129,17 @@ export interface FailedLine {
 export type TranslateBatchMeta = {
   lineNumbers?: number[];
   fileName?: string;
+  /** Disable context batching while retaining the document type. Defaults to enabled when a type is supplied. */
+  contextAware?: boolean;
+  /** Validate provider replies before caching and validate cleaned values before write-back. */
+  valuePolicy?: {
+    /** Reject invalid source values before translating them. */
+    validateSource?: (source: string) => void;
+    validate: (source: string, translation: string) => void;
+    clean: (translation: string) => string;
+    /** Values accepted by different validation rules must use separate cache entries. */
+    cacheScope?: string;
+  };
   /**
    * 本批的实时结果 streamer —— 引擎每定稿一行就推一个事件,网页壳据此在整批
    * 返回【之前】逐行上屏。通过 meta 传入而非 PipelineDeps:它是「这一行的
@@ -285,6 +299,18 @@ export interface PipelineOutcome {
   rateLimited: boolean;
 }
 
+export interface TranslationTiming {
+  fileName?: string;
+  targetLanguage: string;
+  provider: string;
+  /** null means the server chooses the model; undefined means the service exposes no model setting. */
+  model?: string | null;
+  elapsedMs: number;
+  /** False when the pipeline reused local data without calling the translation service. */
+  usedService?: boolean;
+  status: "completed" | "incomplete" | "failed" | "cancelled";
+}
+
 // ─── Internal run context ───────────────────────────────────────────────────
 
 type RunCtx = {
@@ -329,6 +355,7 @@ const newSessionId = (): string =>
 
 // Skip translation if text has no translatable characters
 const HAS_TRANSLATABLE_CONTENT = /[a-zA-Z\p{L}]/u;
+const needsTranslation = (text: string, source: string, target: string): boolean => HAS_TRANSLATABLE_CONTENT.test(text) && source !== target;
 
 // Services whose responses HTML-encode characters (Google NMT backends) —
 // the only ones whose output should be entity-unescaped. See translateCore.
@@ -338,30 +365,35 @@ const HTML_ENCODING_METHODS: ReadonlySet<string> = new Set(["gtxFreeAPI", "googl
  * Translate text using the specified method. Throws on error to allow retry
  * logic to work properly. Cache injected — absent = no read/write.
  */
-export const translateCore = async (params: TranslateTextParams, cache?: PipelineCache): Promise<string> => {
+export const translateCore = async (params: TranslateTextParams, cache?: PipelineCache, onServiceUsage?: (usedService: boolean) => void): Promise<string> => {
   const { text, cacheSuffix, translationMethod, targetLanguage, sourceLanguage, useCache = true } = params;
 
-  if (!HAS_TRANSLATABLE_CONTENT.test(text) || sourceLanguage === targetLanguage) {
+  if (!needsTranslation(text, sourceLanguage, targetLanguage)) {
+    onServiceUsage?.(false);
     return text;
   }
 
   // Check cache
-  const cacheKey = generateCacheKey(text, cacheSuffix);
-  if (useCache && cache) {
+  const cacheKey = useCache && cache ? generateCacheKey(text, cacheSuffix) : undefined;
+  if (cacheKey && cache) {
     const cachedTranslation = await cache.get(cacheKey);
-    if (cachedTranslation) return cachedTranslation;
+    if (cachedTranslation) {
+      onServiceUsage?.(false);
+      return cachedTranslation;
+    }
   }
 
   // Get translation service
-  const service = translationServices[translationMethod];
+  const service = (await loadTranslationServices())[translationMethod];
   if (!service) {
     throw new Error(`Unsupported translation method: ${translationMethod}`);
   }
 
+  onServiceUsage?.(true);
   const translatedText = await service(params);
 
   if (!translatedText) {
-    throw new Error(`No translation result received for method: ${translationMethod}`);
+    throw new InvalidTranslationResponseError(`No translation result received for method: ${translationMethod}`);
   }
 
   // HTML-entity unescape ONLY for Google's NMT-backed services — they encode
@@ -373,7 +405,7 @@ export const translateCore = async (params: TranslateTextParams, cache?: Pipelin
   // Fire-and-forget cache write — failures swallowed in the cache impl, and the
   // same key is next read only after the retry interval, so the write has time
   // to settle. Awaiting each write would park the translation loop behind IDB.
-  if (useCache && cache) {
+  if (cacheKey && cache) {
     void cache.set(cacheKey, cleanedText);
   }
 
@@ -393,7 +425,15 @@ const applyGlossary = (ctx: RunCtx, text: string, targetLang: string): string =>
 // controller, pass the liveness check, fire real API requests for the
 // discarded run, and on re-hitting the auth error abort the HEALTHY new run
 // (which then exported blank lines with a success toast).
-const translateSingle = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string): Promise<string> => {
+const translateSingle = async (
+  text: string,
+  cacheSuffix: string,
+  config: PipelineRuntimeConfig,
+  ctx: RunCtx,
+  fullText?: string,
+  taggedSubtitle?: "initial" | "glossary",
+  validateValue?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"],
+): Promise<string> => {
   const run = ctx.run;
   // Check if already aborted (e.g., by auth error in another concurrent request).
   // shouldStop:provider 已卸载(浏览器后退)—— 这里是所有翻译路径(含
@@ -402,6 +442,39 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
   // (isCascadedAbort → 各工具静默)。
   if (ctx.shouldStop() || run?.signal.aborted) {
     throw new Error("Translation aborted");
+  }
+
+  // Check the original line: the letters in the protocol tags must not make
+  // punctuation-only or ASS placeholder-only lines translatable.
+  if (taggedSubtitle && !needsTranslation(text, config.sourceLanguage, config.targetLanguage)) return text;
+
+  const subtitleIndex = taggedSubtitle ? getStandaloneSubtitleIndex(text) : 0;
+  const taggedCache = taggedSubtitle && config.useCache !== false ? ctx.cache : undefined;
+  const taggedCacheKey = taggedCache && generateCacheKey(text, cacheSuffix);
+  if (taggedCache && taggedCacheKey) {
+    const cached = await taggedCache.get(taggedCacheKey);
+    if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
+    if (cached !== null) {
+      const extracted = extractStandaloneSubtitleLine(cached, subtitleIndex);
+      if (extracted) return extracted;
+      await taggedCache.delete(taggedCacheKey);
+    }
+  }
+
+  const valueCache = !taggedSubtitle && validateValue && config.useCache !== false && needsTranslation(text, config.sourceLanguage, config.targetLanguage)
+    ? ctx.cache : undefined;
+  const valueCacheKey = valueCache && generateCacheKey(text, cacheSuffix);
+  if (valueCache && valueCacheKey) {
+    const cached = await valueCache.get(valueCacheKey);
+    if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
+    if (cached !== null) {
+      try {
+        validateValue?.(text, cached);
+        return cached;
+      } catch {
+        await valueCache.delete(valueCacheKey);
+      }
+    }
   }
 
   const retryCount = config.retryCount ?? DEFAULT_RETRY_COUNT;
@@ -440,6 +513,7 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
       extras[key] = configRecord[key];
     }
   }
+  if (taggedSubtitle) extras.userPrompt = buildTaggedSubtitlePrompt(config.userPrompt ?? DEFAULT_USER_PROMPT);
   // Single-point gate: deriveThinkingParams checks (a) thinkingEffort entry
   // exists AND (b) model is tagged in registry. Services key off
   // params.reasoningEffort presence (Moonshot K2.6 + Gemini also re-check
@@ -475,12 +549,14 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
   }
 
   const translateParams: TranslateTextParams = {
-    text,
+    text: taggedSubtitle ? wrapTranslateTaggedLine(text, subtitleIndex) : text,
     cacheSuffix,
     translationMethod: config.translationMethod,
     targetLanguage: config.targetLanguage,
     sourceLanguage: config.sourceLanguage,
     ...extras,
+    // Validated paths own their cache: translateCore caches raw provider output before validation/extraction.
+    ...(taggedSubtitle || validateValue ? { useCache: false } : undefined),
   } as TranslateTextParams;
 
   // 实际发出的尝试次数(≠ retryCount 上限)。非重试类错误(401/403、CORS、
@@ -488,6 +564,11 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
   // 「快停正常工作」和「快停被改坏、真重试了 N 次」打印得一模一样,
   // 排查凭据/限流问题时还会误导成"用坏 key 打了 3 次"。
   let attemptsMade = 0;
+  // Format and transport failures draw from the same retry budget. Glossary
+  // correction already has a usable result to fall back to on a format error.
+  let formatFailures = 0;
+  const maxFormatFailures = taggedSubtitle === "glossary" ? 1 : 2;
+  const shouldRetry = ({ error }: { error: unknown }) => formatFailures < maxFormatFailures && (retryConfig.shouldRetry?.({ error }) ?? true);
   try {
     return await pRetry(
       async () => {
@@ -509,12 +590,12 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
 
         const { controller, cleanup } = createTimeoutController();
 
+        let result: string;
         try {
-          const result = await ctx.translate({ ...translateParams, signal: controller.signal });
-          cleanup();
-          return result;
+          result = await ctx.translate({ ...translateParams, signal: controller.signal });
         } catch (error) {
           cleanup();
+          if (taggedSubtitle && error instanceof InvalidTranslationResponseError) formatFailures++;
 
           // Local-model timeout → attach a method-specific hint via the
           // explicit errorHintKey channel (describeError honors it). Gate on a
@@ -547,9 +628,31 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
           }
           throw error;
         }
+        cleanup();
+        if (!taggedSubtitle) {
+          if (validateValue) {
+            try {
+              validateValue(text, result);
+            } catch (error) {
+              formatFailures++;
+              throw error;
+            }
+            if (valueCache && valueCacheKey) void valueCache.set(valueCacheKey, result);
+          }
+          return result;
+        }
+
+        const extracted = extractStandaloneSubtitleLine(result, subtitleIndex);
+        if (!extracted) {
+          formatFailures++;
+          throw new Error(`Invalid subtitle translation: expected exactly one non-empty ${wrapTranslateTaggedLine("…", subtitleIndex)} block.`);
+        }
+        if (taggedCache && taggedCacheKey) void taggedCache.set(taggedCacheKey, result);
+        return extracted;
       },
       {
         ...retryConfig,
+        shouldRetry,
         // 取消/级联中止要能穿透 pRetry 的退避 sleep(gtx 最长 60s):不接 signal,
         // 取消后这一行还要睡满剩余退避才轮到入口守卫抛出。p-retry 会在 signal
         // abort 时直接 reject 整个重试链。
@@ -559,7 +662,7 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
           // retriesLeft 是【预算】,不是承诺:不可重试的错误(401/403、CORS 提示、
           // max_tokens…)当场就停。说清哪一种,否则"还剩 3 次"后面直接终结,
           // 读日志的人会以为重试链断了。
-          const willRetry = retriesLeft > 0 && isRetryableError(error);
+          const willRetry = retriesLeft > 0 && shouldRetry({ error });
           console.warn(`Translation attempt ${attemptNumber} failed for "${textPreview}": ${(error as Error).message}` + (willRetry ? ` (${retriesLeft} retries left)` : " (not retryable — giving up)"));
         },
       },
@@ -588,26 +691,111 @@ const translateSingle = async (text: string, cacheSuffix: string, config: Pipeli
   }
 };
 
+class GlossaryValueValidationError extends Error {
+  constructor(readonly translation: string, cause: unknown) {
+    super("Invalid glossary correction", { cause });
+  }
+}
+
+// 上下文营救与其他格式的单行术语重译共用这一入口(#68):请求必须
+// 保持批处理的 [TRANSLATE_n] 标记数据格式 —— 平文本单行(祈使句、感叹词这类
+// 短句)在模型眼里像一句聊天,常换来对话体回复("I don't see any SRT file
+// content...")并被整段当作译文写进字幕。这里沿用与批请求相同的包装与上下文
+// 提示词,并只认标记提取:无标记的闲聊一律丢弃(空串 → 调用方的缺口/软填/
+// 重试机制接管),绝不当作译文入库。
+const translateTaggedSingleLineRetry = async (
+  sourceLine: string,
+  cacheSuffix: string,
+  config: PipelineRuntimeConfig,
+  ctx: RunCtx,
+  documentType: "subtitle" | "markdown" | "generic" = "subtitle",
+  fullText?: string,
+  validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"],
+): Promise<string> => {
+  // The exact request text this retry goes out as — also the cache key's text
+  // half (translateCore keys on params.text + cacheSuffix), needed below to
+  // purge the entry a discarded reply left behind.
+  const taggedRequest = wrapTranslateTaggedLine(sourceLine);
+  // Validated corrections own their cache, including entries written before
+  // validation was added. A rejected old entry must become a miss in this run.
+  const validatedCache = validate && config.useCache !== false ? ctx.cache : undefined;
+  const cacheKey = validatedCache && generateCacheKey(taggedRequest, cacheSuffix);
+  if (validatedCache && cacheKey) {
+    const cached = await validatedCache.get(cacheKey);
+    if (ctx.shouldStop() || ctx.run?.signal.aborted) throw new Error("Translation aborted");
+    if (cached !== null) {
+      const extracted = extractTaggedSingleLine(cached, sourceLine);
+      if (extracted) {
+        try {
+          validate?.(sourceLine, extracted);
+          return extracted;
+        } catch {
+          // Discard the cached correction and request a replacement.
+        }
+      }
+      await validatedCache.delete(cacheKey);
+    }
+  }
+
+  const raw = await translateSingle(
+    taggedRequest,
+    cacheSuffix,
+    {
+      ...config,
+      ...(validate ? { useCache: false } : undefined),
+      // 与上下文批请求同一形状:构造出的提示词保留字面 ${content} 占位符 ——
+      // 标记块(params.text)由服务层最后插入(getAIModelPromptParts)。
+      userPrompt: buildContextPrompt(config.userPrompt ?? DEFAULT_USER_PROMPT, 1, documentType),
+    },
+    ctx,
+    fullText,
+  );
+  const extracted = extractTaggedSingleLine(raw || "", sourceLine);
+  if (validate && extracted) {
+    try {
+      validate(sourceLine, extracted);
+    } catch (error) {
+      throw new GlossaryValueValidationError(extracted, error);
+    }
+    if (validatedCache && cacheKey) void validatedCache.set(cacheKey, raw);
+  }
+  // 丢弃的闲聊回复【必须】从缓存里清掉(#68 review)。translateCore 在提取之前
+  // 就把服务原始输出写进了缓存 —— 每个 200 都是它的"成功",提取发生在这之后的
+  // 调用方。不清的话下一次重试同一句时(重跑、下一层缺口重试、术语重译)会直接
+  // 读回这条坏回复:零请求、同样提取失败、同样软填,用户看到的是"重跑多少次都
+  // 翻不出这一行",只能手动清 IndexedDB / 删缓存文件。与批级 hasRealGap、
+  // chunk 路径 mismatch 的既有纪律一致:凡是"响应拿回来了但不可用"都要清缓存。
+  //
+  // 只在确实启用缓存时清(useCache:false 的运行根本没写这条,别去误删上一轮
+  // 带缓存运行留下的条目)。
+  if (!validate && !extracted && config.useCache !== false && ctx.cache) {
+    await ctx.cache.delete(generateCacheKey(taggedRequest, cacheSuffix));
+  }
+  return extracted;
+};
+
 // 错译校验 + 一次定向重试(仅 LLM)。Leak-through 只能修「漏翻」(术语原文
 // 残留);当源行含术语、而 leak-through 后的译文里仍没有指定译法时,模型把
 // 术语译成了别的词 —— 用只列违规术语的 STRICT 块单行重译一次,二者取违规
 // 更少的(平手保留首译:它来自带上下文的批次请求)。MT 直接返回 leak-through
 // 结果(同请求重发只会得到同样的输出;qwenMt 的防错译靠原生 terms)。
-const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string): Promise<string> => {
+const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"]): Promise<string> => {
   const first = applyGlossary(ctx, rawTranslated ?? "", config.targetLanguage);
   if (!LLM_MODELS.includes(config.translationMethod)) return first;
   const terms = ctx.getGlossaryTerms(config.targetLanguage);
   if (terms.length === 0) return first;
   const violations = findGlossaryViolations(sourceLine, first, terms);
   if (violations.length === 0) return first;
+  let retried: string;
+  let rejected: GlossaryValueValidationError | undefined;
   try {
     // 重试键按违规集哈希分流:不能与首次请求同键(否则缓存只会重放刚才的
     // 违规响应),不同违规集(首译输出非确定)也不互相串。
     const retrySuffix = `${cacheSuffix}_gv${SparkMD5.hash(JSON.stringify(violations.map((v) => [v.source, v.target])))}`;
-    const retried = await translateSingle(sourceLine, retrySuffix, { ...config, strictGlossaryTerms: violations }, ctx, fullText);
-    const second = applyGlossary(ctx, retried ?? "", config.targetLanguage);
-    if (findGlossaryViolations(sourceLine, second, terms).length < violations.length) return second;
-    return first;
+    const strictConfig = { ...config, strictGlossaryTerms: violations };
+    retried = taggedSubtitle
+      ? await translateSingle(sourceLine, `${retrySuffix}_standalone`, strictConfig, ctx, fullText, "glossary")
+      : await translateTaggedSingleLineRetry(sourceLine, retrySuffix, strictConfig, ctx, "subtitle", fullText, validate);
   } catch (error) {
     // auth 【必须向上抛】,这是本文件的既定约定(grep `isAuthError(` 可见其余抛出点)。
     // 吞掉它会把错误的【身份】弄丢:后续批次全部短路成 `Translation aborted`,而工具层
@@ -616,8 +804,18 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
     // (WAF/CDN 返回 403 也同形)。
     if (isAuthError(error)) throw error;
     // 其余(网络抖动 / 级联中止)不拖垮已成功的首译。
-    return first;
+    if (!(error instanceof GlossaryValueValidationError)) return first;
+    rejected = error;
+    retried = error.translation;
   }
+  // 无标记回复已被提取层丢弃(空串)，保留首译。
+  if (!retried) return first;
+  const second = applyGlossary(ctx, retried, config.targetLanguage);
+  if (findGlossaryViolations(sourceLine, second, terms).length >= violations.length) return first;
+  // Preserve the failure if this correction would have been chosen, without
+  // failing a good first translation for an unused candidate.
+  if (rejected) throw rejected.cause;
+  return second;
 };
 
 // translateSingle + leak-through + 错译重试的单行复合入口 —— 各批量路径共用,
@@ -630,9 +828,12 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
 // ⚠ index 是【contentLines 下标】,必填。曾经是 `index?` + 发射时 `index ?? 0`:
 // 漏传的调用方不会报错,而是把每一行都发成 index 0,面板里永远只有一行在原地
 // 被覆盖 —— 一个静默到极点的失效。必填让漏传变成编译错误。
-const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, index: number, fullText?: string): Promise<string> => {
-  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText);
-  const final = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText);
+const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, index: number, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
+  valuePolicy?.validateSource?.(text);
+  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined, valuePolicy?.validate);
+  const withGlossary = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle, valuePolicy?.validate);
+  const final = valuePolicy ? valuePolicy.clean(withGlossary) : withGlossary;
+  if (valuePolicy && final !== raw) valuePolicy.validate(text, final);
   // 实时流:术语表处理完毕后的【最终】译文在此可见。失败行不在此发射 ——
   // 它们走 failure 面板的统一呈现(catch 在调用方,到不了这里)。
   ctx.emitLine?.({ index, original: text, translation: final });
@@ -641,9 +842,21 @@ const translateSingleWithGlossary = async (text: string, cacheSuffix: string, co
 
 /** deps.translate wins; otherwise the built-in cache-aware translateCore. */
 const resolveTranslate =
-  (deps: PipelineDeps) =>
-  (params: TranslateTextParams): Promise<string> =>
-    deps.translate ? deps.translate(params) : translateCore(params, deps.cache);
+  (deps: PipelineDeps, onServiceUsage?: (usedService: boolean) => void) =>
+  async (params: TranslateTextParams): Promise<string> => {
+    if (!deps.translate) return translateCore(params, deps.cache, onServiceUsage);
+    if (!onServiceUsage) return deps.translate(params);
+    let reported = false;
+    try {
+      return await deps.translate(params, (usedService) => {
+        reported = true;
+        onServiceUsage(usedService);
+      });
+    } finally {
+      // Older injected translators provide no provenance, so keep their results eligible for history.
+      if (!reported) onServiceUsage(true);
+    }
+  };
 
 // ─── Context-aware batch translation ────────────────────────────────────────
 
@@ -662,6 +875,13 @@ const translateWithContext = async (
   // task from a dead run must not resurrect under the next run's controller).
   const run = ctx.run;
   const cache = runtimeConfig.useCache !== false ? ctx.cache : undefined;
+  const contextNamespace = documentType === "subtitle" ? "subtitleContextV2" : documentType === "markdown" ? "markdownContextV1" : undefined;
+  const buildBatchPrompt = (size: number) => buildContextPrompt(runtimeConfig.userPrompt ?? DEFAULT_USER_PROMPT, size, documentType);
+  // A legacy marked key contained only the base template and request text, so
+  // Markdown batches and even literal JSON values could share it. Scope all
+  // document-specific reads, writes and evictions to the actual generated template.
+  const markedRequestSuffix = (prompt: string) => contextNamespace ? `${cacheSuffix}_${contextNamespace}_${SparkMD5.hash(JSON.stringify(prompt))}` : cacheSuffix;
+  const singleLineRequestSuffix = markedRequestSuffix(buildBatchPrompt(1));
   const updateProgress = ctx.onProgress ?? (() => {});
   // Clamp to >= 1: `|| 20` only catches 0/null/undefined, not negatives.
   // A negative contextWindow (from corrupted localStorage or bad migration)
@@ -670,6 +890,12 @@ const translateWithContext = async (
   // (先保底再 min)会在 contentLines 为空时得到步长 0 —— 循环虽不会进入,但
   // 步长为 0 是个不该存在的状态。
   const initialContextWindow = Math.max(1, Math.min(positiveInt(runtimeConfig.contextWindow, 20), contentLines.length));
+  // Keep partial successes for a resume of the same document and window.
+  // Identical dialogue at two positions can have different translations.
+  const finalizedLineSuffix = contextNamespace && cache
+    ? `${singleLineRequestSuffix}_lines_${SparkMD5.hash(JSON.stringify([initialContextWindow, contentLines]))}`
+    : cacheSuffix;
+  const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, contextNamespace ? `${finalizedLineSuffix}_${index}` : finalizedLineSuffix);
   const translatedLines = new Array(contentLines.length);
   const MAX_CONTEXT_RETRIES = 2; // Maximum times to reduce context window
 
@@ -691,14 +917,13 @@ const translateWithContext = async (
   // lines instead of re-rolling whole batches whose batch-cache was purged
   // after a partial failure (issue#44 purge). Write-once inside the helper.
   if (cache) {
-    // 第四个参数【不能省】:回填的是缓存原样,而 translateCore 存进去的是服务
-    // 原始输出(未过术语表)。所有其它读路径都在读之后 enforce 一遍,这里漏掉
-    // 就等于用户切一次上下文开关,已缓存的行就悄悄不再守术语表。
+    // 第四个参数给仍共用裸键的 generic 回放补上术语。字幕与 Markdown 使用
+    // finalizedLineSuffix，只回放已通过批次校验并应用术语的行。
     // 但它必须是【同步纯函数】——理由见 prefillFromLineCache 的参数注释。
     await prefillFromLineCache(
       contentLines,
       translatedLines,
-      (texts) => cache.getMany(texts.map((text) => generateCacheKey(text, cacheSuffix))),
+      (texts, indices) => cache.getMany(texts.map((text, i) => finalizedLineKey(text, indices[i]))),
       // 只做 leak-through(纯替换),【不】走 enforceGlossaryOnLine ——
       // 那里面的严格重译会在这个串行循环里逐条发请求,见 postProcess 的注释。
       (_source, cached) => applyGlossary(ctx, cached, runtimeConfig.targetLanguage),
@@ -746,16 +971,18 @@ const translateWithContext = async (
       })
       .join("\n");
 
+    const userPrompt = buildBatchPrompt(batchEnd - batchStart);
+    const requestCacheSuffix = markedRequestSuffix(userPrompt);
     try {
       const result = await translateSingle(
         contextWithMarkers,
-        cacheSuffix,
+        requestCacheSuffix,
         {
           ...runtimeConfig,
           // The built prompt retains the literal ${content} placeholder — the
           // marker block (params.text) is inserted LAST by getAIModelPromptParts's
           // function-form replacement, after all template variables resolved.
-          userPrompt: buildContextPrompt(runtimeConfig.userPrompt ?? DEFAULT_USER_PROMPT, batchEnd - batchStart, documentType),
+          userPrompt,
         },
         ctx,
         fullText,
@@ -785,14 +1012,16 @@ const translateWithContext = async (
             `adjacent duplicate translations at lines ${dupSlots.map((j) => batchStart + j + 1).join(", ")} (sources differ) — the model likely merged lines; re-translating each independently.`,
           ),
         );
-        if (cache) await cache.delete(generateCacheKey(contextWithMarkers, cacheSuffix));
+        if (cache) await cache.delete(generateCacheKey(contextWithMarkers, requestCacheSuffix));
         for (let d = 0; d < dupSlots.length; d++) {
           const j = dupSlots[d];
           if (run?.signal.aborted) throw new Error("Translation aborted");
           try {
-            const one = await translateSingle(batchSources[j], cacheSuffix, runtimeConfig, ctx, fullText);
-            // 换行拍平成空格,同 chunk 营救:单行译文里混进换行会破坏逐行装配。
-            translatedBatch[j] = one && one.trim() ? one.replace(/\r?\n/g, " ") : "";
+            // 带标记重试(#68):无标记的闲聊回复在提取层就被丢弃,这里拿到
+            // 的要么是可装配的译文,要么是空串(→ 下方缺口机制)。
+            const one = await translateTaggedSingleLineRetry(batchSources[j], singleLineRequestSuffix, runtimeConfig, ctx, documentType, fullText);
+            // 提取保留正文换行,字幕装配时再处理;空/缺失 → "" 落进缺口机制。
+            translatedBatch[j] = one && one.trim() ? one : "";
           } catch (err) {
             if (isAuthError(err)) throw err;
             ctx.noteError(err);
@@ -811,7 +1040,7 @@ const translateWithContext = async (
       // short file permanently untranslatable until the cache is cleared.
       const hasRealGap = translatedBatch.some((r, j) => r === "" && !isBlankLine(batchSources[j]));
       if (hasRealGap && cache) {
-        await cache.delete(generateCacheKey(contextWithMarkers, cacheSuffix));
+        await cache.delete(generateCacheKey(contextWithMarkers, requestCacheSuffix));
       }
       for (let j = 0; j < translatedBatch.length; j++) {
         // `!== ""` not truthiness — a line legitimately translated to "0" must
@@ -824,14 +1053,12 @@ const translateWithContext = async (
           // slots get soft-filled with the raw source later (see "Final
           // soft-fail"), so a fully-failed line stays the untouched original
           // instead of a half-localized mix like "斯派克, hi".
-          const enforced = await enforceGlossaryOnLine(batchSources[j], translatedBatch[j], cacheSuffix, runtimeConfig, ctx, fullText);
+          const enforced = await enforceGlossaryOnLine(batchSources[j], translatedBatch[j], singleLineRequestSuffix, runtimeConfig, ctx, fullText);
           translatedLines[batchStart + j] = enforced;
           // 实时流:这一槽立刻可见,不等整批请求全部回来。
           ctx.emitLine?.({ index: batchStart + j, original: batchSources[j], translation: enforced });
-          // Cache the finalized line by its source text so a future run skips
-          // it (see prefillFromLineCache above). Survives the batch-level purge
-          // because it's keyed by the single line, not the batch window.
-          if (cache) void cache.set(generateCacheKey(batchSources[j], cacheSuffix), translatedLines[batchStart + j]);
+          // Cache the finalized line separately so it survives a batch purge.
+          if (cache) void cache.set(finalizedLineKey(batchSources[j], batchStart + j), enforced);
         }
       }
 
@@ -1110,7 +1337,36 @@ export const translateLines = async (
   documentType?: "subtitle" | "markdown" | "generic",
   meta?: TranslateBatchMeta,
 ): Promise<PipelineOutcome> => {
-  const outcome = await runTranslateLines(contentLines, config, deps, documentType, meta);
+  const startedAt = performance.now();
+  let usedService = false;
+  const recordServiceUsage = deps.onTiming ? (used: boolean) => { usedService ||= used; } : undefined;
+  let outcome: PipelineOutcome | undefined;
+  try {
+    outcome = await runTranslateLines(contentLines, config, deps, documentType, meta, recordServiceUsage);
+  } finally {
+    if (deps.onTiming && contentLines.length) {
+      const elapsedMs = performance.now() - startedAt;
+      const method = config.translationMethod;
+      const model = URL_IS_PRIMARY_CRED.has(method)
+        ? config.model?.trim() || null
+        : config.model || getDefaultConfig(method)?.model;
+      deps.onTiming({
+        fileName: meta?.fileName,
+        targetLanguage: config.targetLanguage,
+        provider: findMethodLabel(method),
+        model,
+        elapsedMs,
+        usedService,
+        status: deps.signal?.aborted || deps.shouldStop?.()
+          ? "cancelled"
+          : !outcome
+            ? "failed"
+            : outcome.failures.length > 0
+              ? "incomplete"
+              : "completed",
+      });
+    }
+  }
   // meta.collectSoftFilled 的填充【只在这里】。内层有五个 return 点,指望每个都
   // 记得填就是迟早漏一个;而这个字段漏填的后果是调用方拿到空 Set → 把软填槽位
   // 当成译好的 → removeChars 去删未翻译的原文。
@@ -1129,6 +1385,7 @@ const runTranslateLines = async (
   deps: PipelineDeps,
   documentType?: "subtitle" | "markdown" | "generic",
   meta?: TranslateBatchMeta,
+  onServiceUsage?: (usedService: boolean) => void,
 ): Promise<PipelineOutcome> => {
   const state = { lastError: undefined as unknown, rateLimited: deps.rateLimitedEarlier ?? false };
   const failures: FailedLine[] = [];
@@ -1144,7 +1401,7 @@ const runTranslateLines = async (
 
   const ctx: RunCtx = {
     cache: deps.cache,
-    translate: resolveTranslate(deps),
+    translate: resolveTranslate(deps, onServiceUsage),
     run: runController,
     // 本轮会话 id：**在这里生成一次**，本轮所有请求共用（见 types.ts 里 sessionId 的注释）。
     // 生成点选在这里而不是各请求处，是因为"会话"的边界就是一次 runTranslateLines ——
@@ -1175,9 +1432,14 @@ const runTranslateLines = async (
   // Effective prompts: empty/whitespace input falls back to defaults — same
   // trim-fallback the hook applies before building its runtime config.
   const systemPrompt = config.systemPrompt?.trim() ? config.systemPrompt : DEFAULT_SYSTEM_PROMPT;
-  const userPrompt = config.userPrompt?.trim() ? config.userPrompt : DEFAULT_USER_PROMPT;
-  // systemPrompt stays the BASE prompt — translateSingle appends the
-  // per-request glossary block (filtered to the terms each text contains).
+  const baseUserPrompt = config.userPrompt?.trim() ? config.userPrompt : DEFAULT_USER_PROMPT;
+  const isLlm = LLM_MODELS.includes(config.translationMethod);
+  const isLlmSubtitle = isLlm && documentType === "subtitle";
+  const contextBatch = documentType && meta?.contextAware !== false && !config.independent && isLlm && contentLines.length > 1;
+  const taggedSubtitle = isLlmSubtitle && !contextBatch;
+  // The subtitle protocol needs a slot for the marked source even when the
+  // custom template only contains instructions or ${fullText}.
+  const userPrompt = isLlmSubtitle && !baseUserPrompt.includes("${content}") ? `${baseUserPrompt}\n\n\${content}` : baseUserPrompt;
   const runtimeConfig: PipelineRuntimeConfig = { ...config, systemPrompt, userPrompt };
 
   // floor:同 batchConcurrency —— p-limit 对非整数并发直接抛 TypeError。
@@ -1187,7 +1449,8 @@ const runTranslateLines = async (
   const cache = runtimeConfig.useCache !== false ? deps.cache : undefined;
 
   try {
-    // Only create fullText if the prompt uses ${fullText} variable
+    // ${fullText} explicitly opts into the complete document. The context
+    // switch controls automatic batching and neighbor markers only.
     const fullText = userPrompt.includes("${fullText}") ? contentLines.join("\n") : undefined;
 
     const cacheSuffix = generateCacheSuffix({
@@ -1197,31 +1460,37 @@ const runTranslateLines = async (
       config,
       systemPrompt,
       userPrompt,
+      fullText: config.useCache === false ? undefined : fullText,
       // Full term set for the target language — the per-request filtered
       // block is a pure function of {text, this set}, so hashing the set
       // keeps the key deterministic while the wire prompt varies per line.
       glossaryTerms: ctx.getGlossaryTerms(config.targetLanguage),
     });
-
     // Context-aware translation with LLM. Glossary is applied per-line inside
     // translateWithContext (success-only), so no blanket pass here.
     // ⚠ independent 一票否决:上下文批把多个单元拼进一个 marker 请求,对
     // 「必须逐单元往返」的调用方(JSON 值)是静默数据损坏。这条判据【必须】
     // 排在 documentType 之前的位置生效 —— 它比下面的 chunkSize 分支早,
     // 所以只剥 chunkSize 压不住它(见 PipelineRuntimeConfig.independent)。
-    if (documentType && !config.independent && LLM_MODELS.includes(config.translationMethod) && contentLines.length > 1) {
+    if (contextBatch) {
       const result = await translateWithContext(contentLines, runtimeConfig, cacheSuffix, ctx, documentType, fullText, meta);
       failures.push(...result.failures);
       return { lines: result.lines, failures, lastError: state.lastError, rateLimited: state.rateLimited };
     }
 
-    if (config.chunkSize === undefined) {
+    const legacyGtx = config.translationMethod === "gtxFreeAPI" && isGtxLegacyEndpoint(config.url);
+    if (taggedSubtitle || config.chunkSize === undefined || legacyGtx) {
       // Line-by-line concurrent translation. Soft-fail mirrors LLM context
       // mode (translateWithContext above): a single line's failure fills the
       // slot with the original text and tracks it for the TranslateFailurePanel,
       // letting peers finish. Auth errors (and post-abort cascades) still
       // propagate so Promise.all rejects and the caller's catch can route.
       const translatedLines = new Array(contentLines.length);
+      const valuePolicy = config.independent ? meta?.valuePolicy : undefined;
+      let lineCacheSuffix = cacheSuffix;
+      if (taggedSubtitle) lineCacheSuffix += "_subtitleLineV1";
+      if (config.independent) lineCacheSuffix += "_independentValueV1";
+      if (valuePolicy?.cacheScope) lineCacheSuffix += "_" + valuePolicy.cacheScope;
       let completedCount = 0;
 
       const progressStep = Math.max(1, Math.floor(contentLines.length / 100));
@@ -1235,12 +1504,15 @@ const runTranslateLines = async (
       // per-line cache check inside translateSingleWithGlossary still runs).
       const cacheHitIndices = new Set<number>();
       if (cache) {
-        const hits = await cache.getMany(contentLines.map((line) => generateCacheKey(line, cacheSuffix)));
+        const hits = await cache.getMany(contentLines.map((line) => generateCacheKey(line, lineCacheSuffix)));
         // truthy 而非 `!= null` —— 与 translateCore / prefillFromLineCache 的
         // 命中判据【必须一致】(它们都把空串当未命中并真去翻译)。判成命中的话,
         // 这些行会跳过 abortableSleep(baseDelay) 却仍然发出真实请求:整批以满
         // batchSize 并发、零间隔打向那个本来要限速的端点,换来一波 429。
-        for (let i = 0; i < contentLines.length; i++) if (hits[i]) cacheHitIndices.add(i);
+        for (let i = 0; i < contentLines.length; i++) {
+          const hit = hits[i];
+          if (hit && (!taggedSubtitle || extractStandaloneSubtitleLine(hit, getStandaloneSubtitleIndex(contentLines[i])))) cacheHitIndices.add(i);
+        }
       }
 
       const promises = contentLines.map((line, index) =>
@@ -1254,7 +1526,7 @@ const runTranslateLines = async (
           if (runController.signal.aborted) throw new Error("Translation aborted");
           try {
             // Glossary on success only; the catch below soft-fills the raw source.
-            translatedLines[index] = await translateSingleWithGlossary(line, cacheSuffix, runtimeConfig, ctx, index, fullText);
+            translatedLines[index] = await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, index, fullText, taggedSubtitle, valuePolicy);
           } catch (error) {
             // Auth error already tripped THIS run's controller inside translateSingle.
             // It must propagate raw so Promise.all kills the batch and the caller's
@@ -1346,11 +1618,30 @@ const runTranslateLines = async (
     let chunkStartK = 0;
 
     for (let i = 0; i < chunks.length; i++) {
-      const chunkLineCount = chunks[i].split(delimiter).length;
-      let processed: string;
+      const chunk = chunks[i];
+      const chunkLineCount = chunk.split(delimiter).length;
+      const chunkKey = cache ? generateCacheKey(chunk, cacheSuffix) : undefined;
+      const splitResponse = (value: string): string[] => {
+        const rows = (delimiter === "<>" ? value.replace(/<>/g, "\n") : value).split("\n");
+        while (rows.length > chunkLineCount && rows.at(-1) === "") rows.pop();
+        return rows;
+      };
+      let produced: string[];
       try {
-        const translatedContent = await translateSingle(chunks[i], cacheSuffix, runtimeConfig, ctx, fullText);
-        processed = config.translationMethod === "deeplx" ? (translatedContent || "").replace(/<>/g, "\n") : translatedContent || "";
+        const cached = chunkKey && cache ? await cache.get(chunkKey) : null;
+        runController.signal.throwIfAborted();
+        const cachedRows = cached ? splitResponse(cached) : [];
+        if (cachedRows.length === chunkLineCount && cachedRows.every((row) => row.trim())) {
+          produced = cachedRows;
+        } else {
+          if (cached && chunkKey && cache) await cache.delete(chunkKey);
+          // Validate the whole chunk before caching it, including every required row.
+          const translated = await translateSingle(chunk, cacheSuffix, { ...runtimeConfig, useCache: false }, ctx, fullText);
+          produced = splitResponse(translated || "");
+          if (chunkKey && cache && produced.length === chunkLineCount && produced.every((row) => row.trim())) {
+            void cache.set(chunkKey, translated);
+          }
+        }
       } catch (error) {
         if (isAuthError(error)) throw error;
         // 同 line 路径:run 已中止时把裸 AbortError 规范成级联标记,
@@ -1363,35 +1654,14 @@ const runTranslateLines = async (
         // 恰好相反:请求【成功】了,服务健康,只是响应并/拆了行 —— 逐行重发大概率
         // 成功。传输层故障不营救,内容层故障才营救。
         // deeplx 的源块含 "<>" 分隔符,同样要还原成 \n 保持行对齐。
-        processed = config.translationMethod === "deeplx" ? chunks[i].replace(/<>/g, "\n") : chunks[i];
+        produced = chunk.split(delimiter);
         for (let k = chunkStartK; k < chunkStartK + chunkLineCount; k++) failedK.add(k);
       }
-      // 行数对不上 = 【这一块】的 1:1 映射断了(服务把两条短行合并,或把一条
-      // 拆成两条)。从分歧点起每行拿到的都是邻居的译文,而分歧点在哪无从得知。
-      //
-      // ⚠ 按【块】判定,不是按整份文件。上一版是 join 之后再数,于是 3000 行里
-      // 只有第 4 块出问题也会把全部 3000 行退回原文、全部记成失败,把另外四块
-      // 已经付过费的正确译文一起丢掉。join 恰恰销毁了这里现成的 chunkLineCount。
-      //
-      // ⚠ 必须【清掉这一块的缓存】。不清的话重试从缓存重放同一个坏响应:零请求、
-      // 同样的失败、同样一份未翻译的文件 —— 这个文件永远翻不出来,只能手动清
-      // IndexedDB / 删缓存文件。隔壁上下文路径的 hasRealGap 就是这么做的。
-      const produced = processed.split("\n");
-      // 服务在整段末尾多给一个换行是常见且无害的,先削掉再比。
-      while (produced.length > chunkLineCount && produced.at(-1) === "") produced.pop();
+      // A matching count with a blank slot is still incomplete. Preserve the
+      // healthy rows in this run and let a later retry request the chunk again.
+      let processed: string;
       if (produced.length !== chunkLineCount) {
-        // 【逐行营救】,不是整块退回原文。整块退回曾是这里的处置,但一块
-        // (默认 5000 字符,几十到上百行)里服务只并/拆了【一处】,其余行本来
-        // 译得对 —— 整块作废等于把一次服务抖动放大成一大段未翻译 + 一大串
-        // 失败记录。逐行重发的 1:1 是【构造保证】的:一行进一行出,没有可
-        // 错位的余地,不需要猜分歧点(分歧点在哪本来就无从得知)。
-        // 代价只落在真出问题的这一块上,且刻意【串行 + delayTime 节流】:
-        // 服务刚在这段内容上表现异常,满并发轰回去是错误的反射;慢而正确的
-        // 营救好过快而粗暴的放弃。
-        // 块级缓存仍要清:不清则重跑从缓存重放同一个坏响应,永远走不出来。
-        // 营救出的单行由 translateSingle 正常写入【行级】缓存,重跑零请求回放。
         ctx.noteError(new Error(`translation line count mismatch in chunk ${i + 1}: sent ${chunkLineCount} lines, got ${produced.length} — the service merged or split lines; retrying this chunk line by line.`));
-        if (cache) await cache.delete(generateCacheKey(chunks[i], cacheSuffix));
         const chunkSourceLines = chunks[i].split(delimiter);
         const rescued: string[] = new Array(chunkLineCount);
         for (let j = 0; j < chunkLineCount; j++) {
@@ -1405,6 +1675,7 @@ const runTranslateLines = async (
             if (one && one.trim()) {
               rescued[j] = one.replace(/\r?\n/g, " ");
             } else {
+              if (one && cache) await cache.delete(generateCacheKey(srcLine, cacheSuffix));
               rescued[j] = srcLine;
               failedK.add(chunkStartK + j);
             }
@@ -1536,7 +1807,8 @@ export const runReachabilityProbe = async (translationMethod: TranslationMethod,
     ...(signal && { signal }),
   };
   try {
-    const result = await translationServices[translationMethod](params);
+    const service = (await loadTranslationServices())[translationMethod];
+    const result = await service(params);
     if (!result) throw new Error("Translation Test failed, no result received.");
     return result;
   } catch (error) {

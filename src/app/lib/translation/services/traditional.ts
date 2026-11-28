@@ -4,7 +4,7 @@ import type { TranslateTextParams, TranslationService } from "../types";
 import { defaultConfigs } from "../registry";
 import { isMethodSupportedForLanguage } from "../languages-data";
 import { getLanguageName, isValidLanguageValue } from "../utils";
-import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent } from "./shared";
+import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent, isGtxLegacyEndpoint } from "./shared";
 
 // DeepL source language: Chinese variants → ZH, Portuguese variants → PT, fil → TL
 const DEEPL_SOURCE_MAP: Record<string, string> = {
@@ -40,24 +40,32 @@ const getAzureRegion = (region: string | undefined): string => {
   return value;
 };
 
-// Azure Translator uses non-standard codes for some languages. Our master list
-// (languages-data.ts) uses BCP-47 / ISO-639 conventions; remap before sending.
-//   ckb (Central Kurdish / Sorani) → Azure uses `ku`
+// Azure Translator's chosen codes differ from our persistent language IDs for
+// some languages. Remap only when sending; keep settings/filenames unchanged.
+//   ckb (Kurdish/Sorani) → Azure uses `ku`
 // See https://learn.microsoft.com/zh-cn/azure/ai-services/translator/language-support
 // for the canonical Azure code table.
 const AZURE_LANG_MAP: Record<string, string> = {
   ckb: "ku",
+  // Text Translation language table, rechecked 2026-11-09 (both directions).
+  lg: "lug",
+  rn: "run",
 };
 const toAzureCode = (lang: string): string => AZURE_LANG_MAP[lang] ?? lang;
 
 // Google's NMT backend uses non-standard codes for some languages. Our master
 // list uses `prs` for Dari; Google rejects it (400) but accepts `fa-AF` —
 // live-verified 2026-06-07 against translate.googleapis.com in BOTH directions.
-// Applied to gtxFreeAPI and the official google service (same backend).
+// Shared remaps for GTX and Cloud Translation. Their accepted codes differ:
+// translate-pa accepts both tw and ak (bidirectional live probe 2026-11-09),
+// while Cloud's documented Twi/Akan code is ak. Keep that override Cloud-only.
+// tw (Twi) and ak (Akan macrolanguage) are distinct registered subtags, so this
+// provider's broader grouping must not rename the internal Twi language ID.
 const GOOGLE_LANG_MAP: Record<string, string> = {
   prs: "fa-AF",
 };
 const toGoogleCode = (lang: string): string => GOOGLE_LANG_MAP[lang] ?? lang;
+const toGoogleCloudCode = (lang: string): string => lang === "tw" ? "ak" : toGoogleCode(lang);
 
 // translate-pa is the API gateway behind Google's own website-translation
 // widget (Translate Element / te_lib). The legacy translate_a/single?client=gtx
@@ -100,8 +108,8 @@ const httpStatusError = (response: Response): Error => {
 // single-line in this codebase (the pre-chunk line path sent one line per
 // request), and whether dt=t preserves \n across a multi-line body is
 // unverifiable from behind the abuse wall — don't bet line alignment on it.
-// The chunk path's multi-line blocks are split back into parallel per-line
-// requests here (same flood profile as the historical batchSize-100 line path).
+// The pipeline schedules this endpoint in its bounded per-line path. A
+// multi-line unit (for example a JSON value) stays sequential within its slot.
 const gtxLegacy = async (endpoint: string, params: Parameters<TranslationService>[0]): Promise<string> => {
   const { text, targetLanguage, sourceLanguage } = params;
   const apiEndpoint = `${endpoint}?client=gtx&sl=${toGoogleCode(sourceLanguage)}&tl=${toGoogleCode(targetLanguage)}&dt=t`;
@@ -129,10 +137,11 @@ const gtxLegacy = async (endpoint: string, params: Parameters<TranslationService
 
   const lines = text.split("\n");
   if (lines.length === 1) return requestOne(text);
-  // Blank lines pass through untouched — preserves count for the chunk
-  // path's join/split realignment. A failed line rejects the whole chunk;
-  // the chunk path soft-fails it as a unit (same as any other MT error).
-  const results = await Promise.all(lines.map((line) => (line.trim() ? requestOne(line) : Promise.resolve(line))));
+  const results: string[] = [];
+  for (const line of lines) {
+    params.signal?.throwIfAborted();
+    results.push(line.trim() ? await requestOne(line) : line);
+  }
   return results.join("\n");
 };
 
@@ -142,7 +151,7 @@ export const gtxFreeAPI: TranslationService = async (params) => {
   // (official legacy host or a user-hosted mirror); anything else → the
   // translate-pa array protocol (official default or a same-protocol mirror).
   const endpoint = url?.trim() || GTX_ENDPOINT;
-  if (endpoint.includes("/translate_a/")) return gtxLegacy(endpoint, params);
+  if (isGtxLegacyEndpoint(endpoint)) return gtxLegacy(endpoint, params);
 
   // HTML semantics collapse \n to spaces (live-verified), which would wreck
   // the multi-line chunk path. translateHtml natively takes an ARRAY of texts,
@@ -204,8 +213,10 @@ export const gtxFreeAPI: TranslationService = async (params) => {
 // ⚠ 已迁到此口：老的 `/translate/auth`（铸 10 分钟 JWT）→ api-edge 两步流【已被换掉】——
 //   auth 口四变体（Edg UA/无 UA/尾斜杠/POST）一律 404（是 404 而非 geo-403，像路由移除不是地域封锁），
 //   /translatetext 本机实测 200 直接回译文。此前"疑似 CN 地域不可达"的判断据此更正为接口更换。
-// ⚠ 已知差异：正文 emoji 会被翻成 `??`（`<tag>`、`\n` 原样保留、`&` 当普通词处理），是这口既有行为、
-//   非我们可控；字幕偶发 emoji 会丢，需要 emoji 原样的场景走别的 provider。
+// ⚠ 已知差异：emoji 本体原样保留（en→ja/th/ar/my/km/ne/si/am 逐条实测），但【由 ZWJ 拼成
+//   的连字族会被拆开】（`👨‍👩‍👧` → `👨 👩 👧`，插了空格）；`<tag>`、`\n` 原样保留、
+//   `&` 当普通词处理。这都不在我们可控范围内。（「emoji 翻成 `??`」那种降级已复现不出，
+//   gtx 与这口都一样。）
 const EDGE_TRANSLATE_ENDPOINT = "https://edge.microsoft.com/translate/translatetext";
 
 export const edgeFreeAPI: TranslationService = async (params) => {
@@ -237,8 +248,8 @@ export const google: TranslationService = async (params) => {
   const key = requireApiKey("Google Translate", apiKey);
   const requestBody = {
     q: text,
-    target: toGoogleCode(targetLanguage),
-    ...(sourceLanguage !== "auto" && { source: toGoogleCode(sourceLanguage) }),
+    target: toGoogleCloudCode(targetLanguage),
+    ...(sourceLanguage !== "auto" && { source: toGoogleCloudCode(sourceLanguage) }),
   };
 
   const data = (await fetchJSON(`https://translation.googleapis.com/language/translate/v2?key=${key}`, {
@@ -404,11 +415,11 @@ export const qwenMt: TranslationService = async (params) => {
 // null 原型:语言代码是外部输入(CLI 参数/导入的设置文件),字面量对象会让
 // `TRANSLATEGEMMA_OVERRIDES["constructor"]` 返回 Object 函数而不是 undefined。
 const TRANSLATEGEMMA_OVERRIDES: Record<string, { code?: string; name?: string }> = Object.assign(Object.create(null), {
-  zh: { code: "zh-Hans", name: "Chinese" }, // ours: "Simplified Chinese"
-  "zh-hant": { code: "zh-Hant", name: "Chinese" }, // ours: "Traditional Chinese"
+  zh: { code: "zh-Hans", name: "Chinese" }, // ours: "Chinese (Simplified)"
+  "zh-hant": { code: "zh-Hant", name: "Chinese" }, // ours: "Chinese (Traditional)"
   "pt-br": { code: "pt-BR", name: "Portuguese" }, // ours: "Portuguese (Brazil)"
   "pt-pt": { code: "pt-PT", name: "Portuguese" }, // ours: "Portuguese (Portugal)"
-  fil: { code: "fil-PH", name: "Filipino" }, // ours: "Filipino(Tagalog)"
+  fil: { code: "fil-PH", name: "Filipino" }, // ours: "Filipino (Tagalog)"
 });
 
 // Defense-in-depth: validate 已按 UNSUPPORTED_LANGS.translategemma 整表拦掉不支持的
@@ -608,34 +619,9 @@ const localCompletionsTranslate = async (opts: { serviceName: string; params: Tr
   return results.join("\n");
 };
 
-// NOTE: the former GET /models health check was removed deliberately — some
-// LM Studio builds don't route GET /v1/models at all ("Unexpected endpoint or
-// method... Returning 200 anyway", with no CORS headers on the fallback), so
-// the probe hard-blocked translation while the server and Test both worked.
-// translategemma now goes through the same runReachabilityProbe as every other
-// probed method (a real /v1/completions request — identical wire path to the
-// Test button).
-//
-// ⚠️ DO NOT switch this to /v1/chat/completions with structured `content`.
-//
-// Empirically tested 2026-05-06 against LM Studio + translategemma-4b-it:
-// even though the request body is correctly received (LM Studio's debug log
-// shows `content` as our [{type, source_lang_code, target_lang_code, text}]
-// array intact), the chat template's first validator still rejects with:
-//   "User role must provide `content` as an iterable with exactly one item.
-//    That item must be a `mapping(type:'text' | 'image', source_lang_code,
-//    target_lang_code, text:string|none, image:string|none)`."
-//
-// Likely cause: LM Studio's OpenAI-compat layer flattens multimodal `content`
-// arrays into a single string before invoking the chat template (text-only-
-// model back-compat — OpenAI spec says non-vision models receive string
-// content). The string IS iterable in jinja/minja, but its length is the
-// character count (e.g. "Hello, world!" → 13), failing `length != 1`.
-// Adding `image: null` doesn't help — also tested.
-//
-// /v1/completions bypasses the chat template entirely: we pre-render the
-// prompt (buildTranslategemmaPrompt) and the runtime tokenizes it as-is.
-// Works uniformly in LM Studio, llama.cpp server, vLLM, HF TGI.
+// 采用预渲染 prompt POST 到 /v1/completions：
+// 避免本地运行时（如 LM Studio）将结构化 content 展平成字符串导致 chat template 校验失败，
+// 统一兼容 LM Studio、llama.cpp、vLLM、HF TGI 等运行时。
 export const translategemma: TranslationService = async (params) => {
   const sourceInfo = getTranslategemmaLangInfo(params.sourceLanguage);
   const targetInfo = getTranslategemmaLangInfo(params.targetLanguage);
@@ -669,12 +655,9 @@ export const translategemma: TranslationService = async (params) => {
 // 语言代码来自 CLI 参数/导入的设置文件,是外部输入,不能当自家键名用。
 // TRANSLATEGEMMA_OVERRIDES 同理(见那边)。
 const MILMMT_LANG_NAMES: Record<string, string> = Object.assign(Object.create(null), {
-  zh: "Chinese (Simplified)", // ours: "Simplified Chinese"
-  "zh-hant": "Chinese (Traditional)", // ours: "Traditional Chinese"
   "pt-br": "Portuguese", // the card lists one undifferentiated "Portuguese"
   "pt-pt": "Portuguese",
-  nb: "Norwegian", // ours: "Norwegian Bokmål"
-  fil: "Tagalog", // ours: "Filipino(Tagalog)"
+  fil: "Tagalog", // ours: "Filipino (Tagalog)"
 });
 
 // Defense-in-depth, same as TranslateGemma: validate already blocks `auto` and

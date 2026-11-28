@@ -15,7 +15,7 @@
     "presetEmptyHint": "用語集がありません — + をクリックして作成",
     "presetNew": "新しい用語集",
     "presetRename": "名前を変更",
-    "presetDelete": "削除",
+    "presetDelete": "用語集を削除",
     "presetDeleteConfirm": "この用語集を削除しますか？",
     "presetNamePlaceholder": "用語集の名前（例：作品名）",
     "edit": "用語を編集",
@@ -47,16 +47,30 @@
     "fileReadFailed": "ファイルの読み込みに失敗しました",
     "unrecognizedLangCodes": "認識できない言語コード：{codes}",
     "ignoredLangCodes": "認識できない言語コードを無視しました：{codes}",
+    "ignoredSourceLangCodes": "源言語と同じ翻訳先言語コードは無視しました：{codes}",
     "partialExportFailed": "一部の言語のエクスポートに失敗しました：{items}",
     "userGuide": "利用ガイド",
-    "apiKeyPrivacy": "このブラウザにのみ保存され、サーバーには同期されません。",
+    "apiKeyPrivacy": "このブラウザーに保存され、選択したサービスへのリクエストで送信されます。組み込みまたは独自の中継を使うと、中継先にもキーと翻訳対象のテキストが送られます。",
     "dragAndDropText": "クリックまたはファイルをここにドラッグしてアップロード",
+    "dropFilesHere": "ファイルをここにドロップ",
+    "uploadFile": "アップロード",
     "supportedFormats": "対応フォーマット：",
+    "unsupportedFileFormat": "未対応のファイル形式です：{files}（対応フォーマット：{formats}）",
     "configuration": "設定",
     "operation": "操作",
     "optional": "任意",
     "pleaseWait": "お待ちください…",
-    "pasteUploadContent": "またはここにテキストを入力・貼り付け",
+    "batchProcessing": "処理中 {current}/{total}: {fileName}",
+    "batchResult": "一括処理が完了しました。{total} 件中 {exported} 件を出力しました。",
+    "browserDownloadRequested": "ブラウザーにダウンロードを依頼しました：{fileName}",
+    "emptyResult": "処理が完了しました。結果は空です。",
+    "loadExample": "例を読み込む",
+    "fileEncoding": "ファイルエンコーディング",
+    "resetDefaults": "デフォルトに戻す",
+    "selectPreset": "プリセットを選択",
+    "lineCount": "{count} 行",
+    "apiKey": "API キー",
+    "pasteUploadContent": "テキストを入力・貼り付け、またはファイルをここにドラッグ＆ドロップ",
     "example": "例",
     "sourceLanguage": "翻訳元言語",
     "targetLanguage": "翻訳先言語",
@@ -112,7 +126,7 @@
     "sameLanguageTarget": "翻訳元と翻訳先が同じ言語です。自動的に翻訳先を調整しました：",
     "sameLanguageSource": "翻訳元と翻訳先が同じ言語です。自動的に翻訳元を調整しました：",
     "enterApiKey": "APIキーを入力するか、無料APIに切り替えてください。",
-    "enterApiUrl": "「その他のプロバイダー設定」でAPIエンドポイントを設定してください。",
+    "enterApiUrl": "「翻訳サービスの設定」でAPIエンドポイントを設定してください。",
     "serviceUnavailable": "{service} に一時的に接続できません。ネットワークとサービスのアドレスを確認し、しばらくしてから再試行するか、別の翻訳サービスをご利用ください。",
     "serviceUnavailableSwitched": "{service} に一時的に接続できないため、{fallback} に自動で切り替えました。元のサービスを使い続ける場合は、確認後に設定で戻してください。",
     "noFileUploaded": "処理するファイルをアップロードしてください。",
@@ -120,13 +134,15 @@
     "noSourceText": "テキストを入力または貼り付けてください。",
     "textExtracted": "テキスト抽出完了、",
     "sourceArea": "入力エリア",
-    "resultArea": "結果エリア",
     "translationMode": "翻訳モード",
     "textProcessed": "処理完了",
     "updateCount": "更新された項目数",
     "startProcess": "処理開始",
-    "result": "処理結果",
+    "result": "結果",
     "exportSettingTooltip": "設定をファイルにエクスポート",
+    "exportSettingsShare": "共有用の設定をエクスポート",
+    "exportSettingsBackup": "認証情報を含むバックアップ",
+    "exportSettingsBackupWarning": "このファイルには API キーと接続設定が平文で含まれます。安全な場所に保管してください。",
     "importSettingTooltip": "ファイルから設定をインポート",
     "exportSettingSuccess": "設定をエクスポートしました",
     "exportSettingError": "エクスポートに失敗しました。再試行してください",
@@ -137,6 +153,13 @@
     "removeCharsAfterTranslationTooltip": "翻訳完了後に指定した文字を自動的に削除します（複数はスペースで区切る）",
     "search": "検索",
     "noMatches": "一致するツールがありません",
+    "selectAllSupported": "対応言語を全選択（{count}）",
+    "zipMultiLanguage": "ZIP でまとめてダウンロード",
+    "zipMultiLanguageTooltip": "多言語モードでは、このファイルの全訳文を 1 つの ZIP にまとめます。ブラウザが連続ダウンロードをブロックするのを防ぎます。ソースファイルごとに 1 つの ZIP です。",
+    "zipExported": "ZIP をエクスポートしました：{fileName}（{count} ファイル）",
+    "zipExportedToFolder": "{dir} に保存しました：{fileName}（ZIP、{count} ファイル）",
+    "zipTooLarge": "推定出力は約 {size} MB で、{limit} MB のパッキング上限を超えています — ファイルを個別にダウンロードします。ブラウザが連続ダウンロードをブロックする場合があります。このページでの複数ファイルのダウンロードを許可するか、書き出し先フォルダを設定してください。",
+    "zipExportFailed": "ZIP の書き出しに失敗し、個別保存も失敗しました：{error}",
     "clearAll": "すべてクリア",
     "cancel": "キャンセル",
     "apply": "適用",
@@ -150,7 +173,7 @@
     "requestTimeoutSec": "タイムアウト",
     "requestTimeoutSecTooltip": "リクエストあたりの最大待機時間（秒）。LLMの思考時間は長いため、180秒以上を推奨します。",
     "customExportFilename": "エクスポートファイル名の形式",
-    "customExportFilenameTooltip": "'{'name'}' = 元のファイル名, '{'lang'}' = 言語, '{'ext'}' = 拡張子, '{'date'}' = 日付, '{'time'}' = 時間；多言語モードでは '{'lang'}' が自動追加され、ファイル名の競合を防ぎます",
+    "customExportFilenameTooltip": "'{'name'}' = 元のファイル名, '{'lang'}' = 言語コード, '{'langName'}' = 言語名 (空白と括弧はアンダースコアに置き換わります), '{'ext'}' = 拡張子, '{'date'}' = 日付, '{'time'}' = 時間；多言語モードでは '{'lang'}' が自動追加され、ファイル名の競合を防ぎます。言語名は ISO 言語コードではないため、メディアサーバーが言語を自動認識できない場合があります。必要な場合は '{'lang'}' を使用してください。",
     "partialFailureTitle": "{count}行の翻訳に失敗しました",
     "partialFailureDesc": "これらの行は原文のまま残っており、ファイル構造は保たれています。再試行は該当行だけを送信し、残りはキャッシュから復元します。",
     "partialFailureWhy": "無料・自前サーバーで起きやすく、たいてい設定の問題ではありません。",
@@ -170,7 +193,7 @@
     "apiStatusFailed": "接続失敗",
     "apiStatusTimeout": "接続がタイムアウトしました",
     "testConnection": "接続テスト",
-    "moreProviderSettings": "その他のプロバイダー設定",
+    "translationServiceSettings": "翻訳サービスの設定",
     "format": "フォーマット",
     "formatTooltip": "フォーマット：空行および先頭・末尾の空白を除去",
     "resultToSource": "結果 ➔ 原文",
@@ -213,14 +236,12 @@
     "errorHint429": "リクエストが多すぎます。しばらくしてから再試行してください",
     "errorHint456": "今期の翻訳クォータを使い切りました",
     "errorHint5xx": "サーバーエラーです。しばらくしてから再試行してください",
-    "errorHintRelay": "ネットワークエラー（CORS 制限の可能性があります）。「その他のプロバイダー設定」で「API 中継」を有効にしてください",
-    "errorHintRelay403": "API が 403 Forbidden を返しました。「その他のプロバイダー設定」で「API 中継」を有効にしてください",
+    "errorHintRelay": "ネットワークエラー（CORS 制限の可能性があります）。「翻訳サービスの設定」で「API 中継」を有効にしてください",
+    "errorHintRelay403": "API が 403 Forbidden を返しました。「翻訳サービスの設定」で「API 中継」を有効にしてください",
     "errorHintCors": "このアドレスに接続できません。アドレスが正しいか、サービス側でクロスオリジン（CORS）が許可されているかを確認してください。自前のゲートウェイやローカルモデルでは自分で有効にする必要があります。または自分の API 中継をご利用ください",
     "errorHintGeminiKey": "Gemini に接続できません。まずネットワークを確認してください（一部のネットワークでは Google サービスに直接接続できません）。ネットワークに問題がなければ、2026年6月19日以降 Google は無制限の API キーを拒否しています。AI Studio でキーを再生成する（デフォルトで制限付き）か、Google Cloud コンソールで既存キーに Gemini API 制限を追加してください",
     "rateLimitCooldown": "レート制限に達したため少し待機し、自動的に再試行します",
     "faqHeading": "よくある質問",
-    "homeIndexEyebrow": "索引",
-    "homeCategoryEyebrow": "分類 {n} 件",
     "openNavigation": "ナビゲーションを開く",
     "goHome": "ホームへ戻る",
     "primaryNav": "メインナビゲーション",
@@ -232,7 +253,56 @@
     "selectLanguage": "言語を選択",
     "noMatchFound": "該当なし",
     "backToTop": "トップへ戻る",
-    "exportOptions": "エクスポートオプション"
+    "exportOptions": "エクスポートオプション",
+    "searchToolsPlaceholder": "ツールや形式を検索（SRT、Markdown、JSON など）…",
+    "quickJump": "クイック移動",
+    "recentTools": "最近使用",
+    "pinnedTools": "ピン留め",
+    "pinTool": "ピン留めする",
+    "unpinTool": "ピン留めを解除",
+    "featuredTranslation": "AI 翻訳",
+    "trustOpenSource": "無料・オープンソース",
+    "trustLocalFirst": "ローカルブラウザ処理",
+    "trustMultiEngine": "30+ AI エンジン",
+    "footerTagline": "無料・オープンソース · ローカル優先",
+    "commandPaletteHint": "↑↓ 選択 · Enter 開く · Esc 閉じる",
+    "progressProbing": "接続を確認中…",
+    "progressRateLimited": "レート制限のため待機中…",
+    "resumeTranslation": "翻訳を再開",
+    "retranslate": "もう一度翻訳",
+    "translationTimings": "翻訳の所要時間",
+    "translationElapsed": "{seconds, number} 秒",
+    "serverSelectedModel": "サーバーが選択したモデル",
+    "translationHistory": "翻訳履歴",
+    "translationHistoryUnsaved": "未保存",
+    "translationHistoryRetrySave": "保存を再試行",
+    "translationHistoryExport": "履歴をエクスポート",
+    "translationHistoryImport": "履歴をインポート",
+    "translationHistoryImportInvalid": "このツールでエクスポートした翻訳履歴の JSON ファイルを選択してください。",
+    "translationHistoryImportResult": "{added} 件をインポートし、重複する {skipped} 件をスキップしました。",
+    "translationHistoryLocal": "履歴はこのブラウザーに保存されます。",
+    "translationHistoryEmpty": "翻訳履歴はまだありません。",
+    "translationHistoryUnavailable": "翻訳履歴にアクセスできません。",
+    "translationHistoryFileLanguage": "ファイルと翻訳先言語",
+    "translationHistoryRun": "比較する翻訳 {number}",
+    "translationHistoryRemove": "この翻訳を履歴から削除しますか？",
+    "translationHistoryCount": "{count} 件",
+    "translationHistorySearch": "ファイル名、言語、モデルを検索…",
+    "translationHistoryFilterAll": "すべて",
+    "translationHistoryFilterComparable": "比較可能",
+    "translationHistoryRunCount": "{count} 回",
+    "translationHistoryViewSingle": "表示",
+    "translationHistoryViewCompare": "並べて比較",
+    "translationHistoryViewDiff": "差分",
+    "translationHistorySwap": "比較対象を入れ替え",
+    "translationHistoryDiffOnlyChanges": "差分のみ表示",
+    "translationHistoryDiffIdentical": "2つの翻訳は完全に一致しています",
+    "translationHistoryDiffTooLarge": "差分が大きすぎるため、リアルタイムでハイライトできません。",
+    "translationHistoryDiffCollapsed": "変更のない {count} 行を折りたたみ",
+    "translationHistoryClearConfirm": "このツールの翻訳履歴をすべて削除しますか？この操作は取り消せません。",
+    "translationHistoryCleared": "翻訳履歴をすべて削除しました",
+    "translationHistoryBackToList": "履歴一覧に戻る",
+    "batchFilesExported": "{count} 件のファイルを出力しました"
   },
   "SubtitleTranslator": {
     "clientDescription": "字幕ファイルをアップロードまたは内容を貼り付け、翻訳先言語を選択して素早く翻訳。一括処理に対応し、タイムラインを自動保持。",
@@ -248,7 +318,7 @@
     "bilingualFormatTooltip": "ASS：原文と訳文に別々のフォント/色を適用可能。SRT：プレーンテキスト、同じキューに重ねて表示。",
     "translationFirst": "訳文を上に",
     "originalFirst": "訳文を下に",
-    "unsupportedSub": "字幕形式を認識できません。ファイルがSRT、ASS、VTT、SBV、またはLRC形式であることを確認してください。",
+    "unsupportedSub": "字幕形式を認識できません。ファイルがSRT、ASS、SSA、VTT、SBV、またはLRC形式であることを確認してください。",
     "noFileUploaded": "先に字幕ファイルをアップロードしてください。",
     "noSourceText": "字幕ファイルをアップロードするか、テキストを貼り付けてください。",
     "noExtractedText": "字幕内容が抽出されませんでした。ファイル形式を確認してください。",
@@ -259,6 +329,7 @@
     "reviewColTarget": "訳文",
     "reviewApplyDownload": "適用してダウンロード",
     "reviewDownloaded": "レビュー済み字幕をダウンロードしました",
+    "reviewApplyFirst": "校正内容はまだ適用されていません。先に「適用してダウンロード」をクリックしてください。",
     "assStyleButton": "ASSスタイル",
     "assStyleTooltip": "バイリンガルASSの字幕フォント・サイズ・色・位置をカスタマイズ",
     "assNativeModeSource": "元のスタイルを維持",
@@ -267,8 +338,11 @@
     "assStyleTitle": "ASSスタイル設定",
     "assPresetLabel": "プリセット",
     "assPresetDefault": "デフォルト",
+    "assPresetBilingual": "2色字幕",
     "assPresetLarge": "大きい文字",
     "assPresetCinematic": "シネマ風",
+    "assPresetAnime": "アニメ青縁",
+    "assPresetStreaming": "ストリーミング",
     "assPresetBoxed": "背景ボックス",
     "assPresetCustom": "カスタム",
     "assGlobalGroup": "グローバル",
@@ -304,7 +378,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "ラテン / キリル / ギリシャ"
-    }
+    },
+    "subtitleCueCount": "{count} 件の字幕",
+    "outputModeLabel": "出力モード",
+    "bilingualOrderLabel": "対訳の表示順",
+    "bilingualFormatLabel": "対訳形式",
+    "assNativeModeLabel": "元の ASS スタイル",
+    "reviewSearchPlaceholder": "原文・訳文を検索…",
+    "reviewEditedCount": "{count} 件編集済み",
+    "reviewOnlyEdited": "編集済みのみ ({count})",
+    "reviewResetRow": "この行を元に戻す",
+    "liveJumpLatest": "最新へ戻る",
+    "viewRawSubtitle": "字幕ソース",
+    "liveCollapse": "折りたたむ",
+    "liveExpand": "展開"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "設定をデフォルトに戻しました",
@@ -314,7 +401,6 @@
     "resetCache": "キャッシュをクリア",
     "resetCacheSuccess": "翻訳キャッシュをクリアしました",
     "resetCacheFail": "翻訳キャッシュのクリアに失敗しました",
-    "resetConfig": "デフォルトに戻す",
     "testConfig": "APIテスト",
     "testConfigTooltip": "現在のAPI設定が有効か検証",
     "testConfigSuccess": "API設定は正常です",
@@ -325,6 +411,8 @@
     "deeplxUrlExtra": "任意。空欄にすると当方の公開サーバーを使用します",
     "urlOptionalExtra": "任意。空欄にするとデフォルトのエンドポイントを使用します",
     "customApiHelp": "OpenAI 互換 API のエンドポイントが利用できます — ローカル (Ollama / LM Studio / vLLM) またはクラウド (Together AI / Fireworks AI など)",
+    "opencodeConsoleHelp": "Console と OpenCode Go は同じ OpenCode アカウントの 2 つのプランで、API キーは共通です。こちらは残高から使用量に応じて課金され、Go は月額サブスクリプションです。選べるモデルも異なります。",
+    "opencodeGoHelp": "Go と OpenCode Console は同じ OpenCode アカウントの 2 つのプランで、API キーは共通です。こちらは月額サブスクリプションの利用枠で、Console は残高から使用量に応じて課金されます。選べるモデルも異なります。",
     "urlAutoCompleted": "URL を自動補完しました",
     "modelExtra": "LLMモデル名、利用可能なモデルについてはAPIドキュメントを参照してください",
     "temperatureExtra": "サンプリング温度（0-2）：数値が高いほど出力はランダムに、低いほど確定的になります。推奨値：0.2-0.8",
@@ -348,7 +436,7 @@
     "delayTime": "遅延時間",
     "delayTimeExtra": "リクエストとリクエストの間の待機時間。レート制限に頻繁にかかる場合は大きくして速度を落とします",
     "useRelay": "API 中継",
-    "useRelayTooltip": "CORS や 403 エラーが出る場合は API 中継を有効にしてください。有効時はリクエストが中継を経由してプロバイダーへ届きます。転送のみで保存はしません。",
+    "useRelayTooltip": "オンにすると、翻訳リクエストはサービス提供元に届く前に中継サーバーを経由します。",
     "useRelayCustomUrl": "カスタムエンドポイント使用中：公開リレーは宣言済みのアドレスのみ転送するため、このアドレスが公開リレーに送られることはなく、直接接続されます。リレー経由にするには、オンにして下の欄に自前のリレーアドレスを入力してください。",
     "useRelayLocalOnly": "ローカルまたはプライベートネットワークのアドレスには、このマシンからのみアクセスできます。中転では到達できないため、このエンドポイントではスイッチは無効です。",
     "relayBase": "中継アドレス",
@@ -357,7 +445,6 @@
     "reasoningEffort": "推論強度",
     "reasoningEffortExtra": "Off で思考モードを無効化（既定）。有効にすると通常は精度が向上しますが、応答が遅くなりトークン消費が増えます。カスタムモデルには Auto もあり、モデル本来の既定に従います（Off で API エラーになる場合のみ使用）。",
     "reasoningEffortNoOff": "このサービスは思考のオフに対応していません。Min は最低レベルを送信するため、推論は行われ課金も発生します。上げるほど精度は上がりますが、遅く高コストになります。カスタムモデルには Auto（モデル既定に従う）もあります。",
-    "presetSelect": "プリセットを選択",
     "presetSave": "新しいプリセットとして保存",
     "presetDelete": "現在のプリセットを削除",
     "presetNamePlaceholder": "プリセット名（例：映像字幕 / 技術文書）",
@@ -380,40 +467,35 @@
     "globalPrompts": "LLM プロンプト（グローバル）",
     "globalPromptsExtra": "すべての LLM サービスでこのプロンプトを共有します。サービスを切り替えてもリセットされません",
     "credentialsGroup": "認証情報",
-    "modelGroup": "モデル",
     "callParamsGroup": "呼び出しパラメータ",
-    "temperature": "サンプリング温度"
+    "temperature": "サンプリング温度",
+    "serviceConfigTab": "サービス設定",
+    "searchProviders": "プロバイダーを検索…",
+    "filterAll": "すべて",
+    "noMatchingProviders": "一致するプロバイダーがありません"
   },
   "tools": {
     "subtitleTranslator": {
       "title": "字幕翻訳機",
-      "description": "SRT、ASS、VTT、SBV、LRC字幕を一括翻訳、120以上の言語に対応",
+      "description": "SRT、ASS、SSA、VTT、SBV、LRC字幕を一括翻訳、120以上の言語に対応",
       "metaTitle": "字幕翻訳 - SRT/ASS/VTT/SBV/LRC一括 AI翻訳・バイリンガル",
-      "metaDescription": "AI 字幕翻訳、SRT/ASS/VTT/SBV/LRC 一括変換、DeepSeek/Claude/GPT 30+ エンジン、タイムコード保持で二言語字幕。",
+      "metaDescription": "AI 字幕翻訳、SRT/ASS/SSA/VTT/SBV/LRC 一括変換、DeepSeek/Claude/GPT 30+ エンジン、タイムコード保持で二言語字幕。",
       "faq": [
         {
-          "q": "対応している字幕フォーマットは？SRT、ASS、VTT、SBV、LRC すべて翻訳できますか？",
-          "a": "SRT、ASS、VTT、SBV、LRC の 5 形式に対応。SRT/VTT は YouTube、HTML5 プレイヤー、クリエイターダッシュボード向け（YouTube 字幕は yt-dlp でエクスポート）；ASS/SSA は Aegisub とアニメ字幕グループ向けで、行頭の位置タグ（\\\\an8 など）は翻訳後に自動復元；SBV は YouTube Studio の字幕エディタが書き出すネイティブ形式；LRC は音楽歌詞ファイル向け。ファイルエンコーディング（UTF-8/UTF-16/GBK/Shift-JIS）は jschardet で自動判定。複雑な ASS インライン特効タグ（色、アニメーション、カラオケ）は簡略化されます。"
-        },
-        {
-          "q": "字幕翻訳には機械翻訳と AI 翻訳のどちらを使う？品質と価格はどう違う？",
-          "a": "安さは機械翻訳、品質は AI 大規模言語モデル。機械翻訳（MT）は安価/無料ですが対話の語感が平板：Google 無料版はゼロコスト（長文は切り詰め）；DeepL は欧州言語間で最高品質；Qwen-MT、Azure Translate も同類。AI 大規模言語モデル（LLM）はトークン課金で割高ですが訳文が明らかに自然——コストパフォーマンスは DeepSeek（シーズン作品の大量翻訳に最適）；口語感は Claude Sonnet または GPT-6 が最強；超長字幕は Gemini の 100 万 token コンテキストで処理。エンジン設定は [JSON 翻訳](../json-translate)、[Markdown 翻訳](../md-translator) と共有。"
-        },
-        {
           "q": "ニコニコ、YouTube の日英二言語字幕や語学学習用字幕を作成できますか？",
-          "a": "「バイリンガル」モードを選択し、訳文位置を原文の上（学習重視）または下（視聴重視）に配置できます。ASS 形式で出力すると原文と訳文に異なる色・フォントサイズ・位置を設定可能で、YouTube コミュニティ字幕や Premiere/DaVinci Resolve に直接埋め込めます。"
+          "a": "二言語モードと翻訳先の言語を選び、SRT 形式で書き出します。各字幕に原文と訳文が元のタイミングで表示されます。YouTube に公開するには YouTube Studio で SRT をアップロードします。"
         },
         {
-          "q": "一度に何ファイル一括翻訳できますか？シリーズ全体のエピソードはどう処理しますか？",
-          "a": "シーズン分の字幕をまとめてアップロードして同時翻訳でき、ファイル数のハード上限はありません（実際には翻訳エンジンの同時実行数と API クォータに依存）。各ファイルは独立して翻訳・キャッシュ（IndexedDB）されるため、ページを更新しても翻訳済みファイルは失われません。エピソード間で統一すべき用語（キャラクター名、地名、固有名詞）がある場合は「システムプロンプト」に用語集を記載してください。全ファイルが同じコンテキストを共有し、シーズン全体で訳語が一貫します。"
+          "q": "対応している字幕フォーマットは？SRT、ASS、SSA、VTT、SBV、LRC すべて翻訳できますか？",
+          "a": "SRT、ASS、SSA、VTT、SBV、LRC の 6 形式に対応。SRT/VTT は YouTube、HTML5 プレイヤー、クリエイターダッシュボード向け（YouTube 字幕は yt-dlp でエクスポート）；ASS/SSA は Aegisub とアニメ字幕グループ向けで、行頭の位置タグ（\\\\an8 など）は翻訳後に自動復元；SBV は YouTube Studio の字幕エディタが書き出すネイティブ形式；LRC は音楽歌詞ファイル向け。ファイルエンコーディング（UTF-8/UTF-16/GBK/Shift-JIS）は jschardet で自動判定。複雑な ASS インライン特効タグ（色、アニメーション、カラオケ）は簡略化されます。"
         },
         {
           "q": "字幕の人名・ブランド名・固有名詞をそのまま保持して誤訳されないようにするには？",
-          "a": "「システムプロンプト」に用語保持リストを書けば、AI 大規模言語モデルはすべて従います。例：「原文保持：iPhone、OpenAI、Premiere、人名 John Smith」。ドラマ翻訳に特におすすめ——全エピソードで同じ用語辞書を共有し、第 1 話で「マトリックス」、第 8 話で別名、といったブレを防げます。機械翻訳（Google、DeepL、Qwen-MT）はプロンプトカスタマイズに対応していないため、手動の後処理が必要です。"
+          "a": "用語集を有効にする。用語は対象言語ごとに分かれています。上の言語を切り替えて編集してください。翻訳時はその対象言語の用語のみ適用されます。用語を追加すると、翻訳時に原文の語に指定訳語が自動的に適用されます。システムプロンプトに書く必要はありません"
         },
         {
-          "q": "SRT を VTT や ASS に変換するには？字幕フォーマット変換ツールは別途必要ですか？",
-          "a": "別ツールは不要です。翻訳フローで対象言語と出力形式を選ぶだけでワンクリック相互変換が可能：SRT ↔ VTT、SRT/VTT → ASS、バイリンガル ASS/SRT に対応。VTT から SRT への変換時には <c.classname> インラインタグや <00:00:06.040> カラオケタイムスタンプを自動処理し、ASS への変換では \\\\an8 などの位置タグを保持してデフォルトスタイルを適用します。注意：ソース言語と対象言語が同一の場合は自動的に禁止されるため、現状フォーマット変換には実際の翻訳パスが 1 回必要です。"
+          "q": "どの字幕形式でエクスポートできますか？",
+          "a": "SRT または VTT を入力すると、二言語字幕を ASS または SRT で出力できます。翻訳のみの場合は元の形式を維持します。"
         },
         {
           "q": "字幕をプレーンテキストの台本に変換できますか？特定のセリフだけ書き出せますか？",
@@ -421,16 +503,16 @@
         },
         {
           "q": "翻訳後にタイムコードがずれたり文字化け（□□□）する場合は？",
-          "a": "本ツールはテキストのみ翻訳し、タイムコードは一切変更しません。翻訳後のずれは主にソースファイルとターゲット動画のフレームレート不一致（23.976 vs 25 fps）が原因で、Aegisub や Subtitle Edit で調整します。文字化け：jschardet で UTF-8/UTF-16/GBK/Shift-JIS を自動検出し、失敗時は UTF-8 にフォールバック。改善しない場合は Notepad++ や VS Code で UTF-8 保存後アップロードしてください。"
+          "a": "エクスポートは元の字幕のタイミングに従い、タイムコードの表記を標準化することがあります。ASS は百分の一秒単位です。文字コードを判定できない場合は、UTF-8 で保存し直して再試行してください。"
         },
         {
           "q": "字幕翻訳はサーバーにアップロードされますか？プライバシーは安全ですか？",
-          "a": "完全にフロントエンドで処理：字幕ファイルの読み込み・解析・翻訳リクエストはすべてブラウザ内で完結し、原文は当方のサーバーに保存されません。LLM エンジンへのリクエストはあなたのブラウザから直接、設定した API エンドポイント（OpenAI、DeepSeek など）に送信され、API Key はローカルの localStorage のみに保存されます。翻訳キャッシュはブラウザの IndexedDB を使用し、ページを閉じても保持されるため、次回同じ内容を翻訳するとキャッシュにヒットします。ソースコードは GitHub（rockbenben/subtitle-translator）で公開されており、自由に監査できます。"
+          "a": "ファイルの読み込みと解析はブラウザーで行います。字幕テキストと必要な API キーは選択したサービスに送信されます。組み込みまたは独自の中継を使う場合は、中継先にも送信されます。翻訳キャッシュは IndexedDB に保存されます。"
         }
       ],
       "features": [
-        "SRT、ASS、VTT、SBV、LRC 5 形式対応、ASS 位置タグ（\\\\an8 等）を翻訳後も保持",
-        "タイムコード無変更 — テキストのみ翻訳、元の時間情報を完全保持",
+        "SRT、ASS、SSA、VTT、SBV、LRC 6 形式対応、ASS 位置タグ（\\\\an8 等）を翻訳後も保持",
+        "元の字幕のタイミングに従ってエクスポート",
         "UTF-8/UTF-16/Shift-JIS 自動エンコード検出",
         "バイリンガル訳文位置：上（学習）または下（視聴）",
         "30+ 翻訳エンジン：Google 無料、DeepSeek、Claude、GPT、Gemini、DeepL、Qwen-MT",
@@ -439,7 +521,7 @@
     },
     "jsonTranslate": {
       "title": "i18n JSON翻訳",
-      "description": "i18n 言語ファイルを一括翻訳、JSONPath マッチとキー名マッピングに対応"
+      "description": "i18n 言語ファイルを一括翻訳、JSONPath マッチとフィールドマッピングに対応"
     },
     "mdTranslator": {
       "title": "Markdown翻訳",
@@ -463,7 +545,7 @@
     },
     "dataBatch": {
       "title": "データ一括処理",
-      "description": "Excel 表データの一括重複削除・列抽出・テキスト結合、複数ルールを順次実行"
+      "description": "表のデータを貼り付けると、最初の2列を基準に重複を除き、3列目を抽出します。2列目が Approved の場合は、3列目も重複判定に使います。"
     },
     "textJoiner": {
       "title": "テキスト結合ツール",
@@ -482,7 +564,7 @@
       "description": "フィールド値のマッピングと移行、JSONPath位置特定に対応"
     },
     "jsonValueSwapper": {
-      "title": "JSONキー値交換",
+      "title": "JSONフィールド値交換",
       "description": "2つのフィールドの値をワンクリックで交換"
     },
     "jsonNodeInserter": {
@@ -499,11 +581,11 @@
     },
     "dataParserFlare": {
       "title": "Flareブックマーク変換",
-      "description": "ブラウザブックマークとFlare形式の相互変換"
+      "description": "ブックマーク HTML を Flare YAML に変換（フラット化）"
     },
     "dataParserImgPrompt": {
       "title": "IMGPromptデータ生成",
-      "description": "IMGPrompt JSONデータを一括生成"
+      "description": "IMGPrompt JSON 語彙データの一括生成とプレビュー"
     },
     "textDiff": {
       "title": "テキスト差分",
@@ -511,7 +593,7 @@
     },
     "braceExpander": {
       "title": "ブレース展開",
-      "description": "1 行のテンプレートから完全なリストへ一括展開（bash のブレース展開と同じ構文）"
+      "description": "1 行のテンプレートから完全なリストへ一括展開（Bash のブレース展開に対応）"
     }
   },
   "navigation": {
@@ -533,7 +615,7 @@
     "title": "ToolsByAI | 無料で使えるAI翻訳＆データ処理ツール集",
     "description": "ToolsByAI、20 個の無料ツール：字幕・Markdown・JSON i18n 翻訳、テキストや JSON 一括処理。30+ AI エンジン。",
     "homeTitle": "ToolsByAI ツールセット",
-    "homeDescription": "20 ツール。多言語翻訳、テキスト処理、JSONデータ変換など、開発者とクリエイターの効率向上を支援。",
+    "homeDescription": "テキストやファイルをまとめて処理し、1行ずつ編集したり何度もコピーして貼り付けたりする手間を省けます。",
     "ogTitle": "ToolsByAI | 無料で使えるAI翻訳＆データ処理ツール集",
     "ogDescription": "ToolsByAI、20 個の無料ツール：字幕・Markdown・JSON i18n 翻訳、テキストや JSON 一括処理。30+ AI エンジン。"
   },
@@ -630,6 +712,8 @@
     "as": "アッサム語",
     "gom": "コンカニ語",
     "sa": "サンスクリット語",
+    "dv": "ディベヒ語",
+    "or": "オリヤー語",
     "th": "タイ語",
     "lo": "ラオ語",
     "my": "ビルマ語",
@@ -656,6 +740,15 @@
     "ts": "ツォンガ語",
     "mg": "マダガスカル語",
     "ln": "リンガラ語",
+    "aa": "アファル語",
+    "ff": "フラニ語",
+    "rw": "ルワンダ語",
+    "lg": "ルガンダ語",
+    "rn": "ルンディ語",
+    "sn": "ショナ語",
+    "so": "ソマリ語",
+    "tw": "トウィ語",
+    "yo": "ヨルバ語",
     "ht": "ハイチクレオール語",
     "qu": "ケチュア語",
     "ay": "アイマラ語",
@@ -687,7 +780,6 @@
   },
   "NotFound": {
     "title": "ページが見つかりません",
-    "description": "アクセスしたページは存在しないか移動されました。",
-    "goHome": "ホームへ戻る"
+    "description": "アクセスしたページは存在しないか移動されました。"
   }
 }

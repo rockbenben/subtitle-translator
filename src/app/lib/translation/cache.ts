@@ -1,9 +1,9 @@
 import SparkMD5 from "spark-md5";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
-import { LLM_MODELS, deriveThinkingParams } from "./registry";
+import { LLM_MODELS, defaultConfigs, deriveThinkingParams } from "./registry";
 import type { GlossaryTerm } from "./glossary";
 import type { TranslationConfig } from "./types";
-import { normalizePrompt } from "./services/shared";
+import { completeOpenAICompatUrl, normalizePrompt, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS } from "./services/shared";
 
 const CACHE_PREFIX = "t_";
 
@@ -21,6 +21,8 @@ export type CacheSuffixInput = {
    * give every line a unique key and effectively disable caching.
    */
   userPrompt?: string;
+  /** Document supplied to an LLM prompt that references ${fullText}. */
+  fullText?: string;
   /**
    * Active glossary terms for the run's target language. They alter upstream
    * output two ways: LLMs get a per-request prompt block (a deterministic
@@ -38,13 +40,38 @@ const hashableTerms = (terms?: GlossaryTerm[]): string[][] | undefined => {
   return complete.length > 0 ? complete : undefined;
 };
 
+const normalizeEndpoint = (endpoint: string): string => {
+  try {
+    const parsed = new URL(endpoint);
+    parsed.hash = "";
+    return parsed.href.toWellFormed();
+  } catch {
+    return endpoint.toWellFormed();
+  }
+};
+
 /**
  * Build the cache-key suffix for a translation request. For methods whose
  * config affects output (LLM-style and Qwen-MT), hashes the relevant fields
  * into the suffix so config changes invalidate stale entries automatically.
  */
-export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translationMethod, config, systemPrompt, userPrompt, glossaryTerms }: CacheSuffixInput): string => {
-  const base = `${targetLanguage}_${sourceLanguage}_${translationMethod}`;
+export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translationMethod, config, systemPrompt, userPrompt, fullText, glossaryTerms }: CacheSuffixInput): string => {
+  // Include a custom destination without invalidating caches for built-in defaults.
+  const rawUrl = typeof config?.url === "string" ? config.url.trim() : "";
+  const defaultEndpoint = translationMethod === "gtxFreeAPI" ? defaultConfigs.gtxFreeAPI.url
+    : translationMethod === "deepl" ? PROXY_ENDPOINTS.deepl
+    : translationMethod === "deeplx" ? THIRD_PARTY_ENDPOINTS.deeplx
+    : translationMethod === "qwenMt" ? completeOpenAICompatUrl(defaultConfigs.qwenMt.url!)
+    : undefined;
+  let endpointHash = "";
+  if (rawUrl && defaultEndpoint !== undefined) {
+    const effective = translationMethod === "qwenMt" ? completeOpenAICompatUrl(rawUrl) : rawUrl;
+    const normalized = normalizeEndpoint(effective);
+    if (normalized !== normalizeEndpoint(defaultEndpoint)) {
+      endpointHash = "_endpoint_" + SparkMD5.hash(normalized);
+    }
+  }
+  const base = `${targetLanguage}_${sourceLanguage}_${translationMethod}${endpointHash}`;
   const terms = hashableTerms(glossaryTerms);
 
   if (LLM_MODELS.includes(translationMethod)) {
@@ -53,6 +80,7 @@ export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translatio
       temperature: config?.temperature ?? 1.0,
       systemPrompt: normalizePrompt(systemPrompt, DEFAULT_SYSTEM_PROMPT),
       userPrompt: normalizePrompt(userPrompt, DEFAULT_USER_PROMPT),
+      fullText,
       // Effort goes into the hash only when deriveThinkingParams says it'll
       // actually be sent (tagged model + user picked an effort). Stale entries
       // for untagged SKUs don't bloat the cache key. JSON.stringify drops the

@@ -157,5 +157,8 @@ export const decodeFileBytes = async (buffer: ArrayBuffer): Promise<string> => {
   }
 };
 
-/** 浏览器 File → 文本,走同一条编码自适应解码(decodeFileBytes)。 */
-export const readTextFile = async (file: File): Promise<string> => decodeFileBytes(await file.arrayBuffer());
+/** 浏览器 File → 文本。指定编码时直接试解原始字节，否则走自动检测。 */
+export const readTextFile = async (file: File, encoding?: string): Promise<string> => {
+  const bytes = await file.arrayBuffer();
+  return encoding ? new TextDecoder(encoding, { fatal: true }).decode(bytes) : decodeFileBytes(bytes);
+};

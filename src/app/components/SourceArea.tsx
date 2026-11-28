@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { Input } from "antd";
 import StatsFooter from "@/app/components/StatsFooter";
 
@@ -24,6 +25,7 @@ interface SourceAreaProps {
   placeholder?: string;
   ariaLabel?: string;
   rows?: number;
+  autoSize?: ComponentProps<typeof TextArea>["autoSize"];
   className?: string;
   /**
    * 翻译进行中锁住编辑。用 readOnly 而非 disabled:当前轮跑在点击那一刻的源文
@@ -33,6 +35,7 @@ interface SourceAreaProps {
   locked?: boolean;
   /** 书写方向,语义与 ResultCard.textDirection 一致(默认 "ltr",自由文本传 "auto")。 */
   textDirection?: "ltr" | "rtl" | "auto";
+  variant?: ComponentProps<typeof TextArea>["variant"];
 }
 
 /**
@@ -41,15 +44,17 @@ interface SourceAreaProps {
  * 只读模式 hint alongside the char/line counters — same affordance the user
  * already sees on the result side.
  */
-const SourceArea = ({ sourceText, setSourceText, stats, placeholder, ariaLabel, rows = 8, className, locked = false, textDirection = "ltr" }: SourceAreaProps) => {
+const SourceArea = ({ sourceText, setSourceText, stats, placeholder, ariaLabel, rows = 8, autoSize, className, locked = false, textDirection = "ltr", variant = "outlined" }: SourceAreaProps) => {
   const editable = stats.isEditable && !locked;
   return (
     <>
       <TextArea
+        variant={variant}
         placeholder={placeholder}
         value={stats.isEditable ? sourceText : stats.displayText}
         onChange={editable ? (e) => setSourceText(e.target.value) : undefined}
         rows={rows}
+        autoSize={autoSize}
         // allowClear 的 ✕ 走的也是 onChange —— 锁上时一并撤掉,免得留一个看着能点的清空入口
         allowClear={editable}
         readOnly={!editable}

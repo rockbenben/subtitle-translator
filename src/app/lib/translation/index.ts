@@ -16,7 +16,6 @@ export * from "./cache";
 export * from "./languages-data";
 export * from "./utils";
 export * from "./pipeline";
-export { translationServices } from "./services";
 export { completeOpenAICompatUrl, RELAY_HINT_MARKER, LLM_RELAY_BASE, isValidRelayBase, usesBuiltinRelay } from "./services/shared";
 
 
@@ -66,7 +65,8 @@ export const testTranslationWithTimeout = async (
  * Engine logic lives in ./pipeline (translateCore, cache-injected) so headless
  * consumers (CLI / Node server) share it without pulling IndexedDB.
  */
-const translateText = async (params: TranslateTextParams): Promise<string> => translateCore(params, translationCache);
+const translateText = (params: TranslateTextParams, onServiceUsage?: (usedService: boolean) => void): Promise<string> =>
+  translateCore(params, translationCache, onServiceUsage);
 
 /**
  * React hook for translation

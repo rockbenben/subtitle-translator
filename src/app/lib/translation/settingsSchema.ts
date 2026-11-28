@@ -37,6 +37,7 @@ export interface TranslationSettings {
   removeChars?: string;
   exportDate?: string;
   version?: string;
+  kind?: "shareable" | "backup";
 }
 
 /**
@@ -80,9 +81,21 @@ const FIELD_KINDS: Record<keyof Omit<TranslationSettings, "translationMethod" | 
   removeChars: "string",
   exportDate: "string",
   version: "string",
+  kind: "string",
 };
 
 const matchesKind = (value: unknown, kind: "string" | "boolean" | "number" | "array"): boolean => (kind === "array" ? Array.isArray(value) : typeof value === kind);
+
+const isConfigObject = (value: unknown): value is TranslationConfig => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const validProviderConfigs = (configs: Record<string, unknown>): Record<string, TranslationConfig> =>
+  Object.fromEntries(Object.entries(configs).filter((entry): entry is [string, TranslationConfig] => isConfigObject(entry[1])));
+
+/** Connection settings belong to the recipient, including endpoint paths and tenant IDs. */
+export const shareableProviderConfig = (config: TranslationConfig): TranslationConfig => {
+  const { apiKey: _apiKey, url: _url, folderId: _folderId, region: _region, useRelay: _useRelay, ...shareable } = config;
+  return shareable;
+};
 
 // Exported for unit tests (same pattern as buildYandexModelUri in services/llm.ts).
 export const sanitizeSettings = (settings: TranslationSettings): TranslationSettings => {
@@ -103,6 +116,18 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
       delete out[field];
     }
   }
+
+  const configs = validProviderConfigs(settings.translationConfigs ?? {});
+  const shareable = out.kind === "shareable";
+  if (shareable) {
+    out.kind = "shareable";
+    delete out.relayBase;
+  } else if (out.kind !== "backup") {
+    delete out.kind;
+  }
+  out.translationConfigs = shareable
+    ? Object.fromEntries(Object.entries(configs).map(([method, config]) => [method, shareableProviderConfig(config)]))
+    : configs;
 
   // relayBase 比其他字段多一道【协议】校验,因为它决定 apiKey 发到哪台机器:
   // 设置文件是可以互相分享/从聊天记录里捡来的,一个把 relayBase 指向攻击者域名
@@ -194,10 +219,7 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
     }
   };
 
-  const configs = out.translationConfigs;
-  if (typeof configs === "object" && configs !== null) {
-    for (const cfg of Object.values(configs as Record<string, unknown>)) sanitizeProviderConfig(cfg);
-  }
+  for (const config of Object.values(out.translationConfigs as Record<string, TranslationConfig>)) sanitizeProviderConfig(config);
   // llmPresets / promptPresets 深度校验:与下方 glossaryPresets 同因 ——
   // Array.isArray 不够。[null] 会让设置抽屉每次打开都在 llmPresets.map(p =>
   // p.name) 上抛 TypeError;promptPresets 里 systemPrompt 非字符串的预设被
@@ -209,16 +231,17 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
   // 有一扇侧门 —— 预设里的 contextBatchSize: 1000 照样能打出一千并发。
   // 形状过滤(下方)之后统一再消毒一遍数值。
   if (Array.isArray(out.llmPresets)) {
-    out.llmPresets = (out.llmPresets as unknown[]).filter(
-      (p) =>
-        typeof p === "object" &&
-        p !== null &&
-        typeof (p as { id?: unknown }).id === "string" &&
-        typeof (p as { name?: unknown }).name === "string" &&
-        typeof (p as { config?: unknown }).config === "object" &&
-        (p as { config?: unknown }).config !== null,
-    );
-    for (const preset of out.llmPresets as Array<{ config: unknown }>) sanitizeProviderConfig(preset.config);
+    out.llmPresets = (out.llmPresets as unknown[])
+      .filter((preset): preset is NonNullable<TranslationSettings["llmPresets"]>[number] => {
+        if (typeof preset !== "object" || preset === null) return false;
+        const { id, name, config } = preset as Record<string, unknown>;
+        return typeof id === "string" && typeof name === "string" && isConfigObject(config);
+      })
+      .map((preset) => {
+        const config = shareable ? shareableProviderConfig(preset.config) : preset.config;
+        sanitizeProviderConfig(config);
+        return { ...preset, config };
+      });
   }
   if (Array.isArray(out.promptPresets)) {
     out.promptPresets = (out.promptPresets as unknown[]).filter(

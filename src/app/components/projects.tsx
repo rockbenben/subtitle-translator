@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  PartitionOutlined,
   BgColorsOutlined,
   DatabaseOutlined,
+  PartitionOutlined,
   ExperimentOutlined,
   ScissorOutlined,
   FileTextOutlined,
-  FontSizeOutlined,
+  ReadOutlined,
   CodeOutlined,
   GlobalOutlined,
   BookOutlined,
@@ -21,7 +21,9 @@ import {
   TranslationOutlined,
   LinkOutlined,
   UnorderedListOutlined,
-  ProfileOutlined,
+  RetweetOutlined,
+  SyncOutlined,
+  TableOutlined,
   OrderedListOutlined,
   ToolOutlined,
   MessageOutlined,
@@ -29,50 +31,61 @@ import {
   MergeCellsOutlined,
   AppstoreOutlined,
 } from "@ant-design/icons";
-import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import { isChineseLocale } from "@/app/utils";
-import { TOOL_REGISTRY, TOOL_KEYS, toolPathsByGroup, type ToolKey } from "@/app/lib/toolRegistry";
+import { SITE_URL, TOOL_GROUPS, TOOL_KEYS, TOOL_REGISTRY, pathOf, toolPathsByGroup, type ToolGroup, type ToolKey } from "@/app/lib/toolRegistry";
+import { feedbackHref } from "@/app/ui/navigation/config";
 
-// 子项目导航：本仓库对应的工具走相对首页 `/${locale}`，其余工具指向主站。
-// 工具集合 / 分组 / 标题全部从 TOOL_REGISTRY + i18n 派生 —— 不再硬编码、不再有
-// onlyzh 隐藏（文本类工具均已 i18n 化，应在所有语言下显示）。
-const MAIN_SITE = "https://tools.newzone.top";
-// ⚠ 每个子项目只改这一行：本仓库对应工具的 path（见 TOOL_REGISTRY）。
-const CURRENT_TOOL_PATH = "subtitle-translator";
+export interface Project {
+  /** Camel-case tool key — matches TOOL_REGISTRY entry */
+  toolKey: ToolKey;
+  /** URL slug (path segment after /{locale}/) */
+  key: string;
+  /** i18n key under tools.<toolKey>.title */
+  titleKey: string;
+  /** i18n key under tools.<toolKey>.description */
+  descriptionKey: string;
+  icon: React.ReactNode;
+}
 
-/** Per-tool icon — icons are React nodes (UI-only), so they live here, not in
- *  TOOL_REGISTRY. TS enforces one entry per ToolKey. */
-const TOOL_ICONS: Record<ToolKey, React.ReactNode> = {
-  subtitleTranslator: <VideoCameraOutlined />,
-  mdTranslator: <FileMarkdownOutlined />,
-  jsonTranslate: <TranslationOutlined />,
-  textSplitter: <ScissorOutlined />,
-  chineseConversion: <SwapOutlined />,
-  novelProcessor: <FontSizeOutlined />,
-  textToolbox: <CodeOutlined />,
-  textJoiner: <MergeCellsOutlined />,
-  braceExpander: <PartitionOutlined />,
-  textDiff: <DiffOutlined />,
-  dataBatch: <ProfileOutlined />,
-  jsonValueExtractor: <FileSearchOutlined />,
-  jsonNodeEdit: <EditOutlined />,
-  jsonValueTransformer: <FileSyncOutlined />,
-  jsonValueSwapper: <SwapOutlined />,
-  jsonNodeInserter: <NodeIndexOutlined />,
-  jsonSortClassify: <OrderedListOutlined />,
-  jsonMatchUpdate: <UnorderedListOutlined />,
-  dataParserFlare: <LinkOutlined />,
-  dataParserImgPrompt: <UnorderedListOutlined />,
+interface ExternalTool {
+  key: string;
+  icon: React.ReactNode;
+  chineseOnly?: boolean;
+  title?: string;
+  titleKey?: string;
+}
+
+const externalTools: ExternalTool[] = [
+  { key: "aishort", title: "AI Short", icon: <ExperimentOutlined /> },
+  { key: "legendtalk", titleKey: "navigation.externalTools.legendtalk", icon: <MessageOutlined /> },
+  { key: "imgprompt", titleKey: "navigation.externalTools.imgprompt", icon: <BgColorsOutlined /> },
+  { key: "learndata", titleKey: "navigation.externalTools.learndata", icon: <BookOutlined />, chineseOnly: true },
+  { key: "hub365", titleKey: "navigation.externalTools.hub365", icon: <AppstoreOutlined /> },
+];
+
+const getExternalHref = (key: string, locale: string, isChinese: boolean): string => {
+  switch (key) {
+    case "aishort":
+      if (locale === "zh") return "https://www.aishort.top/";
+      if (locale === "zh-hant") return "https://www.aishort.top/zh-Hant";
+      if (locale === "id") return "https://www.aishort.top/ind";
+      return `https://www.aishort.top/${locale}`;
+    case "chatbox":
+      return `http://chat.newzone.top/?lang=${isChinese ? "zh" : "en"}`;
+    case "imgprompt":
+      return `https://prompt.newzone.top/${locale}`;
+    case "legendtalk":
+      return `https://talk.newzone.top/${locale}`;
+    case "learndata":
+      return "https://newzone.top/";
+    case "hub365":
+      return `https://365.aishort.top/?lang=${isChinese ? "zh" : "en"}`;
+    default:
+      return "#";
+  }
 };
 
-/** path → toolKey, for looking up icon / i18n title from a category path. */
-const PATH_TO_KEY = TOOL_KEYS.reduce<Record<string, ToolKey>>((acc, k) => {
-  acc[TOOL_REGISTRY[k].path] = k;
-  return acc;
-}, {});
-
-/** UI grouping derived from TOOL_REGISTRY — single source of truth. */
 const projectCategories = {
   translate: toolPathsByGroup("translate"),
   textParser: toolPathsByGroup("textParser"),
@@ -80,133 +93,153 @@ const projectCategories = {
   dataParser: toolPathsByGroup("dataParser"),
 } as const;
 
-interface ExternalTool {
-  title?: string;
-  titleKey?: string;
-  key: string;
-  icon: React.ReactNode;
-  chineseOnly?: boolean;
-}
-
-const externalTools: ExternalTool[] = [
-  { title: "ChatGPT Shortcut", key: "aishort", icon: <ExperimentOutlined /> },
-  { title: "Legend Talk", key: "legendtalk", icon: <MessageOutlined /> },
-  { title: "IMGPrompt", key: "imgprompt", icon: <BgColorsOutlined /> },
-  { title: "LearnData 开源笔记", key: "learndata", icon: <BookOutlined />, chineseOnly: true },
-  { titleKey: "navigation.externalTools.hub365", key: "hub365", icon: <AppstoreOutlined /> },
-];
-
-const getExternalHref = (key: string, locale: string): string => {
-  switch (key) {
-    case "aishort":
-      if (locale === "zh") return "https://www.aishort.top/";
-      if (locale === "zh-hant") return "https://www.aishort.top/zh-Hant";
-      if (locale === "id") return "https://www.aishort.top/ind";
-      return `https://www.aishort.top/${locale}`;
-    case "imgprompt":
-      return `https://prompt.newzone.top/${locale}`;
-    case "legendtalk":
-      return "https://talk.newzone.top";
-    case "learndata":
-      return "https://newzone.top/";
-    case "hub365":
-      // 365 站只有中/英两语（SPA）。语言优先级 ?lang= > localStorage > 浏览器语言；显式传参让落地语言跟随本站。
-      return `https://365.aishort.top/?lang=${locale === "zh" || locale === "zh-hant" ? "zh" : "en"}`;
-    default:
-      return "#";
-  }
+const TOOL_ICONS: Record<ToolKey, React.ReactNode> = {
+  subtitleTranslator: <VideoCameraOutlined />,
+  mdTranslator: <FileMarkdownOutlined />,
+  jsonTranslate: <TranslationOutlined />,
+  textSplitter: <ScissorOutlined />,
+  chineseConversion: <RetweetOutlined />,
+  novelProcessor: <ReadOutlined />,
+  textToolbox: <CodeOutlined />,
+  textDiff: <DiffOutlined />,
+  dataBatch: <TableOutlined />,
+  textJoiner: <MergeCellsOutlined />,
+  braceExpander: <PartitionOutlined />,
+  jsonValueExtractor: <FileSearchOutlined />,
+  jsonNodeEdit: <EditOutlined />,
+  jsonValueTransformer: <FileSyncOutlined />,
+  jsonValueSwapper: <SwapOutlined />,
+  jsonNodeInserter: <NodeIndexOutlined />,
+  jsonSortClassify: <OrderedListOutlined />,
+  jsonMatchUpdate: <SyncOutlined />,
+  dataParserFlare: <LinkOutlined />,
+  dataParserImgPrompt: <UnorderedListOutlined />,
 };
 
-export const useAppMenu = () => {
+const GROUP_ICONS: Record<ToolGroup | "otherTools", React.ReactNode> = {
+  translate: <GlobalOutlined aria-hidden />,
+  textParser: <FileTextOutlined aria-hidden />,
+  jsonParser: <DatabaseOutlined aria-hidden />,
+  dataParser: <FileSearchOutlined aria-hidden />,
+  otherTools: <ToolOutlined aria-hidden />,
+};
+
+/** 核心翻译套件展示的格式微标签 */
+export const TOOL_TAGS: Partial<Record<ToolKey, readonly string[]>> = {
+  subtitleTranslator: ["SRT", "ASS", "VTT", "LRC"],
+  mdTranslator: ["Markdown", "MDX", "Code"],
+  jsonTranslate: ["i18n", "JSONPath", "Batch"],
+};
+
+/** 跨语种格式/用途检索词，供首页过滤与 ⌘K 命令面板命中文件后缀与常见别名 */
+export const TOOL_KEYWORDS = {
+  subtitleTranslator: ["srt", "ass", "ssa", "vtt", "sbv", "lrc", "subtitle", "video", "bilingual"],
+  mdTranslator: ["markdown", "md", "mdx", "docs", "hugo", "docusaurus", "frontmatter"],
+  jsonTranslate: ["json", "i18n", "locale", "jsonpath", "yaml", "translate"],
+  textSplitter: ["split", "chunk", "prompt", "ai", "token", "slice"],
+  textJoiner: ["join", "merge", "csv", "sql", "json", "template", "columns"],
+  braceExpander: ["brace", "bash", "expand", "range", "generate", "batch"],
+  textDiff: ["diff", "compare", "csv", "ini", "patch", "side-by-side"],
+  chineseConversion: ["opencc", "simplified", "traditional", "tw", "hk", "kanji", "zh"],
+  novelProcessor: ["novel", "txt", "ebook", "gbk", "chapter", "typeset", "shuzhai"],
+  textToolbox: ["regex", "regexp", "sort", "dedupe", "unique", "filter", "replace", "trim", "case"],
+  dataBatch: ["excel", "xlsx", "csv", "dedupe", "column", "batch", "table"],
+  jsonValueExtractor: ["json", "jsonpath", "extract", "field", "pick"],
+  jsonNodeEdit: ["json", "node", "edit", "prefix", "suffix", "replace"],
+  jsonValueTransformer: ["json", "map", "transform", "migrate", "jsonpath"],
+  jsonValueSwapper: ["json", "swap", "exchange", "fields"],
+  jsonNodeInserter: ["json", "insert", "add", "node"],
+  jsonSortClassify: ["json", "sort", "group", "classify", "order"],
+  jsonMatchUpdate: ["json", "match", "update", "merge", "lookup"],
+  dataParserFlare: ["flare", "yaml", "bookmark", "bookmarks", "html"],
+  dataParserImgPrompt: ["imgprompt", "prompt", "midjourney", "stable diffusion", "json"],
+} as const satisfies Record<ToolKey, readonly string[]>;
+
+export const projects: Project[] = TOOL_KEYS.map((toolKey) => ({
+  toolKey,
+  key: TOOL_REGISTRY[toolKey].path,
+  titleKey: `tools.${toolKey}.title`,
+  descriptionKey: `tools.${toolKey}.description`,
+  icon: TOOL_ICONS[toolKey],
+}));
+
+const projectsMap = projects.reduce((acc: Record<string, Project>, project) => {
+  acc[project.key] = project;
+  return acc;
+}, {});
+
+export interface NavGroupItem {
+  key: string;
+  href: string;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  external?: boolean;
+}
+
+export interface NavGroup {
+  key: ToolGroup | "otherTools";
+  label: string;
+  icon: React.ReactNode;
+  items: NavGroupItem[];
+}
+
+export function toolHref(locale: string, toolKey: ToolKey, standaloneTool?: ToolKey): string {
+  const home = `/${locale}`;
+  if (toolKey === standaloneTool) return home;
+  return `${standaloneTool ? SITE_URL : ""}${home}/${pathOf(toolKey)}`;
+}
+
+export const useNavGroups = (standaloneTool?: ToolKey): NavGroup[] => {
   const t = useTranslations();
   const locale = useLocale();
   const isChinese = isChineseLocale(locale);
 
-  // 当前工具 → 相对首页；其它工具 → 主站。所有工具均已 i18n，无 onlyzh 隐藏。
-  const createMenuItem = (path: string) => {
-    const toolKey = PATH_TO_KEY[path];
-    if (!toolKey) return null;
-    const href = path === CURRENT_TOOL_PATH ? `/${locale}` : `${MAIN_SITE}/${locale}/${path}`;
-    return {
-      label: (
-        <Link href={href} prefetch={false}>
-          {t(`tools.${toolKey}.title`)}
-        </Link>
-      ),
-      key: path,
-      icon: TOOL_ICONS[toolKey],
-    };
-  };
+  const buildToolItems = (keys: readonly string[]): NavGroupItem[] =>
+    keys
+      .map((slug) => projectsMap[slug])
+      .filter((p): p is Project => p !== undefined && p.toolKey !== standaloneTool)
+      .map((p) => ({
+        key: p.key,
+        href: toolHref(locale, p.toolKey, standaloneTool),
+        title: t(p.titleKey),
+        description: t(p.descriptionKey),
+        icon: p.icon,
+      }));
 
-  // 当前工具是首页/品牌入口，不在分组里重复列出。
-  const generateCategoryItems = (paths: readonly string[]) => paths.filter((p) => p !== CURRENT_TOOL_PATH).map(createMenuItem).filter(Boolean);
-
-  const createExternalToolItem = (tool: ExternalTool) => {
-    if (tool.chineseOnly && !isChinese) return null;
-    return {
-      label: (
-        <a href={getExternalHref(tool.key, locale)} target="_blank" rel="noopener noreferrer">
-          {tool.titleKey ? t(tool.titleKey) : tool.title}
-        </a>
-      ),
-      key: tool.key,
-      icon: tool.icon,
-    };
-  };
-
-  const otherToolsItems = externalTools.map(createExternalToolItem).filter(Boolean);
-
-  const currentToolKey = PATH_TO_KEY[CURRENT_TOOL_PATH];
-
-  // aria-hidden on every group icon: antd renders a submenu title as a
-  // div[role=menuitem] with no aria-label, so its accessible name is computed
-  // from its contents — the icon's built-in English glyph name landed in front of
-  // the translated label on every page ("global أدوات الترجمة"). The label already
-  // names the item; the icon is decoration.
-  const menuItems = [
+  const otherItems: NavGroupItem[] = [
+    ...externalTools
+      .filter((tool) => !tool.chineseOnly || isChinese)
+      .map((tool) => ({
+        key: tool.key,
+        href: getExternalHref(tool.key, locale, isChinese),
+        title: tool.titleKey ? t(tool.titleKey) : (tool.title ?? tool.key),
+        description: "",
+        icon: tool.icon,
+        external: true,
+      })),
     {
-      label: <Link href={`/${locale}`}>{currentToolKey ? t(`tools.${currentToolKey}.title`) : t("navigation.home")}</Link>,
-      key: "home",
-      // 首位是品牌/首页位（主仓那格放 `tools.` 词标），带图标与纯文字的分组项分层。
-      // ⚠ 别改成纯图标：省下的宽度不够让最长的俄文菜单不折叠，却丢掉单工具站
-      //   唯一说明「这是什么站」的地方。
-      icon: currentToolKey ? TOOL_ICONS[currentToolKey] : undefined,
-    },
-    {
-      label: t("navigation.translate"),
-      key: "translate",
-      icon: <GlobalOutlined aria-hidden />,
-      children: generateCategoryItems(projectCategories.translate),
-    },
-    {
-      label: t("navigation.textParser"),
-      key: "textParser",
-      icon: <FileTextOutlined aria-hidden />,
-      children: generateCategoryItems(projectCategories.textParser),
-    },
-    {
-      label: t("navigation.jsonParser"),
-      key: "jsonParser",
-      icon: <DatabaseOutlined aria-hidden />,
-      children: generateCategoryItems(projectCategories.jsonParser),
-    },
-    {
-      label: t("navigation.dataParser"),
-      key: "dataParser",
-      icon: <FileSearchOutlined aria-hidden />,
-      children: generateCategoryItems(projectCategories.dataParser),
-    },
-    {
-      label: t("navigation.otherTools"),
-      key: "otherTools",
-      icon: <ToolOutlined aria-hidden />,
-      children: otherToolsItems,
-    },
-    {
-      label: <Link href={`${MAIN_SITE}/${locale}/feedback`}>{t("feedback.feedback1")}</Link>,
       key: "feedback",
+      href: feedbackHref(locale, Boolean(standaloneTool)),
+      title: t("feedback.feedback1"),
+      description: "",
+      icon: <MessageOutlined />,
+      external: false,
     },
   ];
 
-  return menuItems;
+  return [
+    ...TOOL_GROUPS.map((group) => ({
+      key: group,
+      label: t(`navigation.${group}`),
+      icon: GROUP_ICONS[group],
+      items: buildToolItems(projectCategories[group]),
+    })).filter((group) => group.items.length > 0),
+    {
+      key: "otherTools",
+      label: t("navigation.otherTools"),
+      icon: GROUP_ICONS.otherTools,
+      items: otherItems,
+    },
+  ];
 };

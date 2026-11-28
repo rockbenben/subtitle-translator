@@ -15,7 +15,7 @@
     "presetEmptyHint": "尚無術語表，點 + 新增",
     "presetNew": "新增術語表",
     "presetRename": "重新命名",
-    "presetDelete": "刪除",
+    "presetDelete": "刪除術語表",
     "presetDeleteConfirm": "確定刪除此術語表？",
     "presetNamePlaceholder": "術語表名稱（如：劇名 / 專案名）",
     "edit": "編輯詞條",
@@ -47,16 +47,30 @@
     "fileReadFailed": "讀取檔案失敗",
     "unrecognizedLangCodes": "無法識別的語言代碼：{codes}",
     "ignoredLangCodes": "已忽略無法識別的語言代碼：{codes}",
+    "ignoredSourceLangCodes": "已忽略與源語言相同的目標語言代碼：{codes}",
     "partialExportFailed": "部分語言匯出失敗：{items}",
     "userGuide": "使用說明",
-    "apiKeyPrivacy": "只儲存在此瀏覽器，不會同步到伺服器。",
-    "dragAndDropText": "點擊或將檔案拖拽至此上傳",
+    "apiKeyPrivacy": "儲存在此瀏覽器，並隨請求送往所選服務。使用內建代理或自訂中繼時，中繼端也會收到金鑰和待翻譯文字。",
+    "dragAndDropText": "點選或拖入檔案",
+    "dropFilesHere": "將檔案拖到這裡",
+    "uploadFile": "上傳檔案",
     "supportedFormats": "支援的格式：",
+    "unsupportedFileFormat": "不支援的檔案格式：{files}（支援的格式：{formats}）",
     "configuration": "配置選項",
     "operation": "操作",
     "optional": "可選",
     "pleaseWait": "請稍等…",
-    "pasteUploadContent": "或在此輸入、貼上文字",
+    "batchProcessing": "正在處理第 {current}/{total} 個：{fileName}",
+    "batchResult": "批次處理完成，已輸出 {exported}/{total} 個檔案。",
+    "browserDownloadRequested": "已交由瀏覽器下載：{fileName}",
+    "emptyResult": "處理完成，結果為空。",
+    "loadExample": "填入範例",
+    "fileEncoding": "檔案編碼",
+    "resetDefaults": "恢復預設",
+    "selectPreset": "選擇預設",
+    "lineCount": "{count} 行",
+    "apiKey": "API 金鑰",
+    "pasteUploadContent": "輸入或貼上文字，也可拖入檔案",
     "example": "示例",
     "sourceLanguage": "源語言",
     "targetLanguage": "目標語言",
@@ -72,7 +86,7 @@
     "dismiss": "關閉",
     "translationAPI": "翻譯 API",
     "enter": "請輸入",
-    "getApiKey": "獲取 API Key",
+    "getApiKey": "獲取 API 金鑰",
     "charLabel": "字元",
     "lineLabel": "行",
     "advancedSettings": "進階設定",
@@ -118,7 +132,7 @@
     "sameLanguageTarget": "源語言與目標語言相同，已自動調整目標語言為",
     "sameLanguageSource": "源語言與目標語言相同，已自動調整源語言為",
     "enterApiKey": "請輸入 API 金鑰或切換至免費 API。",
-    "enterApiUrl": "請在「更多 Provider 設定」中配置介面位址。",
+    "enterApiUrl": "請在「翻譯服務設定」中配置介面位址。",
     "serviceUnavailable": "{service} 暫時連不上：請檢查網路與服務位址是否可用，稍後再試，或換一個翻譯服務。",
     "serviceUnavailableSwitched": "{service} 暫時連不上，已自動切換到 {fallback}。如需繼續使用原服務，請檢查後在設定中切回。",
     "noFileUploaded": "請先上傳需要處理的檔案。",
@@ -126,13 +140,15 @@
     "noSourceText": "請輸入或貼上文字內容。",
     "textExtracted": "已提取文字，",
     "sourceArea": "輸入區",
-    "resultArea": "結果區",
     "translationMode": "翻譯模式",
     "textProcessed": "處理完成",
     "updateCount": "已更新條目數",
     "startProcess": "開始處理",
-    "result": "處理結果",
+    "result": "結果",
     "exportSettingTooltip": "匯出設定到檔案",
+    "exportSettingsShare": "匯出可分享的設定",
+    "exportSettingsBackup": "備份設定（含憑證）",
+    "exportSettingsBackupWarning": "此檔案以明文包含 API 金鑰與連線設定。請保存在私密位置。",
     "importSettingTooltip": "從檔案匯入設定",
     "exportSettingSuccess": "設定已匯出",
     "exportSettingError": "匯出失敗，請重試",
@@ -143,6 +159,13 @@
     "removeCharsAfterTranslationTooltip": "翻譯完成後自動移除指定字元（多個用空格分隔）",
     "search": "搜尋",
     "noMatches": "沒有匹配的工具",
+    "selectAllSupported": "全選可用（{count}）",
+    "zipMultiLanguage": "打包為 ZIP 下載",
+    "zipMultiLanguageTooltip": "多語言模式下把本檔案的全部譯文打成一個 zip，避免瀏覽器攔截連續多個下載；每個來源檔案一個 zip。",
+    "zipExported": "已匯出 ZIP：{fileName}（{count} 個檔案）",
+    "zipExportedToFolder": "已儲存到 {dir}：{fileName}（ZIP，{count} 個檔案）",
+    "zipTooLarge": "預計產物約 {size} MB，超過 {limit} MB 的打包上限，已改為逐檔下載。瀏覽器可能攔截連續下載，請允許本頁下載多個檔案，或設定匯出目錄。",
+    "zipExportFailed": "ZIP 匯出失敗：{error}",
     "clearAll": "清空",
     "cancel": "取消",
     "apply": "套用",
@@ -156,7 +179,7 @@
     "requestTimeoutSec": "超時時間",
     "requestTimeoutSecTooltip": "單次請求的最大等待時間（秒）。LLM 思考耗時較長，建議 180 秒以上",
     "customExportFilename": "匯出檔案名稱格式",
-    "customExportFilenameTooltip": "'{'name'}' = 原始檔案名稱, '{'lang'}' = 語言, '{'ext'}' = 副檔名, '{'date'}' = 日期, '{'time'}' = 時間；多語言模式會自動加 '{'lang'}' 防止檔名衝突",
+    "customExportFilenameTooltip": "'{'name'}' = 原始檔案名稱, '{'lang'}' = 語言代碼, '{'langName'}' = 語言名稱 (空格和括號會變成底線), '{'ext'}' = 副檔名, '{'date'}' = 日期, '{'time'}' = 時間；多語言模式會自動加 '{'lang'}' 防止檔名衝突。語言名稱不是標準語言碼，媒體伺服器可能無法自動辨識；需要辨識時請用 '{'lang'}'。",
     "partialFailureTitle": "翻譯失敗 {count} 行",
     "partialFailureDesc": "這些行保留了原文，檔案結構完整。重試只重發它們，其餘走快取。",
     "partialFailureWhy": "免費與自建服務尤其容易碰到，通常不是你的設定問題。",
@@ -176,7 +199,7 @@
     "apiStatusFailed": "連線失敗",
     "apiStatusTimeout": "連線逾時",
     "testConnection": "測試連線",
-    "moreProviderSettings": "更多 Provider 設定",
+    "translationServiceSettings": "翻譯服務設定",
     "fileExported": "已匯出檔案：{fileName}",
     "exportFailed": "匯出檔案失敗：{fileName}",
     "exportedToFolder": "已儲存到 {dir}：{fileName}",
@@ -213,14 +236,12 @@
     "errorHint429": "請求過於頻繁，請稍後重試",
     "errorHint456": "本期翻譯配額已用盡",
     "errorHint5xx": "伺服器錯誤，請稍後重試",
-    "errorHintRelay": "網路錯誤（可能是 CORS 限制），請在「更多 Provider 設定」中開啟「中轉 API」",
-    "errorHintRelay403": "介面回傳 403 禁止存取，請在「更多 Provider 設定」中開啟「中轉 API」",
+    "errorHintRelay": "網路錯誤（可能是 CORS 限制），請在「翻譯服務設定」中開啟「中轉 API」",
+    "errorHintRelay403": "介面回傳 403 禁止存取，請在「翻譯服務設定」中開啟「中轉 API」",
     "errorHintCors": "無法連線到該位址：請檢查位址是否正確，並確認服務已允許跨來源（CORS）。自建閘道與本機模型需要自行開啟，或改用你自己的中轉 API",
-    "errorHintGeminiKey": "無法連線 Gemini：請先檢查網路（部分網路環境無法直連 Google 服務）。若網路正常，則可能是 Google 自 2026-06-19 起拒絕「無限制 API Key」——請在 AI Studio 重新產生金鑰（預設已限制），或在 Google Cloud 主控台為舊金鑰新增 Gemini API 限制",
+    "errorHintGeminiKey": "無法連線 Gemini：請先檢查網路（部分網路環境無法直連 Google 服務）。若網路正常，則可能是 Google 自 2026-06-19 起拒絕「無限制 API 金鑰」——請在 AI Studio 重新產生金鑰（預設已限制），或在 Google Cloud 主控台為舊金鑰新增 Gemini API 限制",
     "rateLimitCooldown": "請求過於頻繁，已自動暫停片刻後重試",
     "faqHeading": "常見問題",
-    "homeIndexEyebrow": "工具索引",
-    "homeCategoryEyebrow": "{n} 個分類",
     "openNavigation": "打開導覽",
     "goHome": "返回首頁",
     "primaryNav": "主導覽",
@@ -232,7 +253,56 @@
     "selectLanguage": "選擇語言",
     "noMatchFound": "無匹配結果",
     "backToTop": "回到頂端",
-    "exportOptions": "匯出選項"
+    "exportOptions": "匯出選項",
+    "searchToolsPlaceholder": "搜尋工具或格式（如 SRT、Markdown、JSON）…",
+    "quickJump": "快速跳轉",
+    "recentTools": "最近使用",
+    "pinnedTools": "已收藏",
+    "pinTool": "收藏工具",
+    "unpinTool": "取消收藏",
+    "featuredTranslation": "AI 翻譯",
+    "trustOpenSource": "免費開源",
+    "trustLocalFirst": "純本地處理",
+    "trustMultiEngine": "30+ AI 引擎",
+    "footerTagline": "免費開源 · 本機優先",
+    "commandPaletteHint": "↑↓ 選擇 · Enter 開啟 · Esc 關閉",
+    "progressProbing": "連線檢測中…",
+    "progressRateLimited": "限流冷卻中…",
+    "resumeTranslation": "繼續翻譯",
+    "retranslate": "重新翻譯",
+    "translationTimings": "翻譯耗時明細",
+    "translationElapsed": "{seconds, number} 秒",
+    "serverSelectedModel": "由伺服器選擇的模型",
+    "translationHistory": "翻譯歷史",
+    "translationHistoryUnsaved": "未儲存",
+    "translationHistoryRetrySave": "重試儲存",
+    "translationHistoryExport": "匯出歷史",
+    "translationHistoryImport": "匯入歷史",
+    "translationHistoryImportInvalid": "請選擇目前工具匯出的翻譯歷史 JSON。",
+    "translationHistoryImportResult": "已匯入 {added} 筆，略過 {skipped} 筆重複記錄。",
+    "translationHistoryLocal": "歷史記錄儲存在目前的瀏覽器。",
+    "translationHistoryEmpty": "還沒有翻譯記錄。",
+    "translationHistoryUnavailable": "無法存取翻譯歷史。",
+    "translationHistoryFileLanguage": "檔案與目標語言",
+    "translationHistoryRun": "比較記錄 {number}",
+    "translationHistoryRemove": "刪除這筆翻譯記錄？",
+    "translationHistoryCount": "{count} 筆",
+    "translationHistorySearch": "搜尋檔案名稱、語言或模型…",
+    "translationHistoryFilterAll": "全部",
+    "translationHistoryFilterComparable": "可比較",
+    "translationHistoryRunCount": "{count} 次",
+    "translationHistoryViewSingle": "檢視",
+    "translationHistoryViewCompare": "並排",
+    "translationHistoryViewDiff": "差異",
+    "translationHistorySwap": "互換比較項目",
+    "translationHistoryDiffOnlyChanges": "僅看差異",
+    "translationHistoryDiffIdentical": "兩份譯文完全一致",
+    "translationHistoryDiffTooLarge": "內容差異過大，無法即時標示差異。",
+    "translationHistoryDiffCollapsed": "已折疊 {count} 行相同內容",
+    "translationHistoryClearConfirm": "清空目前工具的全部翻譯歷史？此操作無法復原。",
+    "translationHistoryCleared": "已清空翻譯歷史",
+    "translationHistoryBackToList": "返回記錄列表",
+    "batchFilesExported": "已匯出 {count} 個檔案"
   },
   "SubtitleTranslator": {
     "clientDescription": "上傳字幕檔案或貼上內容，選擇目標語言即可快速翻譯。支援批次處理，自動保留時間軸。",
@@ -248,7 +318,7 @@
     "bilingualFormatTooltip": "ASS：原文與譯文可分別設定字體/顏色樣式。SRT：純文字，原文與譯文疊在同一時間段。",
     "translationFirst": "譯文在上",
     "originalFirst": "譯文在下",
-    "unsupportedSub": "無法識別字幕格式，請確保檔案為 SRT、ASS、VTT、SBV 或 LRC 格式。",
+    "unsupportedSub": "無法識別字幕格式，請確保檔案為 SRT、ASS、SSA、VTT、SBV 或 LRC 格式。",
     "noFileUploaded": "請先上傳字幕檔案。",
     "noSourceText": "請上傳字幕檔案或貼上文字。",
     "noExtractedText": "未提取到字幕內容，請檢查檔案格式。",
@@ -259,6 +329,7 @@
     "reviewColTarget": "譯文",
     "reviewApplyDownload": "套用並下載",
     "reviewDownloaded": "已下載校對後字幕",
+    "reviewApplyFirst": "校對修改尚未套用，請先點「套用並下載」。",
     "assStyleButton": "ASS 樣式",
     "assStyleTooltip": "自訂雙語 ASS 字幕的字體、字號、顏色與位置",
     "assNativeModeSource": "沿用原樣式",
@@ -267,8 +338,11 @@
     "assStyleTitle": "ASS 樣式設定",
     "assPresetLabel": "預設",
     "assPresetDefault": "預設值",
+    "assPresetBilingual": "雙色字幕",
     "assPresetLarge": "大字號",
     "assPresetCinematic": "電影感",
+    "assPresetAnime": "番劇藍邊",
+    "assPresetStreaming": "串流柔影",
     "assPresetBoxed": "底框",
     "assPresetCustom": "自訂",
     "assGlobalGroup": "全域",
@@ -304,7 +378,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "拉丁 / 西里爾 / 希臘"
-    }
+    },
+    "subtitleCueCount": "{count} 條字幕",
+    "outputModeLabel": "輸出模式",
+    "bilingualOrderLabel": "雙語順序",
+    "bilingualFormatLabel": "雙語格式",
+    "assNativeModeLabel": "原生 ASS 樣式",
+    "reviewSearchPlaceholder": "搜尋原文或譯文…",
+    "reviewEditedCount": "已修改 {count} 條",
+    "reviewOnlyEdited": "僅看已修改 ({count})",
+    "reviewResetRow": "還原此行",
+    "liveJumpLatest": "回到底部",
+    "viewRawSubtitle": "字幕源碼",
+    "liveCollapse": "收合",
+    "liveExpand": "展開"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "已恢復預設配置",
@@ -314,7 +401,6 @@
     "resetCache": "清除快取",
     "resetCacheSuccess": "翻譯快取已清除",
     "resetCacheFail": "清除翻譯快取失敗",
-    "resetConfig": "恢復預設",
     "testConfig": "測試 API",
     "testConfigTooltip": "驗證目前 API 配置是否可用",
     "testConfigSuccess": "API 配置正常",
@@ -325,6 +411,8 @@
     "deeplxUrlExtra": "選填，留空使用我們提供的公共伺服器",
     "urlOptionalExtra": "選填，留空使用預設接口位址",
     "customApiHelp": "可填入任何 OpenAI 相容 API 的端點，包括本地 Ollama / LM Studio / vLLM 以及 Together AI / Fireworks AI 等雲服務。",
+    "opencodeConsoleHelp": "Console 與 OpenCode Go 是同一個 OpenCode 帳號下的兩種付費方式，API key 通用：這裡按用量從餘額扣費，Go 是按月訂閱。兩邊可選的模型也不一樣。",
+    "opencodeGoHelp": "Go 與 OpenCode Console 是同一個 OpenCode 帳號下的兩種付費方式，API key 通用：這裡是按月訂閱的額度，Console 按用量從餘額扣費。兩邊可選的模型也不一樣。",
     "urlAutoCompleted": "URL 已自動補全",
     "modelExtra": "LLM 模型名稱，請參考 API 文件選擇可用模型",
     "temperatureExtra": "採樣溫度（0-2）：數值越高輸出越隨機，越低輸出越確定。建議值：0.2-0.8",
@@ -348,7 +436,7 @@
     "delayTime": "延遲時間",
     "delayTimeExtra": "兩次請求之間的等待時間。頻繁被限流時調大它降速",
     "useRelay": "中轉 API",
-    "useRelayTooltip": "如遇到 CORS 或 403 錯誤，請開啟中轉 API。開啟後請求先經中轉再到服務商 —— 它只轉發不留存。",
+    "useRelayTooltip": "啟用後，翻譯請求會先傳往中繼端，再送往服務商。",
     "useRelayCustomUrl": "已填自訂介面位址：公共中轉只轉發它已宣告的位址，因此該位址不會送往公共中轉，請求直連過去。若要經中轉，請打開開關並在下方填寫自建中轉位址。",
     "useRelayLocalOnly": "本地或內網位址只有本機能存取，中轉無法到達 —— 開關對目前位址無效，請求始終直連。",
     "relayBase": "中轉位址",
@@ -357,7 +445,6 @@
     "reasoningEffort": "推理強度",
     "reasoningEffortExtra": "Off 關閉思考（預設）；開啟後通常更準確，但更慢、更耗 token。自訂模型還有 Auto = 跟隨模型自帶預設，僅當 Off 導致介面報錯時改用。",
     "reasoningEffortNoOff": "此服務不支援關閉思考——Min 送出它的最低檔，仍會推理、仍會計費。調高通常更準確，但更慢、更耗 token。自訂模型還有 Auto = 跟隨模型自帶預設。",
-    "presetSelect": "選擇預設",
     "presetSave": "另存為新預設",
     "presetDelete": "刪除目前預設",
     "presetNamePlaceholder": "預設名稱（如：影視字幕 / 技術文件）",
@@ -376,44 +463,39 @@
     "selectService": "選擇翻譯服務",
     "configuredServices": "已配置",
     "showCodingPlans": "顯示訂閱套餐節點",
-    "showCodingPlansHelp": "這些是訂閱套餐專屬端點（火山方舟 Coding Plan、阿里百煉 Token Plan）。官方文件指出：僅限在 AI 程式設計工具中互動式使用，在允許範圍之外使用對應的 Base URL 和 API Key 可能被識別為濫用，導致訂閱停用，或帳號 / API Key 被封鎖。請確認瞭解風險後再開啟。",
+    "showCodingPlansHelp": "這些是訂閱套餐專屬端點（火山方舟 Coding Plan、阿里百煉 Token Plan）。官方文件指出：僅限在 AI 程式設計工具中互動式使用，在允許範圍之外使用對應的 Base URL 和 API 金鑰可能被識別為濫用，導致訂閱停用，或帳號 / API 金鑰被封鎖。請確認瞭解風險後再開啟。",
     "globalPrompts": "LLM 提示詞（全域）",
     "globalPromptsExtra": "所有 LLM 服務共用這組提示詞，切換服務不會重置",
     "credentialsGroup": "憑證",
-    "modelGroup": "模型",
     "callParamsGroup": "呼叫參數",
-    "temperature": "取樣溫度"
+    "temperature": "取樣溫度",
+    "serviceConfigTab": "服務設定",
+    "searchProviders": "搜尋服務商…",
+    "filterAll": "全部",
+    "noMatchingProviders": "找不到符合的服務商"
   },
   "tools": {
     "subtitleTranslator": {
       "title": "字幕翻譯器",
-      "description": "批次翻譯 SRT、ASS、VTT、SBV、LRC 字幕，支援 120+ 語言",
+      "description": "批次翻譯 SRT、ASS、SSA、VTT、SBV、LRC 字幕，支援 130+ 語言",
       "metaTitle": "字幕翻譯器 - SRT/ASS/VTT/SBV/LRC 批次 AI 翻譯與雙語字幕產生",
-      "metaDescription": "AI 字幕翻譯，SRT/ASS/VTT/SBV/LRC 批次互轉，接入 DeepSeek、Claude、GPT 等 30+ 引擎，保留時間軸一鍵匯出雙語字幕。",
+      "metaDescription": "AI 字幕翻譯，SRT/ASS/SSA/VTT/SBV/LRC 批次互轉，接入 DeepSeek、Claude、GPT 等 30+ 引擎，保留時間軸一鍵匯出雙語字幕。",
       "faq": [
         {
-          "q": "支援哪些字幕格式？SRT、ASS、VTT、SBV、LRC 都能翻譯嗎？",
-          "a": "支援 SRT、ASS、VTT、SBV、LRC 五種格式。SRT/VTT 適配 YouTube、B 站、HTML5 播放器（YouTube 用 yt-dlp 匯出、B 站在創作中心下載）；ASS/SSA 適配 Aegisub 與動漫字幕組，行首位置標籤（如 \\\\an8）翻譯後自動還原；SBV 適配 YouTube 字幕後台（創作者字幕編輯器的匯出格式）；LRC 適配音樂歌詞檔案。檔案編碼（UTF-8/UTF-16/GBK/Shift-JIS）透過 jschardet 自動識別。複雜的 ASS 行內特效標籤（顏色、動畫、卡拉 OK）會被簡化。"
+          "q": "SRT 怎麼翻成中英雙語並保留時間軸？",
+          "a": "選擇「雙語」與目標語言，再匯出 SRT。原文和譯文會依原始時間段出現在同一則字幕中。若要發布到 YouTube，可將 SRT 上傳至 YouTube Studio。"
         },
         {
-          "q": "字幕翻譯用機器翻譯還是 AI 翻譯？哪個品質好、哪個便宜？",
-          "a": "便宜選機器翻譯，高品質選 AI 大模型。機器翻譯（MT）便宜或免費但對白語感平庸：Google 免費版零成本（長文字會被截斷）、DeepL 歐洲語言頂尖、Qwen-MT 和 Azure Translate 同屬此類。AI 大模型（LLM）按 token 計費但譯文明顯更自然——性價比首選 DeepSeek（整季劇集大批次首選）；口語化品質首選 Claude Sonnet 或 GPT-6；超長字幕用 Gemini 的 1M token 上下文。引擎設定在 [JSON 翻譯](../json-translate)、[Markdown 翻譯](../md-translator) 間共享。"
-        },
-        {
-          "q": "怎麼做 B 站、YouTube 的中英雙語字幕？能用於語言學習嗎？",
-          "a": "選擇「雙語」匯出模式，譯文位置可選在原文上方（學英語推薦）或下方（看外語劇推薦）。匯出 ASS 格式可為原文和譯文設定不同顏色、字體大小和位置，直接上傳至 B 站字幕系統或 YouTube 社區字幕，Premiere/DaVinci Resolve 也可直接嵌入。"
-        },
-        {
-          "q": "一次能批次翻譯幾個字幕檔案？整季劇集怎麼處理？",
-          "a": "支援批次上傳整季字幕同時翻譯，檔案數無硬上限（實際受翻譯引擎並發限制和 API 配額影響）。每個檔案獨立翻譯並獨立快取（IndexedDB），中途重新整理頁面已譯檔案不會遺失。劇集若有統一術語（人名、地名、專有名詞），建議在「系統提示詞」裡寫一份術語表，所有檔案共享同一份上下文，保證全季譯名一致。"
+          "q": "支援哪些字幕格式？SRT、ASS、SSA、VTT、SBV、LRC 都能翻譯嗎？",
+          "a": "支援 SRT、ASS、SSA、VTT、SBV、LRC 六種格式。SRT/VTT 適配 YouTube、B 站、HTML5 播放器（YouTube 用 yt-dlp 匯出、B 站在創作中心下載）；ASS/SSA 適配 Aegisub 與動漫字幕組，行首位置標籤（如 \\\\an8）翻譯後自動還原；SBV 適配 YouTube 字幕後台（創作者字幕編輯器的匯出格式）；LRC 適配音樂歌詞檔案。檔案編碼（UTF-8/UTF-16/GBK/Shift-JIS）透過 jschardet 自動識別。複雜的 ASS 行內特效標籤（顏色、動畫、卡拉 OK）會被簡化。"
         },
         {
           "q": "字幕裡的人名、品牌名、專有名詞怎麼保持原文不被亂譯？",
-          "a": "在「系統提示詞」裡寫一份術語保留表，AI 大模型引擎都會遵循。例如：「保持原文：iPhone、OpenAI、Premiere、人名 John Smith」。劇集翻譯尤其推薦——整季對白共享同一份術語詞典，避免「駭客任務」第 1 集叫這個、第 8 集變那個。機器翻譯（Google、DeepL、Qwen-MT）不支援 prompt 自訂，需要人工後處理。"
+          "a": "啟用術語表。詞條按目標語言分組：在上方切換語言進行編輯，翻譯時只套用目前目標語言的詞條。新增詞條後，原文詞在翻譯時會自動採用指定譯法，無需寫進系統提示詞"
         },
         {
-          "q": "怎麼把 SRT 轉成 VTT 或 ASS？需要單獨的字幕格式轉換器嗎？",
-          "a": "不需要。在翻譯流程中選擇目標語言和匯出格式即可一鍵互轉：SRT ↔ VTT、SRT/VTT → ASS、雙語 ASS/SRT 均支援。VTT 轉 SRT 時自動處理 <c.classname> 內聯標籤和 <00:00:06.040> 卡拉 OK 時間戳；轉 ASS 會保留 \\\\an8 等位置標籤並套用預設樣式。注意：來源語言和目標語言相同時會被自動禁止，目前格式轉換需要綁定一次實際翻譯。"
+          "q": "支援哪些字幕輸出格式？",
+          "a": "來源為 SRT 或 VTT 時，雙語字幕可匯出為 ASS 或 SRT。僅譯文會保留來源格式。"
         },
         {
           "q": "能不能把字幕轉成純文字劇本？或者只匯出部分臺詞？",
@@ -421,16 +503,16 @@
         },
         {
           "q": "翻譯後字幕時間軸對不上或出現亂碼（□□□）怎麼辦？",
-          "a": "工具只翻譯文字，時間軸完整保留不做任何修改。如翻譯後時間對不上，通常是源檔案幀率與目標影片不一致（23.976 vs 25 fps）所致，需用 Aegisub 或 Subtitle Edit 調整。亂碼問題：工具通過 jschardet 自動識別 UTF-8/UTF-16/GBK/Shift-JIS 等編碼，識別失敗會回退到 UTF-8，此時請先用 Notepad++ 或 VS Code 另存為 UTF-8 再上傳。"
+          "a": "匯出沿用來源字幕的時間段，並可能將時間碼標準化。轉為 ASS 時，時間碼精確到百分之一秒。若無法辨識檔案編碼，請另存為 UTF-8 後重試。"
         },
         {
           "q": "字幕翻譯會上傳到伺服器嗎？隱私安全嗎？",
-          "a": "完全前端處理：字幕檔案讀取、解析、翻譯請求都在瀏覽器內完成，原文不經過我們的伺服器儲存。LLM 引擎的請求直接從你的瀏覽器發往你設定的 API 端點（OpenAI、DeepSeek 等），API Key 僅儲存在本地 localStorage。翻譯快取使用瀏覽器 IndexedDB，關閉頁面也保留，下次翻譯同樣內容直接命中快取。開源程式碼可在 GitHub 審查（rockbenben/subtitle-translator）。"
+          "a": "檔案讀取與解析在瀏覽器內完成。字幕文字與所需的 API 金鑰會傳往所選服務。若使用內建代理或自訂中繼，中繼端也會收到這些資料。翻譯快取存放在瀏覽器的 IndexedDB。"
         }
       ],
       "features": [
-        "支援 SRT、ASS、VTT、SBV、LRC 五種字幕格式，ASS 位置標籤（\\\\an8 等）翻譯後保留",
-        "時間軸零修改（僅翻譯文字，時間碼原樣保留）",
+        "支援 SRT、ASS、SSA、VTT、SBV、LRC 六種字幕格式，ASS 位置標籤（\\\\an8 等）翻譯後保留",
+        "依來源字幕的時間段匯出",
         "UTF-8/UTF-16/GBK 編碼自動偵測",
         "雙語字幕譯文位置可選（上方學習 / 下方觀看）",
         "30+ 翻譯引擎：Google 免費、DeepSeek、Claude、GPT、Gemini、DeepL、Qwen-MT",
@@ -439,7 +521,7 @@
     },
     "jsonTranslate": {
       "title": "JSON 多語言翻譯",
-      "description": "批次翻譯 i18n 語言包，支援 JSONPath 匹配和鍵名映射"
+      "description": "批次翻譯 i18n 語言包，支援 JSONPath 匹配和欄位映射"
     },
     "mdTranslator": {
       "title": "Markdown 翻譯",
@@ -463,7 +545,7 @@
     },
     "dataBatch": {
       "title": "資料批處理",
-      "description": "Excel 表格批次去重、欄位提取、文字合併，多規則按序執行"
+      "description": "貼上表格資料，依前兩欄去除重複資料並擷取第三欄。第二欄為 Approved 時，第三欄也納入比對。"
     },
     "textJoiner": {
       "title": "文字拼接",
@@ -482,7 +564,7 @@
       "description": "欄位值映射和遷移，支援 JSONPath 定位"
     },
     "jsonValueSwapper": {
-      "title": "JSON 鍵值互換",
+      "title": "JSON 欄位值互換",
       "description": "一鍵交換兩個欄位的值"
     },
     "jsonNodeInserter": {
@@ -499,11 +581,11 @@
     },
     "dataParserFlare": {
       "title": "Flare 書籤轉換",
-      "description": "瀏覽器書籤與 Flare 格式互轉"
+      "description": "瀏覽器書籤轉 Flare YAML（扁平化匯入）"
     },
     "dataParserImgPrompt": {
       "title": "IMGPrompt 資料產生",
-      "description": "批次產生 IMGPrompt JSON 資料"
+      "description": "批次產生與預覽 IMGPrompt JSON 詞庫"
     },
     "textDiff": {
       "title": "文字比對",
@@ -511,7 +593,7 @@
     },
     "braceExpander": {
       "title": "格式批次生成",
-      "description": "一行範本批次展開成完整清單，語法照抄 bash 大括號展開"
+      "description": "一行範本批次展開成完整清單，語法相容 Bash 花括號展開"
     }
   },
   "navigation": {
@@ -533,7 +615,7 @@
     "title": "ToolsByAI | 免費開源的 AI 翻譯與資料處理工具集",
     "description": "ToolsByAI 集合 20 款免費工具：字幕、Markdown、JSON i18n 翻譯，文字/JSON 批次處理。30+ AI 引擎，全前端處理。",
     "homeTitle": "ToolsByAI 工具集",
-    "homeDescription": "20 款實用工具，涵蓋多語言翻譯、文字處理、JSON 編輯和資料轉換，助力開發者和創作者提升效率。",
+    "homeDescription": "批次處理文字與檔案，省下逐行修改、反覆複製貼上的時間。",
     "ogTitle": "ToolsByAI | 免費開源的 AI 翻譯與資料處理工具集",
     "ogDescription": "ToolsByAI 集合 20 款免費工具：字幕、Markdown、JSON i18n 翻譯，文字/JSON 批次處理。30+ AI 引擎，全前端處理。"
   },
@@ -630,6 +712,8 @@
     "as": "阿薩姆語",
     "gom": "孔卡尼語",
     "sa": "梵語",
+    "dv": "迪維希語",
+    "or": "奧里亞語",
     "th": "泰語",
     "lo": "老撾語",
     "my": "緬甸語",
@@ -656,6 +740,15 @@
     "ts": "聰加語",
     "mg": "馬拉加西語",
     "ln": "林加拉語",
+    "aa": "阿法爾語",
+    "ff": "富拉語",
+    "rw": "盧安達語",
+    "lg": "盧干達語",
+    "rn": "隆迪語",
+    "sn": "紹納語",
+    "so": "索馬利語",
+    "tw": "契維語",
+    "yo": "約魯巴語",
     "ht": "海地克里奧爾語",
     "qu": "克丘亞語",
     "ay": "艾馬拉語",
@@ -687,7 +780,6 @@
   },
   "NotFound": {
     "title": "頁面未找到",
-    "description": "你訪問的頁面不存在或已移動。",
-    "goHome": "返回首頁"
+    "description": "你訪問的頁面不存在或已移動。"
   }
 }

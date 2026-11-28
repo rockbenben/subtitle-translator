@@ -24,7 +24,7 @@ const LRC_TIME_REGEX = /^\[\d{2}:\d{2}(\.\d{2,3})?\]/;
 // scope so the bilingual-output loop in SubtitleTranslator doesn't `new
 // RegExp()` per line × per call (was 2× per LRC line on every export).
 const LRC_TIME_REGEX_GLOBAL = /\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g;
-const LRC_METADATA_REGEX = /^\[(ar|ti|al|by|offset|re|ve):/i;
+const LRC_METADATA_REGEX = /^\[(ar|ti|al|au|by|offset|re|ve|length|id|la):/i;
 // YouTube SBV 时间行:`0:00:01.000,0:00:03.500`(逗号分隔 start,end,无 --> 箭头)。
 // 整行锚定 —— cue 文本里出现类似片段不会误判;ms 容忍 1-3 位(YouTube 固定输出 3 位)。
 export const SBV_TIME_REGEX = /^\d+:\d{2}:\d{2}\.\d{1,3},\d+:\d{2}:\d{2}\.\d{1,3}$/;
@@ -254,15 +254,21 @@ const joinBilingualHalves = (allOrig: string, allTrans: string, isOriginalFirst:
 export type BilingualFormat = "ass" | "srt";
 
 /** "both" 模式下双语文件名后缀,插在扩展名前避免跟 translatedOnly 同名 */
-const BILINGUAL_FILENAME_SUFFIX = "_bilingual";
+const BILINGUAL_FILENAME_SUFFIX = ".bilingual";
 
 /**
- * 在文件名扩展名前插入 _bilingual 后缀。
+ * 在文件名扩展名前插入 .bilingual 后缀。
  * 用于 exportMode="both" 时区分两份文件(ASS/LRC 源、SRT+format=srt 三种场景下
  * translatedOnly 和 bilingual 扩展名相同,不加后缀会被浏览器覆盖下载)。
- * - "subtitle.srt" → "subtitle_bilingual.srt"
- * - "my.video.srt" → "my.video_bilingual.srt"(只替换最后一段)
- * - "noext" → "noext_bilingual"(无扩展名时直接追加,边界防御)
+ * - "subtitle.srt" → "subtitle.bilingual.srt"
+ * - "my.video.zh.srt" → "my.video.zh.bilingual.srt"(只替换最后一段)
+ * - "noext" → "noext.bilingual"(无扩展名时直接追加,边界防御)
+ * ⚠ 用点号而非下划线:MKVToolNix 从右往左找点分语言段,`zh.bilingual` 仍能认出 zh;
+ * `zh_bilingual` 是一整段,认不出来(下划线不在它的分界字符集里)。
+ * `bilingual` 本身不是 Plex/Jellyfin/Kodi 的标准 flag(它们只认 forced/foreign、
+ * default、cc/hi/sdh 这一族),放在语言码后面相当于 Emby/Jellyfin 的 "other names":
+ * 语言仍取前面的码,这一段只当 track title。别改成 `.dual`——同样不是标准 flag,
+ * 还容易被读成"两条独立字幕轨"。
  */
 export const appendBilingualSuffix = (filename: string): string => {
   // dotIndex<=0 覆盖"无点"和"点在首位"(.gitignore 这种隐藏文件 → 无扩展可插)两种边界
@@ -423,7 +429,7 @@ export const filterSubLines = (lines: string[], fileType: string) => {
         startExtracting = true;
       }
 
-      if (startExtracting) {
+      if (startExtracting && !LRC_METADATA_REGEX.test(trimmedLine)) {
         // 增强 LRC(A2)的逐词时间戳 <mm:ss.xx> 与 VTT 卡拉 OK 时间戳同形同命:
         // 译文词序全变,逐词戳无从还原,送引擎只会被挪位/改写 —— 同 VTT 分支剥掉。
         extractedContent = trimmedLine.replace(LRC_TIME_REGEX_GLOBAL, "").replace(VTT_INLINE_TIMESTAMP, "").trim();
@@ -617,7 +623,7 @@ type CueGroup = { firstIndex: number; indices: number[]; origs: string[]; trans:
 /**
  * 把内容行按【所属时间码行的行号】聚成 cue(Map 保留插入顺序)。key 用行号而非时间码文本:
  * 时间码逐字节相同的两个独立 cue 会被文本 key 错误合并(内容跨 cue"传送"、留下空壳)。
- * 「只出一半」的判据是 isSoftFilledHalf / isEmptiedSlot(AGENTS.md),这里只做按 cue 的与聚合。
+ * 「只出一半」的判据是 isSoftFilledHalf / isEmptiedSlot，这里按 cue 聚合。
  * 曾在 buildVttBilingualSrt 与 assembleSubtitleOutput 的 SRT/VTT/SBV 分支各写一份。
  */
 const groupCues = (lines: string[], contentIndices: number[], translatedLines: string[], softFilled?: ReadonlySet<number>, emptied?: ReadonlySet<number>, timeRegex?: RegExp): Map<number, CueGroup> => {
@@ -689,7 +695,7 @@ const ASS_SPAN_TOKEN_REGEX = /#{1,3} ?(\d+) ?#{1,3}/g;
 
 // 绘图模式检测:{\p1}..{\p9}(含小数 \p1.5 等)开启矢量绘图,其后的"文本"
 // 是坐标指令(m 0 0 l 100 0 …),不是语言内容。
-const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
+export const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
 
 export interface AssTagMap {
   /** 行首的覆盖标签，如 "{\an8}" */
@@ -781,7 +787,7 @@ export const restoreAssAfterTranslation = (translatedLines: string[], tagMaps: A
     if (map.verbatim !== undefined) return map.verbatim;
 
     // 1. 将真实换行转回 ASS 硬换行 \N(LLM 自己插的换行也走这条)
-    let restored = line.replace(/\n/g, "\\N");
+    let restored = line.replace(/\r\n?|\n/g, "\\N");
 
     // 2. 回填行内保护槽。只在该行确实有槽时才跑,免得动到正文里的 "#1#" 之类。
     //    先按精确形态 ###n### 回填 —— 宽松网先跑会把「正文字面 #1 紧贴 token」
@@ -948,7 +954,7 @@ export interface AssStyleConfig {
   original: AssLineStyle; // 原文样式 → ASS Secondary
 }
 
-export type AssStylePreset = "default" | "large" | "cinematic" | "boxed";
+export type AssStylePreset = "default" | "bilingual" | "cinematic" | "anime" | "streaming" | "boxed" | "large";
 
 const line = (
   fontSize: number,
@@ -962,15 +968,24 @@ const line = (
 // 字号/描边按 1080p 中外双语【libass 实测 + 惯例】定:译文(主)~64、原文(副)~48
 // (比值 ~1.33);58/44 实测偏小且描边 2 在亮背景上白字会糊边,故主行 64、描边 3。
 // 大字号(80/60)给电视/远看:80px 配描边 2 在亮背景上几乎只剩空心轮廓,实测须 4。
-// marginV 50(底部约 4.6% 屏高,常规透气量);顺序 = 受欢迎度。
+// marginV 50(底部约 4.6% 屏高,常规透气量);顺序按现实常用度排列。
 export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStyleConfig> = {
   default: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1), original: line(48, "#FFFFFF", 3, 1) },
-  cinematic: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFD700", 3, 1), original: line(48, "#FFFFFF", 3, 1) },
-  large: { fontName: "", alignment: 2, marginV: 50, translation: line(80, "#FFFFFF", 4, 1), original: line(60, "#FFFFFF", 4, 1) },
+  // 双色字幕组(人人影视/美剧/纪录片最常用):译文纯白耐看,原文暖黄一眼分层不串行。
+  bilingual: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1), original: line(48, "#FFE066", 3, 1) },
+  // 电影感:译文院线暖金为主视线,原文柔白降噪。
+  cinematic: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFD700", 3, 1), original: line(48, "#E8E8E8", 3, 1) },
+  // 番剧蓝边:日漫字幕组经典白字配深蓝描边,在明亮高饱和画面下比纯黑描边更柔和清晰。
+  anime: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 3, 1, "#1B4F9C"), original: line(46, "#E6F0FF", 3, 1, "#1B4F9C") },
+  // 流媒体(Netflix / Apple TV 现代风):略小字号、极细描边 + 柔和投影,原文浅灰降低画面干扰。
+  streaming: { fontName: "", alignment: 2, marginV: 50, translation: line(60, "#FFFFFF", 1, 3), original: line(44, "#D4D4D8", 1, 3) },
   // 底框:白字 + 半透明黑框(BorderStyle=3),无描边无阴影(outline 当框内边距)。
   // 框色 = outlineColor「#0000009E」:黑、CSS alpha 0x9E≈62% 不透明(可在抽屉里改色+透明度)。
   boxed: { fontName: "", alignment: 2, marginV: 50, translation: line(64, "#FFFFFF", 4, 0, "#0000009E", true), original: line(48, "#FFFFFF", 4, 0, "#0000009E", true) },
+  large: { fontName: "", alignment: 2, marginV: 50, translation: line(80, "#FFFFFF", 4, 1), original: line(60, "#FFFFFF", 4, 1) },
 };
+
+export const ASS_STYLE_PRESET_KEYS = Object.keys(ASS_STYLE_PRESETS) as AssStylePreset[];
 
 // 单条 Style 行。Format 顺序见下方 [V4+ Styles] 的 Format: 行。font 按行(top/bottom)各传各的。
 // boxed:BorderStyle=3(不透明框),OutlineColour 即框填充色 —— 取用户 outlineColor 的
@@ -1372,7 +1387,9 @@ export const assembleSubtitleOutput = (input: {
    */
   assAutoWrap?: boolean;
 }): string => {
-  const { lines, contentIndices, contentLines, translatedLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, softFilledIndices: softFilled, emptiedIndices: emptied, assAutoWrap } = input;
+  const { lines, contentIndices, contentLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, softFilledIndices: softFilled, emptiedIndices: emptied, assAutoWrap } = input;
+  // 每个槽位装配为一个物理行;ASS 的硬换行已由 restore 转成字面 \\N。
+  const translatedLines = input.translatedLines.map((line) => line.replace(/\r\n?|\n/g, " "));
   // 双语 ASS 两条路径共用的包折回调:译文/原文按各自字号独立估宽(29 vs 38 字)。
   const wrapText = assAutoWrap
     ? (text: string, role: "translation" | "original") => wrapAssDialogueText(text, assStyle[role].fontSize)
@@ -1388,7 +1405,7 @@ export const assembleSubtitleOutput = (input: {
     // 双语模式走下面的分支单独处理(SRT/VTT 拼接时空译文同样会断掉 cue)。
     // ⚠ 唯一例外:removeChars 有意清空的槽位(整行 ♪ 被删光)绝不回退原文 ——
     // 回退就是把用户要求删除的字符还回去(字幕工具报过的"移除字符不生效")。
-    if (!isBilingual && translatedLines[i].trim() === "" && !isEmptiedSlot(i, emptied)) {
+    if (!isBilingual && (isSoftFilledHalf(i, softFilled) || (translatedLines[i].trim() === "" && !isEmptiedSlot(i, emptied)))) {
       outputLines[index] = lines[index];
       return;
     }

@@ -15,13 +15,13 @@
     "presetEmptyHint": "Még nincsenek szójegyzékek — kattints a + gombra az újszerű létrehozásához",
     "presetNew": "Új szójegyzék",
     "presetRename": "Átnevezés",
-    "presetDelete": "Törlés",
+    "presetDelete": "Szójegyzék törlése",
     "presetDeleteConfirm": "Törlöd ezt a szójegyzéket?",
     "presetNamePlaceholder": "Szójegyzék neve (pl. egy műsor)",
     "edit": "Kifejezések szerkesztése",
     "drawerTitle": "Szójegyzék szerkesztése",
-    "sourcePlaceholder": "Forrás kifejezés (pl. Spike)",
-    "targetPlaceholder": "Fordítás (pl. 斯派克)",
+    "sourcePlaceholder": "Forrás kifejezés (pl. artist)",
+    "targetPlaceholder": "Fordítás (pl. művész)",
     "addTerm": "Kifejezés hozzáadása",
     "searchPlaceholder": "Kifejezések keresése",
     "duplicateHint": "Azonos forráskifejezések találhatók — forráskifejezésenként csak egy bejegyzés lesz érvényes",
@@ -47,16 +47,30 @@
     "fileReadFailed": "A fájl olvasása sikertelen",
     "unrecognizedLangCodes": "Ismeretlen nyelvi kódok: {codes}",
     "ignoredLangCodes": "Mellőzött ismeretlen nyelvi kódok: {codes}",
+    "ignoredSourceLangCodes": "A forrásnyelvénnyel azonos célnyelvi kódok mellőzve: {codes}",
     "partialExportFailed": "Nem sikerült exportálni néhány nyelvet: {items}",
     "userGuide": "Felhasználói útmutató",
-    "apiKeyPrivacy": "Csak ebben a böngészőben tárolódik — soha nem szinkronizálódik szerverre.",
+    "apiKeyPrivacy": "A kulcs ebben a böngészőben tárolódik, és a kiválasztott szolgáltatáshoz kerül. Proxy használatakor a kulcs és a szöveg a proxyhoz is eljut.",
     "dragAndDropText": "Kattints vagy húzd ide a fájlt a feltöltéshez",
+    "dropFilesHere": "Húzd ide a fájlokat",
+    "uploadFile": "Feltöltés",
     "supportedFormats": "Támogatott formátumok:",
+    "unsupportedFileFormat": "Nem támogatott fájlformátum: {files} (támogatott: {formats})",
     "configuration": "Konfiguráció",
     "operation": "Művelet",
     "optional": "Opcionális",
     "pleaseWait": "Kérjük, várj...",
-    "pasteUploadContent": "Vagy írd/illaszd be a szöveget ide",
+    "batchProcessing": "Feldolgozás {current}/{total}: {fileName}",
+    "batchResult": "A kötegelt feldolgozás befejeződött. {exported}/{total} fájl készült el.",
+    "browserDownloadRequested": "Letöltésre átadva a böngészőnek: {fileName}",
+    "emptyResult": "A feldolgozás befejeződött. Az eredmény üres.",
+    "loadExample": "Példa betöltése",
+    "fileEncoding": "Fájlkódolás",
+    "resetDefaults": "Alapértelmezések visszaállítása",
+    "selectPreset": "Előbeállítás kiválasztása",
+    "lineCount": "{count} sor",
+    "apiKey": "API-kulcs",
+    "pasteUploadContent": "Írj vagy illessz be szöveget, vagy húzz ide fájlokat",
     "example": "Példa",
     "sourceLanguage": "Forrásnyelv",
     "targetLanguage": "Célnyelv",
@@ -116,7 +130,7 @@
     "sameLanguageTarget": "A forrás- és célnyelv megegyezik; a célnyelv automatikusan módosítva erre:",
     "sameLanguageSource": "A forrás- és célnyelv megegyezik; a forrásnyelv automatikusan módosítva erre:",
     "enterApiKey": "Add meg az API-kulcsot, vagy válts ingyenes API-ra.",
-    "enterApiUrl": "Kérjük, add meg az API URL-t a 'További szolgáltatói beállítások' menüpontban.",
+    "enterApiUrl": "Kérjük, add meg az API URL-t a 'Fordítási szolgáltatás beállításai' menüpontban.",
     "serviceUnavailable": "A(z) {service} átmenetileg nem érhető el — ellenőrizd a hálózatot és a szolgáltatás címét, próbáld meg később, vagy válts másik fordítási szolgáltatásra.",
     "serviceUnavailableSwitched": "A(z) {service} átmenetileg nem érhető el — automatikusan átváltva erre: {fallback}. Ellenőrizd, és szükség esetén válts vissza a beállításokban.",
     "noFileUploaded": "Kérjük, először tölts fel egy feldolgozandó fájlt.",
@@ -124,7 +138,6 @@
     "noSourceText": "Kérjük, írd be vagy illaszd be a szöveget.",
     "textExtracted": "Szöveg kinyerve, ",
     "sourceArea": "Bemeneti terület",
-    "resultArea": "Eredmény területe",
     "translationMode": "Fordítási mód",
     "textProcessed": "A feldolgozás kész",
     "updateCount": "Frissített bejegyzések",
@@ -140,6 +153,9 @@
     "replaceText": "Szöveg cseréje",
     "generateJson": "JSON generálása",
     "exportSettingTooltip": "Konfiguráció exportálása fájlba",
+    "exportSettingsShare": "Megosztható beállítások exportálása",
+    "exportSettingsBackup": "Mentés a hozzáférési adatokkal",
+    "exportSettingsBackupWarning": "Ez a fájl egyszerű szövegként tartalmazza az API-kulcsokat és a kapcsolati beállításokat. Tárolja bizalmasan.",
     "importSettingTooltip": "Konfiguráció importálása fájlba",
     "exportSettingSuccess": "Beállítások exportálva",
     "exportSettingError": "Az exportálás sikertelen, kérjük próbáld újra",
@@ -150,6 +166,13 @@
     "removeCharsAfterTranslationTooltip": "A megadott karakterek automatikus eltávolítása fordítás után (többet szóközzel válassz el)",
     "search": "Keresés",
     "noMatches": "Nincs egyező eszköz",
+    "selectAllSupported": "Minden támogatott nyelv kiválasztása ({count})",
+    "zipMultiLanguage": "Letöltés egy ZIP-ben",
+    "zipMultiLanguageTooltip": "Többnyelvű módban a fájl összes fordítása egy ZIP-be kerül. Így a böngésző nem blokkolja a sok külön letöltést; forrásfájlonként egy ZIP.",
+    "zipExported": "ZIP exportálva: {fileName} ({count} fájl)",
+    "zipExportedToFolder": "Mentve ide: {dir}: {fileName} (ZIP, {count} fájl)",
+    "zipTooLarge": "A becsült méret körülbelül {size} MB, ami meghaladja a(z) {limit} MB-os csomagolási korlátot — a fájlok külön töltődnek le. A böngésződ letilthatja a többes letöltéseket; engedélyezd a többes letöltést ezen az oldalon, vagy állíts be egy exportmappát.",
+    "zipExportFailed": "A ZIP exportálás nem sikerült, és az egyenkénti mentés sem sikerült: {error}",
     "clearAll": "Összes törlése",
     "cancel": "Mégsem",
     "apply": "Alkalmaz",
@@ -163,7 +186,7 @@
     "requestTimeoutSec": "Időtúllépés",
     "requestTimeoutSecTooltip": "Maximális várakozási idő kérésenként (másodperc). Az LLM gondolkodása több időt vesz igénybe; 180s vagy több ajánlott.",
     "customExportFilename": "Exportálandó fájlnév mintája",
-    "customExportFilenameTooltip": "'{'name'}' = eredeti fájlnév, '{'lang'}' = nyelv, '{'ext'}' = kiterjesztés, '{'date'}' = dátum, '{'time'}' = idő; többnyelvű módban a '{'lang'}' automatikusan hozzáadódik a névütközések elkerülése érdekében",
+    "customExportFilenameTooltip": "'{'name'}' = eredeti fájlnév, '{'lang'}' = nyelvkód, '{'langName'}' = nyelv neve (a szóközök és zárójelek aláhúzásjelekké válnak), '{'ext'}' = kiterjesztés, '{'date'}' = dátum, '{'time'}' = idő; többnyelvű módban a '{'lang'}' automatikusan hozzáadódik a névütközések elkerülése érdekében. A nyelvnevek nem ISO-kódok, ezért a médiaszerverek nem biztos, hogy felismerik a nyelvet — ilyenkor használja a '{'lang'}' elemet.",
     "partialFailureTitle": "{count} sor sikertelen",
     "partialFailureDesc": "Ezek a sorok megtartották az eredeti szövegüket, így a fájl szerkezete sértetlen marad. Az újrapróbálkozás csak ezeket küldi újra; a többi a gyorsítótárból jön.",
     "partialFailureWhy": "Gyakori az ingyenes és saját üzemeltetésű végpontoknál — általában nem jelent problémát a beállításaidban.",
@@ -183,7 +206,7 @@
     "apiStatusFailed": "A csatlakozás sikertelen",
     "apiStatusTimeout": "A kapcsolat ideiglenesen túllépte az időkeretet",
     "testConnection": "Kapcsolat tesztelése",
-    "moreProviderSettings": "További szolgáltatói beállítások",
+    "translationServiceSettings": "Fordítási szolgáltatás beállításai",
     "networkUnavailable": "A fordítási szolgáltatás átmenetileg nem érhető el — hálózati hiba lehet, vagy a szolgáltatás akadozik. Próbáld meg később, vagy válts másik fordítási szolgáltatásra.",
     "translationTimeout": "A fordítási kérés túllépte az időkorlátot — lassú hálózat okozhatja, vagy a szolgáltatás túl sokáig válaszol. Próbáld meg később, vagy válts másik fordítási szolgáltatásra.",
     "translationTimeoutLocal": "A helyi modell fordítása ideiglenesen túllépte az időkorlátot. Gyakoribb okok: a párhuzamosság meghaladja a helyi szerver párhuzamos szálainak számát, így a kérések sorba állnak és időtúllépésbe ütköznek; vagy a modell ismétlődési hurokban ragadt (általában rossz forrásnyelv miatt). Csökkentsd ennek a szolgáltatásnak a \"Hívási paraméterek → Párhuzamos sorok\" értékét, vagy növeld a \"Speciális beállítások → Időtúllépés\" értéket, és győződj meg arról, hogy a kiválasztott forrásnyelv megegyezik a tényleges szöveggel.",
@@ -213,14 +236,12 @@
     "errorHint429": "Túllépted a kérés-sebességhatárt, kérjük próbáld újra később",
     "errorHint456": "A fordítási kvóta elfogyott erre a számlázási időszakra",
     "errorHint5xx": "Szerverhiba, kérjük próbáld újra később",
-    "errorHintRelay": "Hálózati hiba (valószínűleg CORS) — engedélyezd az \"API-továbbítást (relay)\" a \"További szolgáltatói beállítások\" alatt",
-    "errorHintRelay403": "Az API 403-as tiltott hibát adott vissza — engedélyezd az \"API-továbbítást (relay)\" a \"További szolgáltatói beállítások\" alatt",
+    "errorHintRelay": "Hálózati hiba (valószínűleg CORS) — engedélyezd az \"API-továbbítást (relay)\" a \"Fordítási szolgáltatás beállításai\" alatt",
+    "errorHintRelay403": "Az API 403-as tiltott hibát adott vissza — engedélyezd az \"API-továbbítást (relay)\" a \"Fordítási szolgáltatás beállításai\" alatt",
     "errorHintCors": "Nem érhető el ez a végpont — ellenőrizd a címet, és győződj meg arról, hogy a szolgáltatás engedélyezi a cross-origin (CORS) kéréseket. A saját üzemeltetésű átjáróknak és a helyi modelleknek ezt saját maguknak kell engedélyezniük, vagy használnod kell a saját API-továbbítódat",
     "errorHintGeminiKey": "A Gemini nem érhető el: először ellenőrizd a hálózatot (egyes hálózatok nem érik el közvetlenül a Google szolgáltatásait). Ha a hálózat rendben van, a Google 2026. június 19. óta elutasítja a korlátozás nélküli API-kulcsokat — generálj újra kulcsot az AI Studio-ban (alapértelmezetten korlátozott), vagy adj hozzá Gemini API korlátozást a régi kulcshoz a Google Cloud Console-ban",
     "rateLimitCooldown": "Sebességhatár elérve — rövid szünet, automatikus újrapróbálkozás következik",
     "faqHeading": "Gyakori kérdések",
-    "homeIndexEyebrow": "Mutató",
-    "homeCategoryEyebrow": "{n} kategória",
     "openNavigation": "Navigáció megnyitása",
     "goHome": "Ugrás a kezdőlapra",
     "primaryNav": "Fő navigáció",
@@ -232,7 +253,56 @@
     "selectLanguage": "Nyelv kiválasztása",
     "noMatchFound": "Nincs találat",
     "backToTop": "Vissza a tetejére",
-    "exportOptions": "Exportálási beállítások"
+    "exportOptions": "Exportálási beállítások",
+    "searchToolsPlaceholder": "Eszközök vagy formátumok keresése (SRT, Markdown, JSON)...",
+    "quickJump": "Gyorsugrás",
+    "recentTools": "Nemrég használt",
+    "pinnedTools": "Kitűzve",
+    "pinTool": "Eszköz kitűzése",
+    "unpinTool": "Kitűzés feloldása",
+    "featuredTranslation": "AI-fordítás",
+    "trustOpenSource": "Ingyenes és nyílt forráskódú",
+    "trustLocalFirst": "Helyi böngészős feldolgozás",
+    "trustMultiEngine": "30+ AI motor",
+    "footerTagline": "Ingyenes és nyílt forráskódú · Helyi használatra tervezve",
+    "commandPaletteHint": "↑↓ Léptetés · Enter Megnyitás · Esc Bezárás",
+    "progressProbing": "Kapcsolat ellenőrzése…",
+    "progressRateLimited": "Korlát elérve, szünet…",
+    "resumeTranslation": "Fordítás folytatása",
+    "retranslate": "Újrafordítás",
+    "translationTimings": "Fordítási idők",
+    "translationElapsed": "{seconds, number} mp",
+    "serverSelectedModel": "A szerver által választott modell",
+    "translationHistory": "Fordítási előzmények",
+    "translationHistoryUnsaved": "Nincs mentve",
+    "translationHistoryRetrySave": "Mentés újrapróbálása",
+    "translationHistoryExport": "Előzmények exportálása",
+    "translationHistoryImport": "Előzmények importálása",
+    "translationHistoryImportInvalid": "Válasszon egy ebből az eszközből exportált fordítási előzményeket tartalmazó JSON-fájlt.",
+    "translationHistoryImportResult": "Importálva: {added}. Kihagyott ismétlődések: {skipped}.",
+    "translationHistoryLocal": "Az előzményeket ez a böngésző tárolja.",
+    "translationHistoryEmpty": "Az előzményekben még nincs fordítás.",
+    "translationHistoryUnavailable": "A fordítási előzmények nem érhetők el.",
+    "translationHistoryFileLanguage": "Fájl és célnyelv",
+    "translationHistoryRun": "Összehasonlítási bejegyzés {number}",
+    "translationHistoryRemove": "Törli ezt a fordítást az előzményekből?",
+    "translationHistoryCount": "{count} bejegyzés",
+    "translationHistorySearch": "Fájlok, nyelvek vagy modellek keresése…",
+    "translationHistoryFilterAll": "Összes",
+    "translationHistoryFilterComparable": "Összehasonlítható",
+    "translationHistoryRunCount": "{count} futás",
+    "translationHistoryViewSingle": "Nézet",
+    "translationHistoryViewCompare": "Összehasonlítás",
+    "translationHistoryViewDiff": "Eltérések",
+    "translationHistorySwap": "Elemek felcserélése",
+    "translationHistoryDiffOnlyChanges": "Csak az eltérések",
+    "translationHistoryDiffIdentical": "A két fordítás teljesen megegyezik",
+    "translationHistoryDiffTooLarge": "Az eltérések túl nagyok a valós idejű kiemeléshez.",
+    "translationHistoryDiffCollapsed": "{count} változatlan sor elrejtve",
+    "translationHistoryClearConfirm": "Törli az eszköz teljes fordítási előzményét? Ez a művelet nem vonható vissza.",
+    "translationHistoryCleared": "Fordítási előzmények törölve",
+    "translationHistoryBackToList": "Vissza az előzményekhez",
+    "batchFilesExported": "{count} fájl exportálva"
   },
   "SubtitleTranslator": {
     "clientDescription": "Tölts fel feliratokat vagy illessz be tartalmat. Válassz célnyelvet a gyors fordításhoz. Támogatja a kötegelt feldolgozást és megőrzi az időbélyegeket.",
@@ -248,7 +318,7 @@
     "bilingualFormatTooltip": "ASS: külön betűtípus/szín stílus az eredetihez és a fordításhoz. SRT: sima szöveg, mindkét sor egymás alatt ugyanabban a blokkban.",
     "translationFirst": "A fordítás felül",
     "originalFirst": "A fordítás alul",
-    "unsupportedSub": "Ismeretlen formátum. Kérjük, győződj meg róla, hogy a fájl SRT, ASS, VTT, SBV vagy LRC formátumú.",
+    "unsupportedSub": "Ismeretlen formátum. Kérjük, győződj meg róla, hogy a fájl SRT, ASS, SSA, VTT, SBV vagy LRC formátumú.",
     "noFileUploaded": "Kérjük, először tölts fel egy feliratfájlt.",
     "noSourceText": "Kérjük, tölts fel egy feliratfájlt vagy illessz be szöveget.",
     "noExtractedText": "Nem sikerült felirattartalmat kinyerni, kérjük ellenőrizd a fájlformátumot.",
@@ -259,6 +329,7 @@
     "reviewColTarget": "Fordítás",
     "reviewApplyDownload": "Alkalmazás és letöltés",
     "reviewDownloaded": "Az ellenőrzött felirat letöltve",
+    "reviewApplyFirst": "Az ellenőrzési módosítások még nincsenek alkalmazva. Először kattints az „Alkalmazás és letöltés” gombra.",
     "assStyleButton": "ASS stílus",
     "assStyleTooltip": "A kétnyelvű ASS felirat betűtípusának, méretének, színének és pozíciójának testreszabása",
     "assNativeModeSource": "Eredeti stílus megtartása",
@@ -267,8 +338,11 @@
     "assStyleTitle": "ASS stílusbeállítások",
     "assPresetLabel": "Előbeállítás",
     "assPresetDefault": "Alapértelmezett",
+    "assPresetBilingual": "Kétszínű",
     "assPresetLarge": "Nagy",
     "assPresetCinematic": "Filmes",
+    "assPresetAnime": "Anime kék",
+    "assPresetStreaming": "Streaming",
     "assPresetBoxed": "Keretezett",
     "assPresetCustom": "Egyéni",
     "assGlobalGroup": "Globális",
@@ -304,7 +378,20 @@
       "devanagari": "हिन्दी / Dévanágari",
       "thai": "ไทย",
       "latin": "Latin / Cirill / Görög"
-    }
+    },
+    "subtitleCueCount": "{count} felirat",
+    "outputModeLabel": "Kimeneti mód",
+    "bilingualOrderLabel": "Kétnyelvű sorrend",
+    "bilingualFormatLabel": "Kétnyelvű formátum",
+    "assNativeModeLabel": "Eredeti ASS stílus",
+    "reviewSearchPlaceholder": "Keresés az eredetiben vagy a fordításban...",
+    "reviewEditedCount": "{count} szerkesztve",
+    "reviewOnlyEdited": "Csak szerkesztett ({count})",
+    "reviewResetRow": "Sor visszaállítása",
+    "liveJumpLatest": "Ugrás a végére",
+    "viewRawSubtitle": "Felirat forrás",
+    "liveCollapse": "Összecsukás",
+    "liveExpand": "Kibontás"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "A konfiguráció visszaállítva az alapértelmezettekre",
@@ -314,7 +401,6 @@
     "resetCache": "Gyorsítótár törlése",
     "resetCacheSuccess": "A fordítási gyorsítótár törölve",
     "resetCacheFail": "A fordítási gyorsítótár törlése sikertelen",
-    "resetConfig": "Alapértelmezések visszaállítása",
     "testConfig": "API tesztelése",
     "testConfigTooltip": "Az aktuális API-konfiguráció ellenőrzése",
     "testConfigSuccess": "Az API-konfiguráció érvényes",
@@ -325,6 +411,8 @@
     "deeplxUrlExtra": "Opcionális, hagyd üresen a nyilvános szerverünk használatához",
     "urlOptionalExtra": "Opcionális — hagyd üresen az alapértelmezett végpont használatához",
     "customApiHelp": "Bármilyen OpenAI-kompatibilis API-végponttal működik — helyi szerverekkel (Ollama / LM Studio / vLLM) vagy felhőalapú aggregátorokkal (Together AI / Fireworks AI / stb.).",
+    "opencodeConsoleHelp": "A Console és az OpenCode Go ugyanazon OpenCode-fiók két csomagja, és közös API-kulcsot használnak: itt a díj a használat szerint az egyenlegből vonódik le, a Go pedig havi előfizetés. Az elérhető modellek is különböznek.",
+    "opencodeGoHelp": "A Go és az OpenCode Console ugyanazon OpenCode-fiók két csomagja, és közös API-kulcsot használnak: itt havi előfizetési keretet kapsz, a Console pedig a használat szerint az egyenlegből számol fel. Az elérhető modellek is különböznek.",
     "urlAutoCompleted": "Az URL-végpont kiegészítve",
     "modelExtra": "LLM modell neve, ellenőrizd az API dokumentációjában az elérhető modelleket",
     "temperatureExtra": "Hőmérséklet (0-2): A magasabb véletlenszerűbb, az alacsonyabb determinisztikusabb. Ajánlott: 0.2-0.8",
@@ -348,7 +436,7 @@
     "delayTime": "Késleltetési idő",
     "delayTimeExtra": "Várakozási idő az egymást követő kérések között. Növeld meg, ha folyamatosan aránykorlátokba ütközöl",
     "useRelay": "API-továbbítás (API relay)",
-    "useRelayTooltip": "Engedélyezd az API-továbbítást, ha CORS- vagy 403-as hibákat tapasztalsz. A kérések ekkor a továbbítón keresztül haladnak a szolgáltató felé — anélkül továbbít, hogy bármit tárolna.",
+    "useRelayTooltip": "Bekapcsolva a fordítási kérés a szolgáltató előtt a proxyn halad át.",
     "useRelayCustomUrl": "Egyéni végpont használatban: a beépített nyilvános továbbító csak az általa deklarált végpontokat továbbítja, így ez a cím sosem kerül oda — a kérések közvetlenül mennek. Egyéni végpont továbbításához kapcsold be, és add meg lent a saját továbbító címedet.",
     "useRelayLocalOnly": "Helyi vagy privát hálózati cím: csak ez a gép éri el, a továbbító nem jut el — a kapcsoló ennél a végpontnál nincs hatása.",
     "relayBase": "Továbbító címe (Relay address)",
@@ -357,7 +445,6 @@
     "reasoningEffort": "Következtetési erőfeszítés",
     "reasoningEffortExtra": "A Ki (Off) letiltja a gondolkodást (alapértelmezett); az engedélyezés általában pontosabb, de lassabb és több tokent használ. Az egyéni modellek az Auto opciót is kínálják = követik a modell beépített alapértelmezését (csak akkor használd, ha a Ki API-hibát vált ki).",
     "reasoningEffortNoOff": "Ez a szolgáltató nem támogatja a következtetés kikapcsolását — a Min elküldi a legalacsonyabb szintet, ami még mindig gondolkodik és számlázódik. A magasabb szintek általában pontosabbak, de lassabbak és költségesebbek. Az egyéni modellek Auto opciót is kínálnak = követik a modell saját alapértelmezését.",
-    "presetSelect": "Előbeállítás kiválasztása",
     "presetSave": "Mentés új előbeállításként",
     "presetDelete": "Jelenlegi előbeállítás törlése",
     "presetNamePlaceholder": "Előbeállítás neve (pl. feliratok / műszaki dokumentumok)",
@@ -380,40 +467,35 @@
     "globalPrompts": "LLM utasítások (globális)",
     "globalPromptsExtra": "Minden LLM szolgáltatás osztozik ezeken az utasításokon; a szolgáltatások váltása nem állítja vissza őket",
     "credentialsGroup": "Hitelesítő adatok",
-    "modelGroup": "Modell",
     "callParamsGroup": "Hívási paraméterek",
-    "temperature": "Hőmérséklet"
+    "temperature": "Hőmérséklet",
+    "serviceConfigTab": "Szolgáltatás",
+    "searchProviders": "Keresés...",
+    "filterAll": "Mind",
+    "noMatchingProviders": "Nincs találat"
   },
   "tools": {
     "subtitleTranslator": {
       "title": "Feliratfordító",
-      "description": "SRT, ASS, VTT, SBV, LRC feliratok kötegelt fordítása. 120+ nyelv.",
+      "description": "SRT, ASS, SSA, VTT, SBV, LRC feliratok kötegelt fordítása. 130+ nyelv.",
       "metaTitle": "Ingyenes Feliratfordító | Kötegelt SRT/VTT/ASS + Kétnyelvű",
-      "metaDescription": "AI feliratfordító SRT, ASS, VTT, SBV, LRC. 30+ motor: DeepSeek, Claude, GPT, DeepL. 120+ nyelv, időbélyegek, kétnyelvű.",
+      "metaDescription": "AI feliratfordító SRT, ASS, SSA, VTT, SBV, LRC. 30+ motor: DeepSeek, Claude, GPT, DeepL. 130+ nyelv, időbélyegek, kétnyelvű.",
       "faq": [
         {
-          "q": "Milyen feliratformátumok támogatottak? Lehet SRT, ASS, VTT, SBV és LRC feliratokat fordítani?",
-          "a": "Öt formátum támogatott: SRT, ASS, VTT, SBV és LRC. Az SRT/VTT alkalmas a YouTube-hoz, HTML5 lejátszókhoz és készítői irányítópultokhoz (YouTube feliratok exportálása yt-dlp-vel); az ASS/SSA az Aegisubhoz és anime rajongói feliratokhoz illeszkedik, a sor eleji pozícionáló címkékkel (pl. \\\\an8) fordítás után automatikusan visszaállítva; az SBV a YouTube Stúdió feliratszerkesztőjének natív exportformátuma; az LRC a zeneszövegekhez illik. A fájl kódolását (UTF-8 / UTF-16 / GBK / Shift-JIS) a jschardet automatikusan felismeri. Az összetett beágyazott ASS effekttagok (színek, animáció, karaoke) fordítás közben egyszerűsödnek."
-        },
-        {
-          "q": "Gépi fordítást vagy AI/LLM fordítást használjak a feliratokhoz? Melyiknek a legjobb a minősége, melyik a legolcsóbb?",
-          "a": "Olcsósághoz használj gépi fordítást; minőséghez használj AI-t / LLM-et. A gépi fordítás (MT) olcsó vagy ingyenes, de a párbeszédekben mesterkéltnek hangzik: a Google ingyenes szintje nem kerül semmibe (a hosszú bemeneteket csonkolja); a DeepL az európai nyelvek élvonala; a Qwen-MT és az Azure Translate hasonló. Az AI / LLM tokenenként számláz, de észrevehetően természetesebben olvas — a DeepSeek az egész évados kötegek kedvező árú választása; a Claude Sonnet vagy a GPT-6 adja a legtermészetesebb párbeszédeket; a Gemini 1 millió tokenes kontextusa könyv hosszúságú feliratokat is kezel. A motorbeállítások meg vannak osztva a [JSON-fordítóval](../json-translate) és a [Markdown-fordítóval](../md-translator)."
-        },
-        {
           "q": "Hogyan készíthetek kétnyelvű feliratokat a YouTube-hoz vagy nyelvtanuláshoz?",
-          "a": "Válaszd ki a 'Kétnyelvű' módot a célnyelveddel. Helyezd a fordítást felülre (tanuláshoz — a fordításra fókuszálva) vagy alulra (fogyasztáshoz — az eredeti az elsődleges). Exportáld ASS formátumban színes kétnyelvű feliratként, ágyazd be a Premiere-be / DaVinci Resolve-ba, vagy töltsd fel a YouTube közösségi felirataiba, a Vimeo-ra vagy bármilyen ASS formátumot támogató lejátszóba."
+          "a": "Válaszd a kétnyelvű módot és a célnyelvet, majd exportálj SRT-fájlt. Minden felirat az eredeti időzítéssel tartalmazza az eredetit és a fordítást. A közzétételhez töltsd fel az SRT-fájlt a YouTube Studióban."
         },
         {
-          "q": "Hány feliratfájlt tudok egyszerre kötegelten fordítani? Mi a helyzet egy egész évadnyi epizóddal?",
-          "a": "Kötegelten feltölthetsz egy egész évadnyi feliratot egyidejű fordításhoz szigorú fájlkorlát nélkül (a tényleges korlát a fordítómotor párhuzamosságától és az API-kvótától függ). Minden fájl külön-külön fordítódik és gyorsítótárazódik (IndexedDB), így az oldal frissítése nem veszíti el a lefordított fájlokat. Az epizódokon átívelő közös terminológiához (karakternevek, helynevek) tegyél szójegyzéket a rendszerutasításba (System Prompt) — minden fájl ugyanazt a kontextust osztja meg, biztosítva az egységes fordítást az egész évad során."
+          "q": "Milyen feliratformátumok támogatottak? Lehet SRT, ASS, SSA, VTT, SBV és LRC feliratokat fordítani?",
+          "a": "Hat formátum támogatott: SRT, ASS, SSA, VTT, SBV és LRC. Az SRT/VTT alkalmas a YouTube-hoz, HTML5 lejátszókhoz és készítői irányítópultokhoz (YouTube feliratok exportálása yt-dlp-vel); az ASS/SSA az Aegisubhoz és anime rajongói feliratokhoz illeszkedik, a sor eleji pozícionáló címkékkel (pl. \\\\an8) fordítás után automatikusan visszaállítva; az SBV a YouTube Stúdió feliratszerkesztőjének natív exportformátuma; az LRC a zeneszövegekhez illik. A fájl kódolását (UTF-8 / UTF-16 / GBK / Shift-JIS) a jschardet automatikusan felismeri. Az összetett beágyazott ASS effekttagok (színek, animáció, karaoke) fordítás közben egyszerűsödnek."
         },
         {
           "q": "Hogyan óvhatom meg a neveket, márkákat és tulajdonneveket a feliratokban, hogy ne legyenek félrefordítva?",
-          "a": "Adj hozzá egy szójegyzéket a rendszerutasításban; az AI / LLM motorok tiszteletben tartják. Példa: \"Keep verbatim: iPhone, OpenAI, Premiere, person name John Smith.\" Különösen ajánlott TV-sorozatokhoz — minden epizód ugyanazt a szótárat osztja meg, így a főhőst nem hívják más névnek az 1. és a 8. epizódban. A gépi fordítás (Google, DeepL, Qwen-MT) nem fogad el egyéni utasításokat, manuális utómunkát igényel."
+          "a": "Szójegyzék engedélyezése. A kifejezések célnyelvenként vannak csoportosítva: a szerkesztéshez válts át a fenti nyelvre, és fordítás közben csak az aktív célnyelv kifejezései érvényesek. Miután hozzáadtál egy kifejezést, a forrásszava automatikusan a megadott fordítássá alakul — nem kell a szójegyzéket a rendszerutasításba (system prompt) tenned"
         },
         {
-          "q": "Hogyan konvertálhatok SRT-t VTT-be vagy ASS-be? Szükségem van külön feliratformátum-konverterre?",
-          "a": "Nincs szükség külön eszközre. Válaszd ki a célnyelvet és az exportálási formátumot a fordítás során az egykattintásos konvertáláshoz: SRT ↔ VTT, SRT/VTT → ASS, plusz kétnyelvű ASS/SRT kimenet. A VTT-ből SRT-be konvertálás automatikusan kezeli a beágyazott <c.classname> címkéket és <00:00:06.040> karaoke időbélyegeket; az ASS konverzió megőrzi az \\an8 pozíciócímkéket alapértelmezett stílussal. Megjegyzés: az azonos forrás- és célnyelvet az érvényesítés blokkolja, így a formátumkonverzió jelenleg tényleges fordítási menetet igényel."
+          "q": "Milyen formátumba exportálhatok?",
+          "a": "Az SRT és VTT kétnyelvű változata ASS-ként vagy SRT-ként exportálható. A csak fordítást tartalmazó fájl megőrzi a forrásformátumot."
         },
         {
           "q": "Konvertálhatok feliratokat sima szöveges szkriptekbe? Vagy exportálhatok csak bizonyos sorokat?",
@@ -421,16 +503,16 @@
         },
         {
           "q": "Hogyan hozhatom helyre a feliratok időzítési eltérését vagy kódolási (□□□) problémáit fordítás után?",
-          "a": "Az eszköz csak a szöveget fordítja, és soha nem módosítja az időbélyegeket. A fordítás utáni időzítési eltérések általában a forrás képkockasebesség-eltéréseiből (23.976 vs 25 fps) erednek — javítsd ki az Aegisubbal vagy a Subtitle Edittel. A kódoláshoz a jschardet automatikusan felismeri az UTF-8 / UTF-16 / GBK / Shift-JIS kódolást; ha a felismerés meghiúsul, alapértelmezés szerint UTF-8-at használ, ezért feltöltés előtt mentsd újra a forrást UTF-8-ként a Notepad++ vagy a VS Code segítségével."
+          "a": "Az export a forrás időzítését követi, és egységesítheti az időkódokat. Az ASS századmásodperceket használ. Ha a kódolás nem ismerhető fel, mentse a fájlt UTF-8-ban, majd próbálja újra."
         },
         {
           "q": "Felkerülnek a feliratfájlok a szerveretekre? Privát és biztonságos?",
-          "a": "Teljesen kliensoldali: a feliratfájlok olvasása, elemzése és a fordítási kérések mind a böngésződben történnek — az eredeti tartalom soha nem éri el a szervereinket. Az LLM motor kérései közvetlenül a böngésződből mennek a konfigurált API-végpontodra (OpenAI, DeepSeek stb.), és az API-kulcsok csak a helyi böngészőtárban tárolódnak. A fordítási gyorsítótár böngésző IndexedDB-t használ, és munkameneteken átívelően megmarad. A forráskód nyílt forráskódú a GitHubon (rockbenben/subtitle-translator) önálló üzemeltetéshez vagy ellenőrzéshez."
+          "a": "A böngésző olvassa és feldolgozza a fájlt. A kijelölt szolgáltatás megkapja a szöveget, szükség esetén az API-kulcsot is. Beépített vagy saját proxy használatakor az is megkapja ezeket. A fordítási gyorsítótár az IndexedDB-ben található."
         }
       ],
       "features": [
-        "Támogatja az SRT, ASS, VTT, SBV, LRC feliratformátumokat, megőrizve az ASS pozíciócímkéket (\\\\an8 stb.) a fordítás után",
-        "Az időbélyegek érintetlenek maradnak — az eszköz csak a szöveget fordítja, az eredeti időzítés megmarad",
+        "Támogatja az SRT, ASS, SSA, VTT, SBV, LRC feliratformátumokat, megőrizve az ASS pozíciócímkéket (\\\\an8 stb.) a fordítás után",
+        "Az export a forrás időzítését követi",
         "UTF-8 / UTF-16 / GBK kódolás automatikus felismerése",
         "Kétnyelvű felirat pozíciója: felül (tanulás) vagy alul (megtekintés)",
         "30+ fordítómotor: Google free, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -439,7 +521,7 @@
     },
     "jsonTranslate": {
       "title": "JSON többnyelvű fordító",
-      "description": "i18n nyelvi fájlok kötegelt fordítása JSONPath egyezéssel és kulcsleképezéssel"
+      "description": "i18n nyelvi fájlok kötegelt fordítása JSONPath egyezéssel és mezőleképezéssel"
     },
     "mdTranslator": {
       "title": "Markdown fordító",
@@ -463,7 +545,7 @@
     },
     "dataBatch": {
       "title": "Kötegelt adatfeldolgozó",
-      "description": "Excel kötegelt adatfeldolgozás — duplikációk szűrése, oszlopok kinyerése, szöveg-összefűzés, egymás után láncolt egyéni szabályok"
+      "description": "Illeszd be a táblázat adatait, hogy az első két oszlop alapján eltávolítsd az ismétlődéseket és kinyerd a harmadik oszlopot. Ha a második oszlop értéke Approved, a harmadik is számít az ismétlődések keresésekor."
     },
     "textJoiner": {
       "title": "Szövegösszefűző",
@@ -482,7 +564,7 @@
       "description": "Mezőértékek leképezése és migrálása JSONPath használatával"
     },
     "jsonValueSwapper": {
-      "title": "JSON értékcsere",
+      "title": "JSON mezőérték-felcserélő",
       "description": "Két mezőérték egykattintásos felcserélése"
     },
     "jsonNodeInserter": {
@@ -499,7 +581,7 @@
     },
     "dataParserFlare": {
       "title": "Flare könyvjelző-konverter",
-      "description": "Könyvjelzők konvertálása Flare formátumba és abból vissza"
+      "description": "Könyvjelző HTML-ből Flare YAML (lapos)"
     },
     "dataParserImgPrompt": {
       "title": "IMGPrompt adatgenerátor",
@@ -511,7 +593,7 @@
     },
     "braceExpander": {
       "title": "Zárójel-kiterjesztő",
-      "description": "Egy sablont teljes listává bontása, bash brace szintaxissal"
+      "description": "Egyetlen sablon kibontása teljes listává, Bash kapcsos zárójel-kifejtéssel kompatibilis"
     }
   },
   "navigation": {
@@ -533,7 +615,7 @@
     "title": "ToolsByAI | Ingyenes nyílt forráskódú AI fordító és adateszközök",
     "description": "ToolsByAI: 20 ingyenes nyílt forráskódú eszköz feliratok, Markdown, JSON i18n fordításhoz, valamint szöveg- és JSON-kötegelt feldolgozáshoz. 30+ AI motor.",
     "homeTitle": "ToolsByAI eszközkészlet",
-    "homeDescription": "20 eszköz fordításhoz, szöveghez, JSON-hoz és adatkonverzióhoz. Növeld a fejlesztők és alkotók hatékonyságát.",
+    "homeDescription": "Dolgozz fel szövegeket és fájlokat kötegelve, hogy kevesebb időt tölts soronkénti javítással és másolgatással.",
     "ogTitle": "ToolsByAI | Ingyenes nyílt forráskódú AI fordító és adateszközök",
     "ogDescription": "ToolsByAI: 20 ingyenes nyílt forráskódú eszköz feliratok, Markdown, JSON i18n fordításhoz, valamint szöveg- és JSON-kötegelt feldolgozáshoz. 30+ AI motor."
   },
@@ -630,6 +712,8 @@
     "as": "Asszámi",
     "gom": "Konkani",
     "sa": "Szaniszkrit",
+    "dv": "Divehi",
+    "or": "Orija",
     "th": "Thaiföldi",
     "lo": "Lao",
     "my": "Burmai",
@@ -656,6 +740,15 @@
     "ts": "Congá",
     "mg": "Malgas",
     "ln": "Lingala",
+    "aa": "Afar",
+    "ff": "Fulani",
+    "rw": "Kinyarwanda",
+    "lg": "Luganda",
+    "rn": "Kirundi",
+    "sn": "Sona",
+    "so": "Szomáli",
+    "tw": "Twi",
+    "yo": "Joruba",
     "ht": "Haiti kreol",
     "qu": "Kecsua",
     "ay": "Ajmara",
@@ -687,7 +780,6 @@
   },
   "NotFound": {
     "title": "Az oldal nem található",
-    "description": "A felkeresett oldal nem létezik, vagy el lett mozdítva.",
-    "goHome": "Vissza a kezdőlapra"
+    "description": "A felkeresett oldal nem létezik, vagy el lett mozdítva."
   }
 }

@@ -16,7 +16,7 @@
 // 130 = cancelled.
 
 import { parseArgs } from "node:util";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 
@@ -78,6 +78,11 @@ Markdown files:
       --md-translate-frontmatter / --md-translate-code / --md-translate-latex
                             Translate those parts (default: protected).
       --md-no-link-text     Keep [link text](url) labels untranslated (default: translated).
+
+JSON files:
+      --json-placeholder-mode <auto|i18next|off>
+                            Check placeholders automatically (default), check
+                            only i18next {{...}}, or disable placeholder checking.
 `;
 
 const parseCliArgs = () =>
@@ -104,6 +109,7 @@ const parseCliArgs = () =>
       "md-translate-code": { type: "boolean" },
       "md-translate-latex": { type: "boolean" },
       "md-no-link-text": { type: "boolean" },
+      "json-placeholder-mode": { type: "string" },
       "api-key": { type: "string" },
       url: { type: "string" },
       model: { type: "string" },
@@ -144,9 +150,16 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
       return { entries: new Map(), ok: false };
     }
     try {
-      return { entries: new Map(Object.entries(JSON.parse(raw) as Record<string, string>)), ok: true };
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("expected an object of string translations");
+      const entries = new Map<string, string>();
+      for (const [key, value] of Object.entries(parsed)) {
+        if (typeof value !== "string") throw new Error("expected a string translation");
+        entries.set(key, value);
+      }
+      return { entries, ok: true };
     } catch (e) {
-      console.error(`warning: cache file ${file} is corrupt or being written by another process (${(e as Error).message}).`);
+      console.error(`warning: cache file ${file} is corrupt or has an incompatible format (${(e as Error).message}).`);
       return { entries: new Map(), ok: false };
     }
   };
@@ -212,7 +225,7 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
           // 基底读不出来 —— 可能是另一个进程正写到一半。此刻整份写出去会把
           // 它(和之前所有运行)付费译出的条目全抹掉。跳过这次,日志留着,
           // 下次 flush(或收尾的 force)再试;真是文件损坏,也留给用户处置。
-          console.error(`warning: skipping this cache write — ${file} could not be read, and overwriting it would discard entries other runs paid for. If it stays unreadable, delete it to start a fresh cache.`);
+          console.error(`warning: skipping this cache write — ${file} could not be read as a translation cache. To start a fresh cache, pass --cache-file with an unused path.`);
           // 时间戳照常推进:节流的目的是别把整份缓存反复 read+parse,而这条
           // 分支【已经读过一次】了。不推进的话 600 次 flush 全都做全量重读,
           // 还会把这段长警告打 600 遍(日志被淹没,真正的失败反而看不见)。
@@ -268,6 +281,19 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
  */
 const pathKey = (p: string) => (process.platform === "win32" || process.platform === "darwin" ? p.toLowerCase() : p);
 
+// Existing aliases (including hard links) may name the same file. Keep a
+// lexical key as well: a cache or output can be created during the run.
+const fileKeys = (file: string): string[] => {
+  const keys = [pathKey(resolve(file))];
+  try {
+    const stat = statSync(file, { bigint: true });
+    if (stat.ino) keys.push(`inode:${stat.dev}:${stat.ino}`);
+  } catch {
+    // The normal input/cache I/O paths report unreadable or missing files.
+  }
+  return keys;
+};
+
 /**
  * 读文本文件,编码自适应(decodeFileBytes:UTF-8 fatal 试解 → jschardet 检测)。
  * 输入文件与 -s 设置文件都走这条 —— readFileSync(p,"utf8") 会把 GBK 变成
@@ -305,8 +331,8 @@ const main = async (): Promise<number> => {
     // 显式 -m 指定或设置文件里选中仍然可用(defaultConfigs 全量包含)。
     //
     // ⚠ 第二列必须打 label,不能只打 key —— 同一个厂商的两条产品线在这里会长得
-    // 很像:`opencodeZen`(Zen,余额按量)与 `opencodeGo`(订阅套餐线)。网页选择器
-    // 显示的是 label("OpenCode Zen" / "OpenCode Go"),一眼能分;CLI 若只打 key,
+    // 很像:`opencodeZen`(Console,余额按量)与 `opencodeGo`(订阅套餐线)。网页选择器
+    // 显示的是 label("OpenCode Console" / "OpenCode Go"),一眼能分;CLI 若只打 key,
     // 用户看到的就是「opencodeZen / opencodeGo」,得先知道内部命名才猜得出谁是谁。
     // key 放第一列(它是 -m 要传的值),与 --list-formats 的 `${id}\t…` 同形。
     //
@@ -314,7 +340,7 @@ const main = async (): Promise<number> => {
     // 下游目录的 key 字段),改名会打断已存档的设置 —— doubao/alibaba 换套餐时
     // 特意保住了旧 key,同一个判据。
     // 但 `opencode` → `opencodeZen` 是一次**明知故犯**的例外:那个 key 单独出现时
-    // 读不出是 Zen 还是 Go(正是它让人以为两条产品线该合成一个 provider),而
+    // 读不出是 Console 还是 Go(正是它让人以为两条产品线该合成一个 provider),而
     // ① 它的用户极少,② 过期值会优雅回落(getDefaultConfig 判不过就回 DEFAULT_API,
     // 且不写回 localStorage),③ 同一厂商的姊妹条目已经叫 opencodeGo。
     // 代价要说清:下游各 app(消费方清单见 sync-provider-catalog.ts 的 CONSUMERS)
@@ -388,6 +414,11 @@ const main = async (): Promise<number> => {
     console.error(`error: --format must be one of: ${CLI_FORMAT_HANDLERS.map((h) => h.id).join(" | ")}`);
     return 2;
   }
+  const jsonPlaceholderMode = args["json-placeholder-mode"];
+  if (jsonPlaceholderMode !== undefined && jsonPlaceholderMode !== "auto" && jsonPlaceholderMode !== "i18next" && jsonPlaceholderMode !== "off") {
+    console.error('error: --json-placeholder-mode must be "auto", "i18next", or "off".');
+    return 2;
+  }
   if (args["bilingual-format"] !== undefined && args["bilingual-format"] !== "ass" && args["bilingual-format"] !== "srt") {
     console.error(`error: --bilingual-format must be "ass" or "srt" (got "${args["bilingual-format"]}").`);
     return 2;
@@ -434,11 +465,7 @@ const main = async (): Promise<number> => {
     }
   }
 
-  //    源=目标【跳过这一个语言】,不是整轮中止。网页端对它毫无意见
-  //    (checkLanguageSupport 根本不查,translateCore 直接原文短路),所以
-  //    `sourceLanguage:"en"` + `targetLanguages:["en","zh","ja"]` 这种导出的
-  //    设置在浏览器里跑得好好的,拿给 CLI 却是一行 error + exit 2、zh/ja 一个
-  //    文件都不出。留住原意(别静默写一份没翻的文件当成功),只把粒度改对。
+  // 跳过与源语言相同的目标，其余目标继续翻译，避免把原文写成成功的译文文件。
   //    比较【大小写不敏感】,与紧邻上方按 pathKey 折叠目标语言的那段同一判据:
   //    `-f en -t EN` 裸串比不相等 → EN 活下来 → 语言表校验只打一句听着无害的
   //    warning → translateCore 的同语言短路(也是裸串比)同样不触发 → 每一行都
@@ -499,7 +526,20 @@ const main = async (): Promise<number> => {
   }
 
   // 缓存在所有快速出口之后才加载(--help/--list-* 不必付整份 JSON 的解析成本)。
-  const cache = args["no-cache"] ? undefined : makeFileCache(args["cache-file"] ?? join(homedir(), ".translate-cli-cache.json"));
+  const protectedFiles = new Map<string, string>();
+  for (const file of [...args.input, ...(args.settings ? [args.settings] : [])]) {
+    for (const key of fileKeys(file)) protectedFiles.set(key, file);
+  }
+  const cacheFile = args["no-cache"] ? undefined : args["cache-file"] ?? join(homedir(), ".translate-cli-cache.json");
+  if (cacheFile !== undefined) {
+    const keys = fileKeys(cacheFile);
+    if (keys.some((key) => protectedFiles.has(key))) {
+      console.error(`error: cache file ${cacheFile} is also an input or settings file. Choose a separate --cache-file.`);
+      return 2;
+    }
+    for (const key of keys) protectedFiles.set(key, cacheFile);
+  }
+  const cache = cacheFile === undefined ? undefined : makeFileCache(cacheFile);
 
   // Ctrl-C → abort the run (in-flight requests die, pipeline throws "Translation
   // aborted"), flush what the cache already holds — a re-run resumes from there.
@@ -579,6 +619,10 @@ const main = async (): Promise<number> => {
           cache,
           signal: controller.signal,
           onProgress: (cur, total) => process.stderr.write(`\r  ${Math.min(Math.floor(cur), total)}/${total} `),
+          onTiming: ({ fileName: timedFile, targetLanguage, provider, model, elapsedMs, status }) => {
+            const engine = model === undefined ? provider : `${provider} / ${model ?? "server-selected model"}`;
+            process.stderr.write(`\n  Timing | ${timedFile ?? fileName} | ${targetLanguage} | ${engine} | ${(elapsedMs / 1000).toFixed(2)} s | ${status}\n`);
+          },
           onRateLimit: () => process.stderr.write("\n  rate-limited — cooling down…"),
           getGlossaryTerms,
           rateLimitedEarlier,
@@ -587,7 +631,6 @@ const main = async (): Promise<number> => {
         meta,
       );
       rateLimitedEarlier ||= outcome.rateLimited;
-      process.stderr.write("\n");
       report(outcome, opts?.independent === true);
       return outcome;
     },
@@ -719,8 +762,9 @@ const main = async (): Promise<number> => {
       // 【翻译前】拦住"输出会覆盖本轮某个输入"。精确文件名要等 handler 跑完才
       // 知道(扩展名由内容决定),但输出形状只有两种,都以 `${stem}.${lang}` 打头:
       //   普通  stem.lang.ext
-      //   双语  stem.lang_bilingual.ext   (appendBilingualSuffix 插在最后一个点前)
+      //   双语  stem.lang.bilingual.ext   (appendBilingualSuffix 插在最后一个点前)
       // 所以判到分隔符为止即可 —— 只比 `stem.lang` 会误伤 clip.zhh.srt。
+      // `_` 分支保留:目标目录里的输入文件可能还是旧命名 stem.lang_bilingual.ext。
       // 放在翻译后的话,整份文件已经翻完(--no-cache / 换 provider 时是真实计费)
       // 才被丢弃,用户还要等一轮翻译才看到这条错误。
       // 前缀在回调【外】算一次:它对每个候选都一样,放进回调就是每扫一个元素
@@ -751,6 +795,8 @@ const main = async (): Promise<number> => {
         const base = `${stem}.${lang}.${result.ext}`;
         const outName = result.bilingualSuffix ? appendBilingualSuffix(base) : base;
         const outPath = join(outDir, outName);
+        const protectedKey = fileKeys(outPath).find((key) => protectedFiles.has(key));
+        if (protectedKey) throw new Error(`would overwrite ${protectedFiles.get(protectedKey)}; choose a different output directory`);
         const firstWriter = writtenOutputs.get(pathKey(outPath));
         if (firstWriter && firstWriter !== fileName) {
           console.error(`✖ ${fileName} → ${lang}: would overwrite ${outName}, already written from "${firstWriter}" this run — outputs collide after extension normalization. Use separate -o directories.`);

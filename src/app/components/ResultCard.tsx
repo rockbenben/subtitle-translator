@@ -61,7 +61,7 @@ interface ResultCardProps {
    * - `"rtl"`:整篇定向,只有 Markdown 正文用(逐行 auto 会让以拉丁链接开头的行判成
    *   LTR,而整篇本该是 RTL)。
    *
-   * 默认取 "ltr" 而不是 "auto":32 个调用点里结构化的是多数,且漏传时的表现是「跟改动
+   * 默认取 "ltr" 而不是 "auto":多数调用点装的是结构化文本,且漏传时的表现是「跟改动
    * 前一样」,而不是静默换一种排版。
    */
   textDirection?: "ltr" | "rtl" | "auto";
@@ -70,17 +70,13 @@ interface ResultCardProps {
 }
 
 /**
- * Output-side surface. Distinguished from the input side by a 2px accent
- * (`var(--accent)`) top strip — continuation of the ToolPage brand mark;
- * signals "this is the output region" at a glance.
+ * Output-side surface. Distinguished from the input side by an accent
+ * indicator dot beside the title and a clear action hierarchy in the header
+ * (transforms as text buttons, Copy as default, Export as solid primary).
  *
  * Callers always guard with `{result && (<ResultCard ...>)}`, so this component
  * assumes non-empty content. The translation progress / loading affordance is
  * handled by the surrounding TranslationProgressStrip.
- *
- * Action buttons are ordered left-to-right by intent: transforms (Format,
- * MoveToSource) first, then takes (Copy, CopyNode, Export). Export is the
- * visual anchor as primary-ghost on the right.
  */
 const ResultCard = ({
   title,
@@ -108,47 +104,52 @@ const ResultCard = ({
 
   return (
     <Card
-      title={displayTitle}
-      className={`h-full ${className}`}
-      style={{ borderTop: "2px solid var(--accent)" }}
+      title={
+        <span className="upload-source-title">
+          <span className="result-card-dot" aria-hidden />
+          <span>{displayTitle}</span>
+        </span>
+      }
+      className={`result-card h-full${className ? ` ${className}` : ""}`}
       extra={
-        <Space>
+        <Space wrap size="small">
           {onFormat && (
             <Tooltip title={t("formatTooltip")}>
-              <Button type="text" icon={<ClearOutlined aria-hidden />} onClick={onFormat}>
+              <Button type="text" size="small" icon={<ClearOutlined aria-hidden />} onClick={onFormat}>
                 {t("format")}
               </Button>
             </Tooltip>
           )}
           {onMoveToSource && (
             <Tooltip title={t("resultToSourceTooltip")}>
-              <Button type="text" icon={<SwapOutlined aria-hidden />} onClick={onMoveToSource}>
+              <Button type="text" size="small" icon={<SwapOutlined aria-hidden />} onClick={onMoveToSource}>
                 {t("resultToSource")}
               </Button>
             </Tooltip>
           )}
-          <Button type="text" icon={<CopyOutlined aria-hidden />} onClick={onCopy}>
+          <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={onCopy}>
             {t("copy")}
           </Button>
           {onCopyNode && copyNodeLabel && (
-            <Button type="text" icon={<CopyOutlined aria-hidden />} onClick={onCopyNode}>
+            <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={onCopyNode}>
               {copyNodeLabel}
             </Button>
           )}
           {onExport && (
-            <Button type="primary" ghost icon={<DownloadOutlined aria-hidden />} onClick={onExport}>
+            <Button type="primary" size="small" icon={<DownloadOutlined aria-hidden />} onClick={onExport}>
               {t("exportFile")}
             </Button>
           )}
         </Space>
       }>
       <TextArea
+        variant="borderless"
         value={displayContent}
         onChange={effectiveOnChange ? (e) => effectiveOnChange(e.target.value) : undefined}
         dir={textDirection}
         rows={rows}
         readOnly={!effectiveOnChange}
-        aria-label={typeof title === "string" ? title : t("translationResult")}
+        aria-label={typeof displayTitle === "string" ? displayTitle : t("result")}
       />
       {showStats && stats && <StatsFooter charCount={stats.charCount} lineCount={stats.lineCount} isReadOnly={forcedReadOnly} />}
     </Card>

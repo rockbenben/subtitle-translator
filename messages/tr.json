@@ -15,7 +15,7 @@
     "presetEmptyHint": "Henüz sözlük yok — + ile yeni oluşturun",
     "presetNew": "Yeni sözlük",
     "presetRename": "Yeniden adlandır",
-    "presetDelete": "Sil",
+    "presetDelete": "Terim sözlüğünü sil",
     "presetDeleteConfirm": "Bu sözlük silinsin mi?",
     "presetNamePlaceholder": "Sözlük adı (örn. bir dizi adı)",
     "edit": "Terimleri düzenle",
@@ -47,16 +47,30 @@
     "fileReadFailed": "Dosya okunamadı",
     "unrecognizedLangCodes": "Tanınmayan dil kodları: {codes}",
     "ignoredLangCodes": "Tanınmayan dil kodları yoksayıldı: {codes}",
+    "ignoredSourceLangCodes": "Kaynak dille aynı olan hedef dil kodları yoksayıldı: {codes}",
     "partialExportFailed": "Bazı diller dışa aktarılamadı: {items}",
     "userGuide": "Kullanıcı Rehberi",
-    "apiKeyPrivacy": "Yalnızca bu tarayıcıda saklanır, hiçbir sunucuyla eşitlenmez.",
+    "apiKeyPrivacy": "Bu tarayıcıda saklanır ve seçili hizmete gönderilir. Proxy kullanılırsa anahtar ve metin proxyye de gönderilir.",
     "dragAndDropText": "Yüklemek için buraya tıklayın veya dosyayı sürükleyin",
+    "dropFilesHere": "Dosyaları buraya bırakın",
+    "uploadFile": "Yükle",
     "supportedFormats": "Desteklenen formatlar:",
+    "unsupportedFileFormat": "Desteklenmeyen dosya formatı: {files} (desteklenen: {formats})",
     "configuration": "Yapılandırma",
     "operation": "İşlem",
     "optional": "İsteğe bağlı",
     "pleaseWait": "Lütfen bekleyin...",
-    "pasteUploadContent": "Veya metni buraya yazın/yapıştırın",
+    "batchProcessing": "İşleniyor {current}/{total}: {fileName}",
+    "batchResult": "Toplu işlem tamamlandı. {total} dosyadan {exported} tanesi çıktı olarak hazırlandı.",
+    "browserDownloadRequested": "İndirilmek üzere tarayıcıya gönderildi: {fileName}",
+    "emptyResult": "İşlem tamamlandı. Sonuç boş.",
+    "loadExample": "Örnek Yükle",
+    "fileEncoding": "Dosya kodlaması",
+    "resetDefaults": "Varsayılanları Yükle",
+    "selectPreset": "Ön Ayar Seç",
+    "lineCount": "{count} satır",
+    "apiKey": "API Anahtarı",
+    "pasteUploadContent": "Metin yazın veya yapıştırın ya da dosyaları buraya sürükleyip bırakın",
     "example": "Örnek",
     "sourceLanguage": "Kaynak Dil",
     "targetLanguage": "Hedef Dil",
@@ -112,7 +126,7 @@
     "sameLanguageTarget": "Kaynak ve hedef diller aynı; hedef otomatik olarak şuna ayarlandı:",
     "sameLanguageSource": "Kaynak ve hedef diller aynı; kaynak otomatik olarak şuna ayarlandı:",
     "enterApiKey": "API anahtarını girin veya Ücretsiz API'ye geçin.",
-    "enterApiUrl": "Lütfen \"Daha fazla Provider ayarı\" bölümünde API URL'sini yapılandırın.",
+    "enterApiUrl": "Lütfen \"Çeviri hizmeti ayarları\" bölümünde API URL'sini yapılandırın.",
     "serviceUnavailable": "{service} şu anda ulaşılamıyor — ağı ve servis adresini kontrol edin, daha sonra tekrar deneyin veya başka bir çeviri servisi seçin.",
     "serviceUnavailableSwitched": "{service} geçici olarak ulaşılamıyor — otomatik olarak {fallback} servisine geçildi. Kullanmaya devam etmek isterseniz kontrol edip ayarlardan geri alın.",
     "noFileUploaded": "Lütfen önce bir dosya yükleyin.",
@@ -120,13 +134,15 @@
     "noSourceText": "Lütfen metin girin veya yapıştırın.",
     "textExtracted": "Metin çıkarıldı, ",
     "sourceArea": "Giriş Alanı",
-    "resultArea": "Sonuç Alanı",
     "translationMode": "Çeviri Modu",
     "textProcessed": "İşlem Tamamlandı",
     "updateCount": "Güncellenen kayıtlar",
     "startProcess": "Başlat",
     "result": "Sonuç",
     "exportSettingTooltip": "Yapılandırmayı dosyaya aktar",
+    "exportSettingsShare": "Paylaşılabilir ayarları dışa aktar",
+    "exportSettingsBackup": "Kimlik bilgileriyle yedekle",
+    "exportSettingsBackupWarning": "Bu dosya API anahtarlarını ve bağlantı ayarlarını düz metin olarak içerir. Dosyayı gizli tutun.",
     "importSettingTooltip": "Yapılandırmayı dosyadan içe aktar",
     "exportSettingSuccess": "Ayarlar dışa aktarıldı",
     "exportSettingError": "Dışa aktarma başarısız, tekrar deneyin",
@@ -137,6 +153,13 @@
     "removeCharsAfterTranslationTooltip": "Çeviriden sonra belirtilen karakterleri otomatik olarak kaldır (boşlukla ayırın)",
     "search": "Ara",
     "noMatches": "Eşleşen araç yok",
+    "selectAllSupported": "Desteklenenleri seç ({count})",
+    "zipMultiLanguage": "Tek ZIP olarak indir",
+    "zipMultiLanguageTooltip": "Çok dilli modda, bu dosyanın tüm çevirileri tek bir ZIP'te toplanır. Tarayıcının art arda indirmeleri engellemesini önler; kaynak dosya başına bir ZIP.",
+    "zipExported": "ZIP dışa aktarıldı: {fileName} ({count} dosya)",
+    "zipExportedToFolder": "{dir} klasörüne kaydedildi: {fileName} (ZIP, {count} dosya)",
+    "zipTooLarge": "Tahmini çıktı yaklaşık {size} MB; {limit} MB'lik paketleme sınırının üzerinde — dosyalar tek tek indiriliyor. Tarayıcınız birden çok indirmeyi engelleyebilir; bu sayfa için birden çok indirmeye izin verin ya da bir dışa aktarma klasörü ayarlayın.",
+    "zipExportFailed": "ZIP dışa aktarımı başarısız oldu ve dosyaları tek tek kaydetme de başarısız oldu: {error}",
     "clearAll": "Tümünü temizle",
     "cancel": "İptal",
     "apply": "Uygula",
@@ -150,7 +173,7 @@
     "requestTimeoutSec": "Zaman Aşımı",
     "requestTimeoutSecTooltip": "İstek başına maksimum bekleme süresi (saniye). LLM düşünmesi daha uzun sürer; 180 saniye veya daha fazlası önerilir.",
     "customExportFilename": "Dışa Aktarma Dosya Adı Kalıbı",
-    "customExportFilenameTooltip": "'{'name'}' = orijinal dosya adı, '{'lang'}' = dil, '{'ext'}' = uzantı, '{'date'}' = tarih, '{'time'}' = saat; çok dilli modda ad çakışmalarını önlemek için '{'lang'}' otomatik eklenir",
+    "customExportFilenameTooltip": "'{'name'}' = orijinal dosya adı, '{'lang'}' = dil kodu, '{'langName'}' = dil adı (boşluklar ve parantezler alt çizgiye dönüşür), '{'ext'}' = uzantı, '{'date'}' = tarih, '{'time'}' = saat; çok dilli modda ad çakışmalarını önlemek için '{'lang'}' otomatik eklenir. Dil adları ISO kodu değildir; medya sunucuları dili algılayamayabilir — gerektiğinde '{'lang'}' kullanın.",
     "partialFailureTitle": "{count} satır çevrilemedi",
     "partialFailureDesc": "Bu satırlar özgün metni korudu, dosya yapısı bozulmadı. Yeniden dene yalnızca onları gönderir; kalanlar önbellekten gelir.",
     "partialFailureWhy": "Ücretsiz ve kendi barındırdığınız servislerde sık görülür — genelde ayarlarınızla ilgili değildir.",
@@ -170,7 +193,7 @@
     "apiStatusFailed": "Bağlantı başarısız",
     "apiStatusTimeout": "Bağlantı zaman aşımına uğradı",
     "testConnection": "Bağlantıyı test et",
-    "moreProviderSettings": "Daha fazla Provider ayarı",
+    "translationServiceSettings": "Çeviri hizmeti ayarları",
     "format": "Biçimlendir",
     "formatTooltip": "Biçimlendir: boş satırları ve baş/son boşlukları kaldır",
     "resultToSource": "Sonuç ➔ Kaynak",
@@ -213,14 +236,12 @@
     "errorHint429": "İstek sınırı aşıldı, lütfen daha sonra tekrar deneyin",
     "errorHint456": "Bu dönemin çeviri kotası tükendi",
     "errorHint5xx": "Sunucu hatası, lütfen daha sonra tekrar deneyin",
-    "errorHintRelay": "Ağ hatası (muhtemelen CORS) — \"Daha fazla Provider ayarı\" bölümünde \"API Aktarıcı\"yı açın",
-    "errorHintRelay403": "API 403 Forbidden döndürdü — \"Daha fazla Provider ayarı\" bölümünde \"API Aktarıcı\"yı açın",
+    "errorHintRelay": "Ağ hatası (muhtemelen CORS) — \"Çeviri hizmeti ayarları\" bölümünde \"API Aktarıcı\"yı açın",
+    "errorHintRelay403": "API 403 Forbidden döndürdü — \"Çeviri hizmeti ayarları\" bölümünde \"API Aktarıcı\"yı açın",
     "errorHintCors": "Bu adrese bağlanılamıyor — adresi ve servisin çapraz kaynak isteklerine (CORS) izin verip vermediğini kontrol edin. Kendi barındırdığınız ağ geçitleri ve yerel modellerde bunu kendiniz açmalısınız ya da kendi API Aktarıcınızı kullanın",
     "errorHintGeminiKey": "Gemini'ye ulaşılamıyor: önce ağınızı kontrol edin (bazı ağlar Google hizmetlerine doğrudan erişemez). Ağ sorunsuzsa, 19 Haziran 2026'dan itibaren Google kısıtlamasız API anahtarlarını reddediyor — anahtarınızı AI Studio'da yeniden oluşturun (varsayılan olarak kısıtlı) veya Google Cloud Console'da eski anahtara Gemini API kısıtlaması ekleyin",
     "rateLimitCooldown": "İstek sınırına ulaşıldı — kısa bir duraklamadan sonra otomatik olarak yeniden denenecek",
     "faqHeading": "Sık sorulan sorular",
-    "homeIndexEyebrow": "Dizin",
-    "homeCategoryEyebrow": "{n} kategori",
     "openNavigation": "Gezinmeyi aç",
     "goHome": "Ana sayfaya git",
     "primaryNav": "Ana gezinme",
@@ -232,7 +253,56 @@
     "selectLanguage": "Dil seç",
     "noMatchFound": "eşleşme yok",
     "backToTop": "Yukarı çık",
-    "exportOptions": "Dışa aktarma seçenekleri"
+    "exportOptions": "Dışa aktarma seçenekleri",
+    "searchToolsPlaceholder": "Araç veya biçim ara (SRT, Markdown, JSON)...",
+    "quickJump": "Hızlı geçiş",
+    "recentTools": "Son kullanılanlar",
+    "pinnedTools": "Sabitlenenler",
+    "pinTool": "Aracı sabitle",
+    "unpinTool": "Sabitlemeyi kaldır",
+    "featuredTranslation": "Yapay zekâ ile çeviri",
+    "trustOpenSource": "Ücretsiz ve açık kaynak",
+    "trustLocalFirst": "Tarayıcıda yerel işleme",
+    "trustMultiEngine": "30+ yapay zekâ motoru",
+    "footerTagline": "Ücretsiz ve açık kaynak · Yerel kullanım öncelikli",
+    "commandPaletteHint": "↑↓ Gezin · Enter Aç · Esc Kapat",
+    "progressProbing": "Bağlantı kontrol ediliyor…",
+    "progressRateLimited": "Hız sınırı, duraklatılıyor…",
+    "resumeTranslation": "Çeviriye devam et",
+    "retranslate": "Tekrar çevir",
+    "translationTimings": "Çeviri süreleri",
+    "translationElapsed": "{seconds, number} sn",
+    "serverSelectedModel": "Sunucunun seçtiği model",
+    "translationHistory": "Çeviri geçmişi",
+    "translationHistoryUnsaved": "Kaydedilmedi",
+    "translationHistoryRetrySave": "Kaydetmeyi yeniden dene",
+    "translationHistoryExport": "Geçmişi dışa aktar",
+    "translationHistoryImport": "Geçmişi içe aktar",
+    "translationHistoryImportInvalid": "Bu araçtan dışa aktarılan bir çeviri geçmişi JSON dosyası seçin.",
+    "translationHistoryImportResult": "İçe aktarılan: {added}. Atlanan yinelenen kayıtlar: {skipped}.",
+    "translationHistoryLocal": "Geçmiş bu tarayıcıda saklanır.",
+    "translationHistoryEmpty": "Geçmişte henüz çeviri yok.",
+    "translationHistoryUnavailable": "Çeviri geçmişine erişilemiyor.",
+    "translationHistoryFileLanguage": "Dosya ve hedef dil",
+    "translationHistoryRun": "Karşılaştırma kaydı {number}",
+    "translationHistoryRemove": "Bu çeviri geçmişten silinsin mi?",
+    "translationHistoryCount": "{count} kayıt",
+    "translationHistorySearch": "Dosya, dil veya model ara…",
+    "translationHistoryFilterAll": "Tümü",
+    "translationHistoryFilterComparable": "Karşılaştırılabilir",
+    "translationHistoryRunCount": "{count} kez",
+    "translationHistoryViewSingle": "Görünüm",
+    "translationHistoryViewCompare": "Karşılaştır",
+    "translationHistoryViewDiff": "Farklar",
+    "translationHistorySwap": "Öğeleri değiştir",
+    "translationHistoryDiffOnlyChanges": "Yalnızca değişiklikler",
+    "translationHistoryDiffIdentical": "Her iki çeviri tamamen aynı",
+    "translationHistoryDiffTooLarge": "Farklar gerçek zamanlı vurgulanamayacak kadar büyük.",
+    "translationHistoryDiffCollapsed": "Değişmeyen {count} satır gizlendi",
+    "translationHistoryClearConfirm": "Bu aracın tüm çeviri geçmişi temizlensin mi? Bu işlem geri alınamaz.",
+    "translationHistoryCleared": "Çeviri geçmişi temizlendi",
+    "translationHistoryBackToList": "Geçmiş listesine dön",
+    "batchFilesExported": "{count} dosya dışa aktarıldı"
   },
   "SubtitleTranslator": {
     "clientDescription": "Altyazı yükleyin veya içerik yapıştırın. Hızlı çeviri için hedef dili seçin. Toplu işlemeyi destekler ve zaman çizelgesini korur.",
@@ -248,7 +318,7 @@
     "bilingualFormatTooltip": "ASS: orijinal ve çeviri için ayrı yazı tipi/renk stilleri. SRT: düz metin, iki satır aynı cue içinde üst üste.",
     "translationFirst": "Çeviri Üstte",
     "originalFirst": "Çeviri Altta",
-    "unsupportedSub": "Format tanınmadı. Dosyanın SRT, ASS, VTT, SBV veya LRC olduğundan emin olun.",
+    "unsupportedSub": "Format tanınmadı. Dosyanın SRT, ASS, SSA, VTT, SBV veya LRC olduğundan emin olun.",
     "noFileUploaded": "Lütfen önce bir altyazı dosyası yükleyin.",
     "noSourceText": "Lütfen dosya yükleyin veya metin yapıştırın.",
     "noExtractedText": "İçerik çıkarılamadı, dosya formatını kontrol edin.",
@@ -259,6 +329,7 @@
     "reviewColTarget": "Çeviri",
     "reviewApplyDownload": "Uygula ve indir",
     "reviewDownloaded": "İncelenen altyazı indirildi",
+    "reviewApplyFirst": "Düzeltme değişiklikleri henüz uygulanmadı. Önce “Uygula ve indir” seçeneğine tıklayın.",
     "assStyleButton": "ASS Stili",
     "assStyleTooltip": "İki dilli ASS altyazısının yazı tipi, boyut, renk ve konumunu özelleştirin",
     "assNativeModeSource": "Kaynak stilini koru",
@@ -267,8 +338,11 @@
     "assStyleTitle": "ASS Stil Ayarları",
     "assPresetLabel": "Ön Ayar",
     "assPresetDefault": "Varsayılan",
+    "assPresetBilingual": "İki renkli",
     "assPresetLarge": "Büyük",
     "assPresetCinematic": "Sinematik",
+    "assPresetAnime": "Anime mavi",
+    "assPresetStreaming": "Yayın",
     "assPresetBoxed": "Kutu",
     "assPresetCustom": "Özel",
     "assGlobalGroup": "Genel",
@@ -304,7 +378,20 @@
       "devanagari": "हिन्दी / Devanagari",
       "thai": "ไทย",
       "latin": "Latin / Kiril / Yunan"
-    }
+    },
+    "subtitleCueCount": "{count} altyazı",
+    "outputModeLabel": "Çıktı modu",
+    "bilingualOrderLabel": "Çift dilli sıra",
+    "bilingualFormatLabel": "Çift dilli biçim",
+    "assNativeModeLabel": "Özgün ASS stili",
+    "reviewSearchPlaceholder": "Kaynak veya çeviride ara...",
+    "reviewEditedCount": "{count} düzenlendi",
+    "reviewOnlyEdited": "Yalnızca düzenlenmiş ({count})",
+    "reviewResetRow": "Satırı sıfırla",
+    "liveJumpLatest": "En sona git",
+    "viewRawSubtitle": "Altyazı kaynağı",
+    "liveCollapse": "Daralt",
+    "liveExpand": "Genişlet"
   },
   "TranslationSettings": {
     "resetConfigSuccess": "Yapılandırma varsayılanlara sıfırlandı",
@@ -314,7 +401,6 @@
     "resetCache": "Önbelleği Temizle",
     "resetCacheSuccess": "Çeviri önbelleği temizlendi",
     "resetCacheFail": "Çeviri önbelleği temizlenemedi",
-    "resetConfig": "Varsayılanları Yükle",
     "testConfig": "API Testi",
     "testConfigTooltip": "Mevcut API yapılandırmasını doğrula",
     "testConfigSuccess": "API Yapılandırması Geçerli",
@@ -325,6 +411,8 @@
     "deeplxUrlExtra": "İsteğe bağlı, halka açık sunucumuzu kullanmak için boş bırakın",
     "urlOptionalExtra": "İsteğe bağlı — varsayılan uç noktayı kullanmak için boş bırakın",
     "customApiHelp": "Herhangi bir OpenAI uyumlu API uç noktasıyla çalışır — yerel sunucular (Ollama / LM Studio / vLLM) veya bulut hizmetleri (Together AI / Fireworks AI / vb).",
+    "opencodeConsoleHelp": "Console ve OpenCode Go aynı OpenCode hesabının iki planıdır ve aynı API anahtarını kullanır: burada bakiyenizden kullanıma göre ücret alınır, Go ise aylık aboneliktir. Kullanılabilir modeller de farklıdır.",
+    "opencodeGoHelp": "Go ve OpenCode Console aynı OpenCode hesabının iki planıdır ve aynı API anahtarını kullanır: burada aylık abonelik kotanız olur, Console ise bakiyenizden kullanıma göre ücret alır. Kullanılabilir modeller de farklıdır.",
     "urlAutoCompleted": "URL otomatik olarak tamamlandı",
     "modelExtra": "LLM model adı, API belgelerine bakın",
     "temperatureExtra": "Sıcaklık (0-2): Daha yüksek = daha rastgele, daha düşük = daha belirleyici. Önerilen: 0.2-0.8",
@@ -348,7 +436,7 @@
     "delayTime": "Gecikme",
     "delayTimeExtra": "Ardışık iki istek arasındaki bekleme süresi. Sık sık hız sınırına takılıyorsanız artırın",
     "useRelay": "API Aktarıcı",
-    "useRelayTooltip": "CORS veya 403 hatası alırsanız API aktarıcıyı açın. İstekler o zaman sağlayıcıya giderken aktarıcıdan geçer; yalnızca iletir, hiçbir şey saklamaz.",
+    "useRelayTooltip": "Etkinleştirildiğinde çeviri isteği sağlayıcıya ulaşmadan önce proxy üzerinden geçer.",
     "useRelayCustomUrl": "Özel uç nokta kullanılıyor: yerleşik genel aktarıcı yalnızca kendi bildirdiği adresleri iletir, bu nedenle bu adres oraya asla gönderilmez — istekler doğrudan gider. Aktarıcı üzerinden geçmek için anahtarı açın ve aşağıya kendi aktarıcı adresinizi girin.",
     "useRelayLocalOnly": "Yerel veya özel ağ adresi: yalnızca bu bilgisayar erişebilir, aktarıcı ulaşamaz — bu uç noktada anahtarın etkisi yoktur.",
     "relayBase": "Aktarma adresi",
@@ -357,7 +445,6 @@
     "reasoningEffort": "Akıl yürütme yoğunluğu",
     "reasoningEffortExtra": "Off düşünmeyi devre dışı bırakır (varsayılan); açmak genellikle daha doğrudur ama daha yavaştır ve daha fazla token tüketir. Özel modellerde ayrıca Auto vardır = modelin yerleşik varsayılanını izler (yalnızca Off bir API hatasına yol açarsa kullanın).",
     "reasoningEffortNoOff": "Bu sağlayıcı akıl yürütmeyi kapatmayı desteklemez — Min en düşük seviyeyi gönderir; yani akıl yürütme sürer ve ücretlendirilmeye devam eder. Yüksek seviyeler genellikle daha doğrudur ama daha yavaş ve maliyetlidir. Özel modellerde ayrıca Auto = modelin kendi varsayılanını kullan seçeneği vardır.",
-    "presetSelect": "Ön Ayar Seç",
     "presetSave": "Yeni Ön Ayar Olarak Kaydet",
     "presetDelete": "Mevcut Ön Ayarı Sil",
     "presetNamePlaceholder": "Ön ayar adı (örn. Altyazı / Teknik doküman)",
@@ -380,40 +467,35 @@
     "globalPrompts": "LLM İstemleri (global)",
     "globalPromptsExtra": "Tüm LLM hizmetleri bu istemleri paylaşır; hizmet değiştirmek onları sıfırlamaz",
     "credentialsGroup": "Kimlik Bilgileri",
-    "modelGroup": "Model",
     "callParamsGroup": "Çağrı Parametreleri",
-    "temperature": "Sıcaklık"
+    "temperature": "Sıcaklık",
+    "serviceConfigTab": "Hizmet ayarları",
+    "searchProviders": "Sağlayıcı ara...",
+    "filterAll": "Tümü",
+    "noMatchingProviders": "Eşleşen sağlayıcı yok"
   },
   "tools": {
     "subtitleTranslator": {
       "title": "Altyazı Çevirici",
-      "description": "Toplu SRT, ASS, VTT, SBV, LRC çevirisi. 120+ dil.",
+      "description": "Toplu SRT, ASS, SSA, VTT, SBV, LRC çevirisi. 130+ dil.",
       "metaTitle": "Ücretsiz Altyazı Çevirici | Toplu SRT/VTT/ASS + İki Dilli",
-      "metaDescription": "SRT, ASS, VTT, SBV, LRC altyazı çevirmeni. 30+ motor: DeepSeek, Claude, GPT, DeepL, Google. 120+ dil, zaman kodları, çift dilli.",
+      "metaDescription": "SRT, ASS, SSA, VTT, SBV, LRC altyazı çevirmeni. 30+ motor: DeepSeek, Claude, GPT, DeepL, Google. 130+ dil, zaman kodları, çift dilli.",
       "faq": [
         {
-          "q": "Hangi altyazı formatları destekleniyor? SRT, ASS, VTT, SBV ve LRC çevrilebilir mi?",
-          "a": "Beş format destekleniyor: SRT, ASS, VTT, SBV ve LRC. SRT/VTT YouTube, HTML5 oynatıcılar ve içerik üretici panelleri için (YouTube altyazılarını yt-dlp ile dışa aktarın); ASS/SSA Aegisub ve anime fansubları için, satır başındaki konum etiketleri (\\\\an8) çeviri sonrası geri yüklenir; SBV, YouTube Studio altyazı düzenleyicisinin yerel dışa aktarma biçimidir; LRC müzik şarkı sözleri için. Dosya kodlaması (UTF-8 / UTF-16 / GBK / Shift-JIS) jschardet ile otomatik algılanır. Karmaşık satır içi ASS efekt etiketleri (renk, animasyon, karaoke) çeviri sırasında sadeleştirilir."
-        },
-        {
-          "q": "Altyazılar: makine çevirisi mi yoksa AI/LLM çevirisi mi kullanmalı? Hangisi en kaliteli, hangisi en ucuz?",
-          "a": "Ucuz için makine çevirisi, kalite için AI/LLM. Makine çevirisi (MT) ucuz veya ücretsiz ama diyalog düz okunur: Google ücretsiz sürümü maliyetsizdir (uzun girdiler kesilir); DeepL Avrupa dilleri arasında zirve; Qwen-MT ve Azure Translate benzer. Büyük AI dil modelleri (LLM) token başına ücretlendirilir ama belirgin biçimde daha doğal okunur — DeepSeek tam sezon partileri için en iyi değer; Claude Sonnet veya GPT-6 en doğal diyalogları verir; Gemini'nun 1M token bağlamı kitap boyutundaki altyazılarla baş edebilir."
-        },
-        {
           "q": "YouTube veya dil öğrenimi için iki dilli altyazı nasıl oluşturulur?",
-          "a": "Hedef dille birlikte 'İki Dilli' modunu seçin. Çeviriyi üste (öğrenme için) veya alta (izleme için) yerleştirin. ASS formatında dışa aktararak renkli iki dilli altyazılar elde edin — YouTube, Premiere veya DaVinci Resolve'de doğrudan kullanın."
+          "a": "İki dilli modu ve hedef dili seçip SRT olarak dışa aktarın. Her altyazı orijinal metni ve çeviriyi kaynak zamanlamasıyla içerir. YouTube’da yayınlamak için SRT dosyasını YouTube Studio’ya yükleyin."
         },
         {
-          "q": "Bir seferde kaç altyazı dosyası toplu çevrilebilir? Bir sezonun tamamı için ne yapmalı?",
-          "a": "Tüm bir sezonun altyazılarını eş zamanlı çeviri için toplu yükleyebilirsiniz; sabit dosya sayısı limiti yoktur (gerçek sınır çeviri motorunun eşzamanlılığına ve API kotanıza bağlıdır). Her dosya bağımsız olarak çevrilir ve önbelleğe alınır (IndexedDB), bu nedenle sayfayı yenilemek çevrilmiş dosyaları kaybetmez. Bölümler arası ortak terminoloji (karakter adları, yer adları) için Sistem İstemi içine bir sözlük koyun — tüm dosyalar aynı bağlamı paylaşır ve sezon boyunca tutarlı çeviri sağlanır."
+          "q": "Hangi altyazı formatları destekleniyor? SRT, ASS, SSA, VTT, SBV ve LRC çevrilebilir mi?",
+          "a": "Altı format destekleniyor: SRT, ASS, SSA, VTT, SBV ve LRC. SRT/VTT YouTube, HTML5 oynatıcılar ve içerik üretici panelleri için (YouTube altyazılarını yt-dlp ile dışa aktarın); ASS/SSA Aegisub ve anime fansubları için, satır başındaki konum etiketleri (\\\\an8) çeviri sonrası geri yüklenir; SBV, YouTube Studio altyazı düzenleyicisinin yerel dışa aktarma biçimidir; LRC müzik şarkı sözleri için. Dosya kodlaması (UTF-8 / UTF-16 / GBK / Shift-JIS) jschardet ile otomatik algılanır. Karmaşık satır içi ASS efekt etiketleri (renk, animasyon, karaoke) çeviri sırasında sadeleştirilir."
         },
         {
           "q": "Altyazılardaki kişi adları, marka adları ve özel terimleri yanlış çevrilmemesi için nasıl korurum?",
-          "a": "Sistem İstemi'ne bir sözlük ekleyin; tüm AI/LLM motorları buna uyacaktır. Örnek: «Olduğu gibi koru: iPhone, OpenAI, Premiere, kişi adı John Smith». TV dizileri için özellikle önerilir — tüm bölümler aynı terim sözlüğünü paylaşır, kahramanın 1. bölümde bir, 8. bölümde başka bir şekilde adlandırılmasını önler. Makine çevirisi (Google, DeepL, Qwen-MT) prompt özelleştirmesini kabul etmez, manuel son işlem gerekir."
+          "a": "Sözlüğü etkinleştir. Terimler hedef dile göre gruplanır: düzenlemek için yukarıdan dili değiştirin; çeviride yalnızca etkin hedef dilin terimleri uygulanır. Terim eklendikten sonra kaynak terim çeviride otomatik olarak belirtilen karşılıkla çevrilir; sözlüğü sistem istemine yazmanıza gerek yok"
         },
         {
-          "q": "SRT'yi VTT veya ASS'ye nasıl dönüştürürüm? Ayrı bir altyazı format dönüştürücü gerekir mi?",
-          "a": "Ayrı araç gerekmez. Çeviri sırasında hedef dili ve dışa aktarma formatını seçerek tek tıkla dönüştürün: SRT ↔ VTT, SRT/VTT → ASS, ayrıca iki dilli ASS/SRT çıktısı. VTT→SRT dönüşümü <c.classname> satır içi etiketlerini ve <00:00:06.040> karaoke zaman damgalarını otomatik işler; ASS dönüşümü \\an8 gibi konum etiketlerini varsayılan stille korur. Not: Kaynak ve hedef dilin aynı olması doğrulamada engellendiği için format dönüşümü şu anda gerçek bir çeviri geçişi gerektirir."
+          "q": "Hangi altyazı biçimlerini dışa aktarabilirim?",
+          "a": "SRT veya VTT dosyaları iki dilli modda ASS ya da SRT olarak dışa aktarılabilir. Yalnızca çeviri modunda kaynak biçimi korunur."
         },
         {
           "q": "Altyazıları düz metin senaryosuna çevirebilir miyim? Veya yalnızca belirli satırları dışa aktarabilir miyim?",
@@ -421,16 +503,16 @@
         },
         {
           "q": "Çeviriden sonra zaman kodları uyuşmazsa veya okunamayan karakter (□□□) çıkarsa?",
-          "a": "Araç yalnızca metni çevirir, zaman kodlarını değiştirmez. Uyuşmazlık genelde kaynak ve hedef videonun kare hızı farklılığından (23.976 vs 25 fps) kaynaklanır — Aegisub veya Subtitle Edit ile düzeltin. Kodlama: jschardet UTF-8/UTF-16/GBK/Shift-JIS'i otomatik algılar; başarısız olursa UTF-8'e döner."
+          "a": "Dışa aktarma kaynak zamanlamasını izler ve zaman kodlarını standart biçime dönüştürebilir. ASS, saniyenin yüzde biri cinsinden zaman kodu kullanır. Kodlama algılanamazsa dosyayı UTF-8 olarak kaydedip tekrar deneyin."
         },
         {
           "q": "Altyazı dosyaları sunucuya yükleniyor mu? Gizlilik güvenli mi?",
-          "a": "Tamamen istemci tarafı: altyazı dosyası okuma, ayrıştırma ve çeviri istekleri tarayıcınızda gerçekleşir — orijinal içerik sunucularımıza hiç ulaşmaz. LLM motor istekleri doğrudan tarayıcınızdan yapılandırdığınız API uç noktasına gider (OpenAI, DeepSeek vb.) ve API Key'ler yalnızca yerel localStorage'da saklanır. Çeviri önbelleği tarayıcı IndexedDB'sini kullanır ve oturumlar arasında kalır. Kaynak kod GitHub'da açıktır (rockbenben/subtitle-translator), self-host veya inceleme yapabilirsiniz."
+          "a": "Tarayıcı dosyayı okur ve ayrıştırır. Altyazı metni ve gereken API anahtarı seçilen hizmete gönderilir. Yerleşik veya özel proxy kullanılırsa o da bu verileri alır. Çeviri önbelleği IndexedDB’de saklanır."
         }
       ],
       "features": [
-        "SRT, ASS, VTT, SBV, LRC desteği, ASS konum etiketleri (\\\\an8 vb.) korunur",
-        "Zaman kodları değiştirilmez — sadece metin çevrilir, orijinal zamanlama korunur",
+        "SRT, ASS, SSA, VTT, SBV, LRC desteği, ASS konum etiketleri (\\\\an8 vb.) korunur",
+        "Dışa aktarma kaynak zamanlamasını izler",
         "UTF-8/UTF-16/GBK kodlama otomatik algılama",
         "İki dilli altyazı konumu: üst (öğrenme) veya alt (izleme)",
         "30+ çeviri motoru: Google ücretsiz, DeepSeek, Claude, GPT, Gemini, DeepL, Qwen-MT",
@@ -439,7 +521,7 @@
     },
     "jsonTranslate": {
       "title": "i18n JSON Çevirici",
-      "description": "Toplu i18n dil dosyası çevirisi, JSONPath eşleştirme ve anahtar eşleme ile"
+      "description": "Toplu i18n dil dosyası çevirisi, JSONPath eşleştirme ve alan eşleme ile"
     },
     "mdTranslator": {
       "title": "Markdown Çevirici",
@@ -463,7 +545,7 @@
     },
     "dataBatch": {
       "title": "Toplu Veri İşleyici",
-      "description": "Excel toplu veri işleme — tekilleştirme, sütun çıkarma, metin birleştirme, zincirli kurallar"
+      "description": "İlk iki sütuna göre yinelenenleri kaldırmak ve üçüncü sütunu çıkarmak için tablo verilerini yapıştırın. İkinci sütunda Approved varsa, yinelenenleri belirlerken üçüncü sütun da dikkate alınır."
     },
     "textJoiner": {
       "title": "Metin Birleştirici",
@@ -482,7 +564,7 @@
       "description": "JSONPath ile değer eşleme ve taşıma"
     },
     "jsonValueSwapper": {
-      "title": "JSON Değer Değiştirici",
+      "title": "JSON Alan Değeri Değiştirici",
       "description": "Tek tıkla iki alanın değerlerini değiştir"
     },
     "jsonNodeInserter": {
@@ -499,7 +581,7 @@
     },
     "dataParserFlare": {
       "title": "Flare Dönüştürücü",
-      "description": "Tarayıcı yer imleri ve Flare formatı dönüşümü"
+      "description": "Yer imi HTML'ini Flare YAML'ye dönüştür (düz)"
     },
     "dataParserImgPrompt": {
       "title": "IMGPrompt Veri Oluşturucu",
@@ -511,7 +593,7 @@
     },
     "braceExpander": {
       "title": "Süslü Parantez Genişletici",
-      "description": "Tek bir şablonu tam listeye genişletin, bash brace sözdizimi"
+      "description": "Tek bir şablonu tam listeye genişletin, Bash küme parantezi genişletmesiyle uyumlu"
     }
   },
   "navigation": {
@@ -533,7 +615,7 @@
     "title": "ToolsByAI - Geliştiriciler İçin Yapay Zeka ve Veri Araçları",
     "description": "ToolsByAI: altyazı, Markdown, JSON i18n çevirisi ve metin/JSON toplu işleme için 20 ücretsiz açık kaynak araç. 30+ AI motoru.",
     "homeTitle": "ToolsByAI Paketi",
-    "homeDescription": "Çeviri, metin, JSON ve veri dönüşümü için 20 araç. Geliştirici ve yaratıcı verimliliğini artırın.",
+    "homeDescription": "Metin ve dosyaları toplu işleyerek satır satır düzenlemeye ve tekrar tekrar kopyalayıp yapıştırmaya harcadığınız zamandan tasarruf edin.",
     "ogTitle": "ToolsByAI - Geliştiriciler İçin Yapay Zeka ve Veri Araçları",
     "ogDescription": "ToolsByAI: altyazı, Markdown, JSON i18n çevirisi ve metin/JSON toplu işleme için 20 ücretsiz açık kaynak araç. 30+ AI motoru."
   },
@@ -630,6 +712,8 @@
     "as": "Assamca",
     "gom": "Konkani",
     "sa": "Sanskritçe",
+    "dv": "Divehi",
+    "or": "Oriya",
     "th": "Tayca",
     "lo": "Laoca",
     "my": "Birmanca",
@@ -656,6 +740,15 @@
     "ts": "Tsongaca",
     "mg": "Malgaşça",
     "ln": "Lingala",
+    "aa": "Afar",
+    "ff": "Fulani",
+    "rw": "Kinyarwanda",
+    "lg": "Luganda",
+    "rn": "Kirundi",
+    "sn": "Shona",
+    "so": "Somalice",
+    "tw": "Twi",
+    "yo": "Yoruba",
     "ht": "Haiti Kreolü",
     "qu": "Keçuva",
     "ay": "Aymara",
@@ -687,7 +780,6 @@
   },
   "NotFound": {
     "title": "Sayfa Bulunamadı",
-    "description": "Ziyaret ettiğiniz sayfa mevcut değil veya taşınmış.",
-    "goHome": "Ana Sayfaya Dön"
+    "description": "Ziyaret ettiğiniz sayfa mevcut değil veya taşınmış."
   }
 }

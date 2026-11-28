@@ -4,15 +4,21 @@ import type { ReasoningEffort, ThinkingDirective, TranslateTextParams, Translati
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "../config";
 import {
   defaultConfigs,
+  hasOwnLevelsTable,
+  GLM_5_3_ALWAYS_THINKING_RE,
   isAdaptiveThinkingClaude,
   isAlwaysThinkingClaude,
   isBetweenToolsOffClaude,
   isCustomModel,
   isThinkingModel,
   isApiKeyOptional,
+  matchesThinkingGeneration,
   pickThinkingLevel,
+  resolveEffortForModel,
   relayHintWouldHelp,
   resolveWireEndpoint,
+  TOKENHUB_ADAPTIVE_RE,
+  TOKENHUB_ALWAYS_THINKING_RE,
   OPENAI_COMPAT_KEYS,
   OPENAI_COMPAT_PROVIDERS,
   getProviderEndpoints,
@@ -23,7 +29,7 @@ import {
 import { getAIModelPromptParts } from "../utils";
 import { isNetworkError } from "@/app/utils/errorUtils";
 
-import { fetchJSON, normalizeNumber, normalizePrompt, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, getOpenAICompatContent, getClaudeContent, RELAY_HINT_MARKER } from "./shared";
+import { fetchJSON, normalizeNumber, normalizePrompt, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, getOpenAICompatContent, getClaudeContent, InvalidTranslationResponseError, RELAY_HINT_MARKER } from "./shared";
 
 // Prepare prompts common to all LLM services. The user prompt comes back both
 // joined (`prompt`) and split at ${content} (`promptPrefix` / `promptSuffix`):
@@ -163,56 +169,28 @@ const gated =
 
 // ── Shared wire shapes (reused across vendors with identical protocols) ──────
 //
-// 【思考参数的官方出处】逐家核对过一轮,改形态前先读对应页,别猜:
-//   deepseek     api-docs.deepseek.com/zh-cn/guides/thinking_mode
-//                (thinking:{type} + reasoning_effort:low/high/max —— 无 medium)
-//   openai/azure developers.openai.com/api/docs/guides/reasoning
-//                (none/minimal/low/medium/high/xhigh/max,逐模型有子集)
-//   claude       platform.claude.com/docs/en/build-with-claude/thinking
-//                (thinking:{type:adaptive|disabled} + output_config.effort)
-//   gemini       ai.google.dev/gemini-api/docs/thinking(逐模型档位表,无关闭)
-//   grok         docs.x.ai/docs/guides/reasoning(low/medium/high/xhigh,无关闭;
-//                另:presence/frequency penalty 与 stop 与推理【互斥会报错】)
-//   groq         console.groq.com/docs/reasoning(gpt-oss 只有 low/medium/high)
-//   qwen         help.aliyun.com/zh/model-studio/deep-thinking
-//                (enable_thinking + thinking_budget 1~32768)
-//   moonshot     platform.kimi.com/docs/api/chat(k2.6/k2.5 thinking:{type},默认开)
-//   doubao       volcengine.com/docs/82379/1449737(thinking:{type},默认开)
-//   zhipu        docs.bigmodel.cn(thinking:{type},默认开)
-//   mimo         mimo.mi.com/docs/zh-CN/api/chat/openai-api(thinking:{type},默认开;
-//                思考模式下 temperature/top_p 被强制默认值,我们发的会被忽略)
-//   minimax      platform.minimax.io/docs/api-reference/text-chat-openai
-//                (M3 adaptive|disabled;M2.x 收下 disabled 但仍会思考 → 不标记)
-//   siliconflow  docs.siliconflow.cn/api-reference/chat-completions/chat-completions
-//   qianfan      cloud.baidu.com/doc/qianfan-docs/s/Wm95lyynv
-//   mistral      docs.mistral.ai/capabilities/reasoning/(仅 none/high 两档)
-//   cohere       docs.cohere.com/docs/compatibility-api(兼容端点仅 none/high)
-//   openrouter   openrouter.ai/docs/use-cases/reasoning-tokens(统一 reasoning 对象)
+// 思考档位定义与官方文档统一收敛在 registry.ts，此处按各厂商线格式协议分流。
+
 // Binary `thinking: {type}` — Moonshot (Kimi), Doubao (Seed), Zhipu (GLM), MiMo.
-// Docs: volcengine.com/docs/82379, docs.bigmodel.cn, platform.moonshot.cn,
-// platform.xiaomimimo.com/docs/zh-CN/api/chat/openai-api.
 const thinkingType: EffortShape = (e) => ({ thinking: { type: e ? "enabled" : "disabled" } });
-// Binary `enable_thinking` boolean — Baidu ERNIE/Qianfan
-// (cloud.baidu.com/doc/qianfan-docs/s/Wm95lyynv:多数混合模型默认 false,
-// 而 ernie-5.0-thinking 默认 true,所以关闭态必须显式发 false)。
-// ⚠ SiliconFlow 【不】用这个形态(理由见 THINKING_BUILDERS 里 siliconflow 行的注释)。
+
+// Binary `enable_thinking` boolean — SiliconFlow / 阿里百炼 Token Plan / Baidu ERNIE (Qianfan).
+// 官方参数为顶层 enable_thinking 布尔值（非 thinking 对象）。
 const enableThinking: EffortShape = (e) => ({ enable_thinking: !!e });
 
-// ⚠ reasoningEffortOrNone 只适用于【收 none 的 family】(GPT-5.x / Grok 系)。
-//   openai 与 azureopenai 不能直接用它 —— 这两个
-//   provider 内部就有两种关闭能力(见下面 openaiEffort)。
+// 厂商无关闭值的型号：关闭态发该 SKU 官方最低档 effort（如 grok、groq、stepfun、kimi-k3 等）。
+const lowestTierOnly =
+  (service: OpenAICompatProviderKey): EffortShape =>
+  (e, model) => ({ reasoning_effort: pickThinkingLevel(service, model ?? OPENAI_COMPAT_PROVIDERS[service].defaultModel, e) });
+
+// 「thinking: { type: "adaptive" }」族：MiniMax M3 / TokenHub minimax-m3。
+const adaptiveThinking: EffortShape = (e) => ({ thinking: { type: e ? "adaptive" : "disabled" } });
+
+// 支持显式 "none" 关闭的型号（如 Qwen 3.8 / Cerebras qwen）。
 const reasoningEffortOrNone: EffortShape = (e) => ({ reasoning_effort: e ?? "none" });
 
-// OpenAI / Azure OpenAI:关闭态按【SKU】发,不能一刀切 none。
-// 逐型号页(developers.openai.com/api/docs/models/<id>.md,curl 直出):
-//   gpt-6-luna / gpt-6-sol / gpt-5.6-* / gpt-5.4-mini 收 none(5.4-mini 的 none 还是默认值)
-//   gpt-6-astra  「supports low, medium, high, xhigh, and max」—— 【没有 none】
-//   gpt-6.1-sol  「The none and minimal reasoning efforts are not supported」
-// 一刀切发 none ⇒ astra / 6.1-sol 上【每请求 400】(DeepSeek「10M tokens」事故的同款形态:
-// 发一个厂商枚举里没有的值当"关",要么被拒、要么被忽略后按服务端默认静默计费)。
-// 一刀切发最低档 ⇒ 反向出错:luna 明明支持 none 却照常推理,用户关了思考仍在烧钱。
-// 所以判据是【该 SKU 有没有声明 thinkingLevels】—— 声明了 = 官方没有关闭值,
-// 能做到的"最关"就是最低档;没声明 = none 是真关闭值。数据在 registry,这里不按名字猜。
+// OpenAI / Azure OpenAI：根据 SKU 是否声明 thinkingLevels 决定关闭值。
+// 声明档位表者官方无 none，关闭态取最低档；未声明者发显式 "none"。
 const openaiEffort =
   (service: OpenAICompatProviderKey): EffortShape =>
   (e, model) => {
@@ -221,50 +199,36 @@ const openaiEffort =
     return { reasoning_effort: levels?.length ? pickThinkingLevel(service, sku, e) : e ?? "none" };
   };
 
-// `reasoning_effort` binary high|none — Cohere (command-a-reasoning) + Mistral
-// (adjustable medium/small). Vendor exposes only two effective tiers, so any "on"
-// effort collapses to "high"; off sends an explicit "none" (both server-default-ON).
+// `reasoning_effort` binary high|none — Cohere (command-a-reasoning) + Mistral.
 const reasoningEffortBinary: EffortShape = (e) => ({ reasoning_effort: e ? "high" : "none" });
-// Groq gpt-oss:官方只收 low/medium/high,没有 none(console.groq.com/docs/reasoning)。
-// 关闭态发【最低档】而不是省略 —— 省略是落到未文档化的服务端默认(惯例 medium),
-// 用户点了"关"反而按中档计费。同 gemini/grok,详见 pickThinkingLevel。
-const groqEffort: EffortShape = (e, model) => ({ reasoning_effort: pickThinkingLevel("groq", model ?? OPENAI_COMPAT_PROVIDERS.groq.defaultModel, e) });
-// Qwen3 (DashScope): `enable_thinking` + graded `thinking_budget`.
-const QWEN_THINKING_BUDGET: Record<ReasoningEffort, number> = { low: 1024, medium: 4096, high: 8192 };
-const qwenThinking: EffortShape = (e) => (e ? { enable_thinking: true, thinking_budget: QWEN_THINKING_BUDGET[e] } : { enable_thinking: false });
 
-// DeepSeek V4: `thinking:{type}` + `reasoning_effort` (distinct from NVIDIA NIM,
-// which nests both inside `chat_template_kwargs`). Server-defaults thinking ON, so
-// OFF sends an explicit `{type:"disabled"}`. Always "high" when on — DeepSeek's
-// "max" tier is for heavy agentic work, not translation, so the UI dial is
-// effectively on/off. Exported for the "10M tokens" regression test.
-// Doc: api-docs.deepseek.com/zh-cn/guides/thinking_mode ("默认思考开关为 enabled").
+// Qwen3.8 (DashScope)：开启态发 reasoning_effort（枚举映射：high -> xhigh），关闭态发 enable_thinking: false。
+const QWEN_EFFORT: Record<ReasoningEffort, string> = { low: "low", medium: "medium", high: "xhigh" };
+const qwenThinking: EffortShape = (e) => (e ? { reasoning_effort: QWEN_EFFORT[e] } : { enable_thinking: false });
+
+// 火山方舟（豆包按量线）：开启态发顶层 reasoning_effort，关闭态发 thinking: { type: "disabled" }。
+const doubaoThinking: EffortShape = (e) => (e ? { reasoning_effort: e } : { thinking: { type: "disabled" } });
+
+// DeepSeek V4: thinking:{type} + reasoning_effort (always "high" tier).
+// Exported for the "10M tokens" regression test.
 export const buildDeepseekExtraBody: EffortShape = (e) => (e ? { thinking: { type: "enabled" }, reasoning_effort: "high" } : { thinking: { type: "disabled" } });
 
-// MiniMax 的思考形态【逐 SKU 不同】(官方 OpenAPI 逐字,platform.minimax.io/docs/
-// api-reference/text-chat-openai):
-//   · M3.1 Flash:thinking:{type:"adaptive"} 是它**唯一**接受的值,传 disabled
-//     **返回 HTTP 400** —— 强制思考,深度只能靠 reasoning_effort 调(low/medium/high/
-//     xhigh/max,默认 max;none 不接受,传了 400)。所以这里发 adaptive + reasoning_effort,
-//     **永不发 disabled**;界面最低档(它关不掉)落到 low。
-//   · M3:adaptive 默认开,disabled 真能关 → 二态照旧。
-//   · M2.x:关不掉,disabled 被接收但不生效 → 不打标、wire 省略;手填 M2.x 旧 id 走
-//     custom 分支(Off 态发 disabled,被接收但不生效),逃生口 = 思考档切 Auto。
-// ⚠ 别把 M3 的形态套到 Flash 上:一个 disabled 就是 400。
-// M2.7 存量请求保持无参数(见 registry.ts 的 isCustomModel 特判)。
+// MiniMax：M3.1 Flash 强制思考（adaptive + reasoning_effort，不收 disabled）；M3 支持 disabled 关闭。
 const minimaxThinking: EffortShape = (e, model) =>
   model === "MiniMax-M3.1-Flash"
     ? { thinking: { type: "adaptive" }, reasoning_effort: pickThinkingLevel("minimax", model, e) }
-    : { thinking: { type: e ? "adaptive" : "disabled" } };
+    : adaptiveThinking(e);
 
-// TokenHub deliberately has NO thinking builder — 不是"不能关",而是
-// "本来就是关的":TokenHub 文档(1823/135872)给 hy3 的 thinking.type 三个合法
-// 取值 enabled/disabled/adaptive,但明写「默认关闭思考」,省略参数 = 不推理 =
-// 翻译要的行为。加开关的完整步骤见 registry.ts tokenhub models 上方的 playbook
-// (含 ⚠ 别用 reasoning_effort:"none")。NVIDIA NIM 的 thinking 不走本表 —— 它的
-// chat_template_kwargs 注入在 service 里内联 (buildNvidiaThinkingParams)；
-// 随 deepseek-v4.1-flash 上架重新启用，NIM 默认关思考、省略=关，
-// 所以它既不需要显式 disable、也不进 SERVER_DEFAULT_THINKING_ON。
+// TokenHub（腾讯）：分流规则与 registry 保持一致。
+// ① minimax-m3 族：仅接受 adaptive/disabled；
+// ② 官方不支持关闭族（glm-5.3 / kimi-k3）：发官方最低档 reasoning_effort；
+// ③ 其它可开关型号：发 thinking: { type: "enabled" | "disabled" }。
+const tokenhubThinking: EffortShape = (e, model) => {
+  const id = model ?? OPENAI_COMPAT_PROVIDERS.tokenhub.defaultModel;
+  if (TOKENHUB_ADAPTIVE_RE.test(id)) return adaptiveThinking(e);
+  if (TOKENHUB_ALWAYS_THINKING_RE.test(id)) return lowestTierOnly("tokenhub")(e, id);
+  return thinkingType(e);
+};
 
 // (No temperature handling here: providers whose lineup rejects/locks the param
 // simply omit `defaultTemperature` in their registry spec — the factory then
@@ -273,88 +237,56 @@ const minimaxThinking: EffortShape = (e, model) =>
 const THINKING_BUILDERS: Partial<Record<OpenAICompatProviderKey, ExtraBodyBuilder>> = {
   // `reasoning_effort` enum, explicit "none" off (server-default-ON)
   openai: gated("openai", openaiEffort("openai")),
-  // Azure 镜像 openai 同形态（部署名映射同一批 GPT-5 SKU，GPT-5.x omit→medium
-  // 意味着关闭态必须发显式 "none"）。gpt-chat-latest 在 registry 不打标签 →
-  // 走 listed-but-untagged 省略分支。旧版是手写 buildAzureReasoningBody，
-  // 并入工厂后与 gated() 逐分支同构（tagged 2 态 / custom 3 态 / 省略）。
+  // Azure 镜像 openai 同形态（部署名映射同一批 GPT-5 SKU）。
   azureopenai: gated("azureopenai", openaiEffort("azureopenai")),
-  // Grok:档位表在 registry 的 grok.models[].thinkingLevels(官方逐模型表)。
-  // ⚠ off 态发【最低档 low】而不是 "none":官方枚举只有 low/medium/high/xhigh,
-  // 并明写 "Reasoning cannot be disabled"。发 "none" 两种结局都坏 —— 被拒则
-  // 默认态每请求 400,被忽略则按服务端默认(high)静默计费。详见 pickThinkingLevel。
-  grok: gated("grok", (e, model) => ({ reasoning_effort: pickThinkingLevel("grok", model ?? OPENAI_COMPAT_PROVIDERS.grok.defaultModel, e) })),
+  // Grok: 官方无 none，关闭态发最低档 low。
+  grok: gated("grok", lowestTierOnly("grok")),
   // DeepSeek V4: thinking:{type} + reasoning_effort (always "high" tier)
   deepseek: gated("deepseek", buildDeepseekExtraBody),
-  // Qwen3: enable_thinking + graded thinking_budget
+  // Qwen3: enable_thinking + reasoning_effort
   qwen: gated("qwen", qwenThinking),
-  // Binary thinking:{type} (server-default-ON)
-  // ⚠ Moonshot 是唯一【同一 provider 内两种协议】的:K2.x 用扁平 thinking:{type},
-  // 而 kimi-k3 仅思考模式、不接受 thinking 参数,改用顶层 reasoning_effort
-  // (low/high/max,默认 max)。发错形状 = 4xx,所以按 SKU 分流,不能只留一个 shape。
-  // k3 没有关闭值,走逐 SKU 档位表(registry 的 thinkingLevels + pickThinkingLevel):
-  // 关闭态发它收得下的最低档 low —— 同 gemini/grok/groq 那一族的处理。
+  // Moonshot: K2.x 用 thinking:{type}；kimi-k3 仅思考模式，关闭态发最低档 low。
   moonshot: gated("moonshot", (e, model) =>
-    /kimi-k3/.test(model ?? "") ? { reasoning_effort: pickThinkingLevel("moonshot", model!, e) } : thinkingType(e),
+    matchesThinkingGeneration("moonshot", model ?? "")
+      ? lowestTierOnly("moonshot")(e, model!)
+      : thinkingType(e),
   ),
-  doubao: gated("doubao", thinkingType),
-  // GLM-5.3 系不是扁平 thinking:{type} 那一条：官方只接受 `thinking:{type:"enabled"}` 配
-  // `reasoning_effort`(low/high/max,默认 max)，并明写「不再支持 thinking.type:"disabled"」
-  // 「否则请求将失败」(docs.bigmodel.cn/cn/guide/models/text/glm-5.3.md)。所以关闭态按官方
-  // 迁移原句映射到最低档 low，而不是发一个会被拒的 disabled。老世代 GLM 未打标 → gated 省略。
+  doubao: gated("doubao", doubaoThinking),
+  // GLM-5.3 系仅接受 thinking:{type:"enabled"} 配 reasoning_effort，关闭态映射到最低档 low。
   zhipu: gated("zhipu", (e, model) => ({ thinking: { type: "enabled" }, reasoning_effort: pickThinkingLevel("zhipu", model!, e) })),
-  // Step 3.7 Flash 官方专节「支持三档推理强度」low/medium/high（medium 默认），全篇无
-  // none/disabled 关闭值 ⇒ 关闭态发最低档，绝不发厂商没写的值。未打标的 SKU 由 gated 省略。
-  stepfun: gated("stepfun", (e, model) => ({ reasoning_effort: pickThinkingLevel("stepfun", model!, e) })),
+  // Step 3.7 Flash: 官方无 none/disabled，关闭态发最低档。
+  stepfun: gated("stepfun", lowestTierOnly("stepfun")),
   mimo: gated("mimo", thinkingType),
-  // The registry preserves the former M2.7 quick pick's parameter-free behavior.
   minimax: gated("minimax", minimaxThinking),
-  // Binary enable_thinking bool (server-default-ON)
-  // ⚠ SiliconFlow 用的是【上游原生】形态(与 moonshot 等共用 thinkingType),不是
-  // 它自家的 enable_thinking:官方参数表把 enable_thinking 的适用模型限定在
-  // V3.2/V3.1/GLM/Qwen3,【不含 V4】,而我们标记的是 DeepSeek-V4-* 与 Kimi-K2.6,
-  // 这两家原生开关正是 thinking:{type}(registry 注释也写明是原生协议透传)。
-  // 参数不被认的最坏结局是【被忽略】——用户关了思考却照常推理照常计费。
-  siliconflow: gated("siliconflow", thinkingType),
+  // SiliconFlow / 千帆: 顶层 enable_thinking 布尔值。
+  siliconflow: gated("siliconflow", enableThinking),
   qianfan: gated("qianfan", enableThinking),
-  // Binary reasoning_effort high|none (server-default-ON): Cohere (command-a-reasoning),
-  // Mistral (adjustable medium/small; Magistral stays untagged = native always-on).
+  // Binary reasoning_effort high|none (server-default-ON): Cohere + Mistral.
   cohere: gated("cohere", reasoningEffortBinary),
   mistral: gated("mistral", reasoningEffortBinary),
-  // OpenRouter: graded effort when on; universal `reasoning:{enabled:false}` off for
-  // tagged upstream reasoning SKUs (untagged free models omit via the gate).
-  // OpenRouter:官方【统一参数】是 reasoning 对象(openrouter.ai/docs/use-cases/
-  // reasoning-tokens),effort 取 max/xhigh/high/medium/low/
-  // minimal/none。开关两态都用同一个对象 —— 曾经开启态发顶层 reasoning_effort、
-  // 关闭态发 reasoning:{enabled:false},两种写法混用:文档只把统一对象列为推荐
-  // 形态,顶层别名没有成文保证,一旦它不再被识别,开启态就静默失效(而关闭态
-  // 照常工作),表现为"开了思考没反应"这种最难查的形态。
-  openrouter: gated("openrouter", (e, model) => ({
-    reasoning: model === "minimax/minimax-m3.1-flash:free" ? { effort: pickThinkingLevel("openrouter", model, e) } : e ? { effort: e } : { enabled: false },
-  })),
-  // Graded reasoning_effort, OMIT off (undisableable): Groq gpt-oss.
-  groq: gated("groq", groqEffort),
-  // Cerebras:两个公共模型的 reasoning_effort 取值【不同】,必须按 SKU 分流
-  // (inference-docs.cerebras.ai/api-reference/chat-completions):
-  //   · gpt-oss-120b: low/medium(默认)/high —— 无 none,关不掉 → 走档位表,
-  //     关闭态发最低档 low(registry 的 thinkingLevels 已声明)
-  //   · gemma-4-31b:  none(默认)/low/medium/high —— 有真正的关闭值,
-  //     关闭态发 none,与 openai 同形态
-  // ⚠ 未声明 thinkingLevels 的 SKU(含用户手填)走 reasoningEffortOrNone:
-  // 发 "none" 是它们那一档的合法关闭值。别统一成一个 shape —— 给 gpt-oss
-  // 发 none 会撞上"该 SKU 无此取值"。
+  // OpenRouter: 统一 reasoning 对象。关不掉的型号发最低档 effort，可关闭型号发 { enabled: false }。
+  openrouter: gated("openrouter", (e, model) => {
+    const mandatory = !!getProviderModels("openrouter").find((m) => m.value === model)?.thinkingLevels?.length;
+    if (!e) return { reasoning: mandatory ? { effort: pickThinkingLevel("openrouter", model!, undefined) } : { enabled: false } };
+    return { reasoning: { effort: resolveEffortForModel("openrouter", model!, e) } };
+  }),
+  // Groq: gpt-oss 官方无 none，关闭态发最低档 low。
+  groq: gated("groq", lowestTierOnly("groq")),
+  // Cerebras: gpt-oss 关不掉（发最低档 low）；qwen-3.8-27b 支持 none 关闭。
   cerebras: gated("cerebras", (e, model) =>
-    getProviderModels("cerebras").find((m) => m.value === model)?.thinkingLevels?.length
-      ? { reasoning_effort: pickThinkingLevel("cerebras", model!, e) }
+    hasOwnLevelsTable("cerebras", model ?? OPENAI_COMPAT_PROVIDERS.cerebras.defaultModel)
+      ? lowestTierOnly("cerebras")(e, model!)
       : reasoningEffortOrNone(e),
   ),
-  // 订阅套餐端点(registry 里 hidden,UI 默认不显示):火山 Coding Plan 与 doubao
-  // 按量线同为扁平 thinking:{type};阿里百炼线(2026-09 起为 Token Plan 端点)
-  // 与 qianfan 同为裸 enable_thinking —— 不能用 qwenThinking,那个 on 档额外带
-  // thinking_budget,且 qwen3.8 系列等在册 SKU 根本不吃 enable_thinking(registry
-  // 里未打 thinking 标,gated 对它们不发任何思考参数)。按 method key 分流。
   volcengine: gated("volcengine", thinkingType),
-  alibaba: gated("alibaba", enableThinking),
-  // (tokenhub intentionally absent — see note above)
+  // 阿里百炼 Token Plan: 裸 enable_thinking 布尔值；glm-5.3 系仅思考模式，发最低档 reasoning_effort。
+  alibaba: gated("alibaba", (e, model) =>
+    GLM_5_3_ALWAYS_THINKING_RE.test(model ?? OPENAI_COMPAT_PROVIDERS.alibaba.defaultModel)
+      ? lowestTierOnly("alibaba")(e, model!)
+      : enableThinking(e),
+  ),
+  // TokenHub: 腾讯大模型服务平台（逐型号分流规则见 tokenhubThinking）。
+  tokenhub: gated("tokenhub", tokenhubThinking),
 };
 
 // Exposed for the SERVER_DEFAULT_THINKING_ON invariant test: the thinking extra
@@ -470,9 +402,9 @@ export const gemini: TranslationService = async (params) => {
       throw Object.assign(error as Error, { errorHintKey: "errorHintGeminiKey" });
     }
     throw error;
-  })) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> }; finishReason?: string }> };
+  })) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> }; finishReason?: string }> } | null;
 
-  const candidate = data.candidates?.[0];
+  const candidate = data?.candidates?.[0];
   // Gemini's equivalent of finish_reason==="length". Server default
   // maxOutputTokens (~8192) can overflow on long inputs. Same "max_tokens
   // reached" marker → non-retryable in retry.ts.
@@ -490,7 +422,7 @@ export const gemini: TranslationService = async (params) => {
   const parts = candidate?.content?.parts;
   const text = Array.isArray(parts) ? parts.filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text).join("") : undefined;
   if (typeof text !== "string" || (!text && !parts?.length)) {
-    throw new Error("Invalid response format from Gemini API");
+    throw new InvalidTranslationResponseError("Invalid response format from Gemini API");
   }
   return text.trim();
 };
@@ -538,16 +470,12 @@ export const yandex: TranslationService = async (params) => {
   });
 };
 
-// NVIDIA NIM wraps thinking params in `chat_template_kwargs` (vs native APIs
-// which use top-level `reasoning_effort` / `thinking`). Orchestrator-level gate
-// in useTranslationState ensures reasoningEffort is only set for thinking-tagged
-// models the user picked an effort for.
-const buildNvidiaThinkingParams = (reasoningEffort: ThinkingDirective | undefined): Record<string, unknown> => {
-  // NIM defaults reasoning OFF, so the default-Off (undefined) and "auto" both map to
-  // omit — omitting already yields "off", there's nothing to disable. Only a real
-  // effort enables.
+// NVIDIA NIM 的思考参数通过 chat_template_kwargs 传递。
+// 仅对打标且非空的 DeepSeek 思考模型发送 chat_template_kwargs: { thinking: true }。
+export const buildNvidiaThinkingParams = (reasoningEffort: ThinkingDirective | undefined, model: string): Record<string, unknown> => {
+  if (!isThinkingModel("nvidia", model)) return {};
   if (!reasoningEffort || reasoningEffort === "auto") return {};
-  return { chat_template_kwargs: { thinking: true, reasoning_effort: reasoningEffort } };
+  return { chat_template_kwargs: { thinking: true } };
 };
 
 export const nvidia: TranslationService = async (params) => {
@@ -555,7 +483,7 @@ export const nvidia: TranslationService = async (params) => {
   const { effectiveSystemPrompt, prompt } = preparePrompts(params);
 
   const effectiveModel = model || defaultConfigs.nvidia.model!;
-  const thinkingParams = buildNvidiaThinkingParams(reasoningEffort);
+  const thinkingParams = buildNvidiaThinkingParams(reasoningEffort, effectiveModel);
 
   const requestBody: Record<string, unknown> = {
     messages: [
@@ -568,10 +496,6 @@ export const nvidia: TranslationService = async (params) => {
   };
 
   // Direct call (custom endpoint) vs proxy call (default Nvidia API, avoids CORS)
-  // !!url?.trim() 同 deepl/deeplx:纯空白 URL(" ")是 truthy,
-  // completeOpenAICompatUrl 把它 trim 成 "" 后 fetch("") 打到当前页面 ——
-  // HTML 响应让 ok 路径的 response.json() 抛无 status 的 SyntaxError,被当
-  // 可重试错误烧光重试预算,而不是回落默认代理端点。
   const trimmedUrl = url?.trim();
   const isDirectCall = !!trimmedUrl;
   const fetchUrl = isDirectCall ? completeOpenAICompatUrl(trimmedUrl) : PROXY_ENDPOINTS.nvidia;
@@ -599,25 +523,9 @@ export const llm: TranslationService = async (params) => {
   const { effectiveSystemPrompt, prompt } = preparePrompts(params);
 
   const serviceName = "Custom (OpenAI-compatible)";
-  // Custom 没有隐式默认端点(URL 即凭证),所以 requireUrl 这道守卫是【承重】的,
-  // 不能因为「resolveWireEndpoint 已经会补全」就删。⚠ llm 的 getRelayAllowlist
-  // 【不是空的】—— 它先读 spec.endpoints,所以 [0] 是那枚 LM Studio 芯片
-  // (http://127.0.0.1:1234/v1/chat/completions,实测 9 条)。少了这道守卫,空地址
-  // 会走 resolveWireEndpoint 的「空 url → allowlist[0]」兜底,静默打向一个用户
-  // 从没选过的本地运行时 —— 比抛错糟得多。
+  // Custom 无默认端点，requireUrl 为必经校验（防空地址回退到 allowlist[0]）。
   requireUrl(serviceName, url);
-  // 出口地址与所有中转能力服务共用一条咽喉(registry.resolveWireEndpoint):
-  // 补全器、allowlist、「能不能走中转」全在 registry 一处,与界面同判据。
-  //
-  // ⚠ Custom 在这里能走通中转,靠的是【用户自己的 relayBase】+ 他自己那份 Worker
-  // 里声明的 `llm` allowlist。四种组合的落点(全在 relayWouldServe 里判):
-  //   · 直连                       → 直接打用户填的地址
-  //   · 自建 relayBase             → {base}/api/llm?endpoint=<用户地址>
-  //   · 内置公共中转 + 任意自填地址 → 退回直连。内置 Worker 的 llm allowlist 只声明了
-  //                                   那两枚公开芯片(Together / Fireworks),自填地址不在
-  //                                   其中,发过去只会换一个 400,还把 ?token=SECRET
-  //                                   留在别人的日志里。
-  //   · 环回/内网地址(本地运行时) → 退回直连(远端够不着 127.0.0.1)
+  // 出口地址计算（由 registry.resolveWireEndpoint 统一处理中转判定与地址补全）。
   const apiEndpoint = resolveWireEndpoint("llm", { url, useRelay, relayBase });
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -668,26 +576,11 @@ export const llm: TranslationService = async (params) => {
 export const CLAUDE_DIRECT_ENDPOINT = getProviderEndpoints("claude")![0].url;
 
 /**
- * Gemini 的 generationConfig 构造。抽成具名导出而不是内联，
- * 是为了让【同步给下游的 provider 目录】能直接求值拿到这份线格式 —— 手抄一份
- * 到下游就会分叉，而这两家没有 THINKING_BUILDERS 条目可调（它们是 custom
- * service，思考参数写在实现里）。
- *
- * 档位表在 registry 的 gemini.models[].thinkingLevels(官方逐模型表),
- * 解析统一走 pickThinkingLevel(与 grok/groq 同一个):省略档位 = 关闭态取最低档
- * (Gemini 3 官方没有关闭开关),给了档位但该 SKU 不收则降到最近的更低档。
- * disable 路径的杀伤力:enable 至少要用户主动选,disable 是所有人的默认态。
+ * Gemini 的 generationConfig 构造（具名导出供 provider catalog 同步）。
+ * 档位表在 registry 的 gemini.models[].thinkingLevels，关闭态映射到最低档。
  */
 export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDirective | undefined): Record<string, unknown> => {
-  // thinkingLevel 是 Gemini 3.x 起才有的字段,打到 2.x/1.x 上是 400
-  // "Thinking level is not supported for this model."(实测 gemini-2.5-flash)。
-  // ⚠ 别照 docs/thinking 那张档位表判 —— 它把 2.5 列成支持 low/medium/high,但那页写的是
-  // Interactions API(/v1beta/interactions,扁平 generation_config.thinking_level,服务端
-  // 替你映射成 budget);本仓走 generateContent,那里的字段参考写的是 "Use with earlier
-  // models results in an error"。两页都是官方且同期更新,取哪页看打的是哪个端点。
-  // 旧世代已从 models[] 移除,只可能是用户手填 —— 一律不发思考参数、跟服务端默认走,
-  // 不做 budget mapping(那正是当初移除 2.5 时刻意避开的复杂度)。
-  // 代价:界面那个档位下拉对 2.x 是空操作(手填 SKU 本来就是"自己负责"那一档)。
+  // thinkingLevel 是 Gemini 3.x 起的字段，2.x/1.x 旧世代或手填模型不发思考参数。
   if (/^gemini-[12]\./.test(model)) return {};
   const out: Record<string, unknown> = {};
   const level = (want?: ReasoningEffort) => pickThinkingLevel("gemini", model, want);
@@ -701,41 +594,17 @@ export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDire
   return out;
 };
 
-// Pure request-shaping for Claude's two thinking generations — exported for
-// thinking.test.ts (same pattern as buildYandexModelUri). Membership
-// predicate lives in the registry (isAdaptiveThinkingClaude).
-//   - Adaptive gen (Opus 4.7/4.8/5/5.5, Sonnet 5/5.5, Fable 5/5.1, Mythos): effort →
-//     thinking:{type:"adaptive"} + output_config.effort; "auto" → omit
-//     entirely and follow the server default. Legacy budget_tokens shape 400s.
-//     ⚠ 这一代的【关闭档】按官方逐模型表分三种形态，发错就是每请求 400（逐页核原文）：
-//       · Opus 5.5 / Fable 5.x / Mythos = "Always on" → 连 disabled 也 400，「关」只能整个字段不发
-//         (isAlwaysThinkingClaude)；
-//       · Sonnet 5.5 → 发 disabled 会 400，官方的最低档是 between_tools (isBetweenToolsOffClaude)，
-//         且它在 xhigh/max effort 下发会 400 —— 只在【不带 effort】的关闭态发；
-//       · 老世代(Sonnet 5 / Opus 5 / Opus 4.7-4.8) → 仍发 disabled。
-//   - Extended gen (Haiku 4.5, Sonnet 4.6): effort → enabled + budget_tokens
-//     (integer budget, not enum); off/auto → omit (server default is off).
-// `directive` comes from deriveThinkingParams, which normalizes tagged-model
-// "auto" to undefined — "auto" here always means a CUSTOM model delegating to
-// the server default.
-// No temperature on any branch — adaptive models 400 on non-default values
-// (provider-level omit, config has no temperature field); legacy SKUs simply
-// use the server default.
+// Request-shaping for Claude's thinking generations — exported for thinking.test.ts.
+// - Adaptive gen: effort → thinking:{type:"adaptive"} + output_config.effort;
+//   关闭态分三种：Always-on（不发 thinking）、Sonnet 5.5（发 between_tools）、其余老世代（发 disabled）。
+// - Extended gen (Haiku 4.5, Sonnet 4.6): effort → thinking:{type:"enabled", budget_tokens}。
 export const buildClaudeThinkingBody = (model: string, directive: ThinkingDirective | undefined): { maxTokens: number; body: Record<string, unknown> } => {
   const adaptive = isAdaptiveThinkingClaude(model);
   const alwaysOn = isAlwaysThinkingClaude(model);
   const autoDirective = directive === "auto";
   const effort: ReasoningEffort | undefined = autoDirective ? undefined : directive;
-  // 关闭态里 Sonnet 5.5 要发 between_tools —— 它仍是"会产出 thinking 块"的一档
-  // （工具调用之间的进度文本以 thinking 块回来），所以输出上限按可能思考来留。
   const betweenToolsOff = adaptive && !effort && !autoDirective && !alwaysOn && isBetweenToolsOffClaude(model);
-  // Anthropic requires budget_tokens < max_tokens. When thinking may engage —
-  // an explicit effort, an adaptive model left on "auto" (the server may then
-  // think on its own), an always-on SKU whose "off" we can't actually honor,
-  // or a between_tools off —
-  // we raise max_tokens to 16384 so CLAUDE_BUDGET 的每一档都严格小于它，思考预算
-  // 与可见回复都有空间。Plain
-  // requests stay at the original 8096 cap.
+  // Anthropic requires budget_tokens < max_tokens. When thinking may engage, raise max_tokens to 16384.
   const mayThink = !!effort || (adaptive && (autoDirective || alwaysOn || betweenToolsOff));
   const body: Record<string, unknown> = {};
   if (adaptive) {
@@ -743,10 +612,8 @@ export const buildClaudeThinkingBody = (model: string, directive: ThinkingDirect
       body.thinking = { type: "adaptive" };
       body.output_config = { effort };
     } else if (!autoDirective) {
-      // 三种官方关闭形态之一：always-on 的那几支整个字段不发；Sonnet 5.5 发
-      // between_tools（disabled 会被拒）；其余老世代发 disabled。
       if (alwaysOn) {
-        // 不发 thinking —— 它照样会想，max_tokens 已经留了余量。
+        // Always-on SKU: omit thinking param
       } else if (betweenToolsOff) {
         body.thinking = { type: "between_tools" };
       } else {
@@ -754,7 +621,6 @@ export const buildClaudeThinkingBody = (model: string, directive: ThinkingDirect
       }
     }
   } else if (effort) {
-    // Cap budget at ~12000 to leave room for the visible response under 16384.
     const CLAUDE_BUDGET: Record<ReasoningEffort, number> = { low: 4096, medium: 10000, high: 12000 };
     body.thinking = { type: "enabled", budget_tokens: CLAUDE_BUDGET[effort] };
   }

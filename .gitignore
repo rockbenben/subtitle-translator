@@ -19,6 +19,7 @@
 
 # production
 /build
+/src/app/antd.generated.css
 
 # misc
 .DS_Store

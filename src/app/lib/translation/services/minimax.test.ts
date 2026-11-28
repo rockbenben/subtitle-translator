@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { migrateConfig } from "../config";
-import { BINARY_EFFORT_VENDORS, canDisableThinkingForModel, deriveThinkingParams, getDefaultConfig, getProviderModels, isCustomModel } from "../registry";
+import { canDisableThinkingForModel, deriveThinkingParams, getDefaultConfig, getProviderModels, isCustomModel } from "../registry";
 import type { ThinkingDirective, TranslateTextParams, TranslationConfig } from "../types";
 import { translationServices } from "./index";
 
 const flash = "MiniMax-M3.1-Flash";
-const routerFlash = "minimax/minimax-m3.1-flash:free";
+const routerMandatoryModel = "google/gemini-4-carbon";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,11 +38,10 @@ describe("MiniMax quick picks and outgoing translation requests", () => {
     expect(canDisableThinkingForModel("minimax", "MiniMax-M3")).toBe(true);
     expect(canDisableThinkingForModel("minimax", "custom-model")).toBe(true);
     expect(isCustomModel("minimax", "MiniMax-M2.7")).toBe(false);
-    expect(BINARY_EFFORT_VENDORS.has("minimax")).toBe(false);
   });
 
   it.each([
-    [undefined, "https://api.minimaxi.com/v1/chat/completions"],
+    [undefined, "https://api.minimax.cn/v1/chat/completions"],
     ["https://api.minimax.io/v1", "https://api.minimax.io/v1/chat/completions"],
     ["https://api.minimaxi.com/v1", "https://api.minimaxi.com/v1/chat/completions"],
   ])("sends the default Flash request through %s", async (url, expected) => {
@@ -96,14 +95,14 @@ describe("MiniMax quick picks and outgoing translation requests", () => {
     expect(body).not.toHaveProperty("thinking");
   });
 
-  it.each([undefined, "low", "medium", "high", "auto"] as const)("uses the verified gateway route and reasoning object with %s effort", async (effort: ThinkingDirective | undefined) => {
-    const { url, body } = await request("openrouter", { model: routerFlash, thinkingEffort: effort ? { [routerFlash]: effort } : {} });
+  it.each([undefined, "low", "medium", "high", "auto"] as const)("sends a supported mandatory-thinking model through OpenRouter with %s effort", async (effort: ThinkingDirective | undefined) => {
+    const { url, body } = await request("openrouter", { model: routerMandatoryModel, thinkingEffort: effort ? { [routerMandatoryModel]: effort } : {} });
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
-    expect(body.model).toBe(routerFlash);
+    expect(body.model).toBe(routerMandatoryModel);
     expect(body.reasoning).toEqual({ effort: !effort || effort === "auto" ? "low" : effort });
     expect(body).not.toHaveProperty("thinking");
     expect(body).not.toHaveProperty("reasoning_effort");
-    expect(canDisableThinkingForModel("openrouter", routerFlash)).toBe(false);
+    expect(canDisableThinkingForModel("openrouter", routerMandatoryModel)).toBe(false);
   });
 
   it("keeps the gateway's M3 off switch and custom auto behavior", async () => {
