@@ -165,8 +165,8 @@ export const THIRD_PARTY_ENDPOINTS = {
 //   - Need server-side API key handling for security
 //   - Static export deployment requires edge function proxies
 export const PROXY_ENDPOINTS = {
-  deepl: useLocalApi ? "/api/deepl" : "https://api-edgeone.newzone.top/api/deepl",
-  nvidia: useLocalApi ? "/api/nvidia" : "https://api-edgeone.newzone.top/api/nvidia",
+  deepl: useLocalApi ? "/api/deepl" : "https://api-translate.aishort.top/api/deepl",
+  nvidia: useLocalApi ? "/api/nvidia" : "https://api-translate.aishort.top/api/nvidia",
 } as const;
 
 /**

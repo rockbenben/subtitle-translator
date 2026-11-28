@@ -204,7 +204,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       case "qwenMt":
         return `${tCommon("example")}: https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`;
       case "deepl":
-        return `${tCommon("example")}: https://api-edgeone.newzone.top/api/deepl`;
+        return `${tCommon("example")}: https://api-translate.aishort.top/api/deepl`;
       case "deeplx":
         return `${tCommon("example")}: http://192.168.2.3:32770/translate`;
       default:
