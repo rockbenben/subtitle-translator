@@ -23,7 +23,7 @@ const percent = (done: number, total: number) => `${Math.round((done / total) * 
 
 const en: UpdaterStrings = {
   title: "Update Available",
-  content: (v) => `Version ${v} is available. Download and install now? The app will restart.`,
+  content: (v) => `Version ${v} is available. The app will restart after installation.`,
   remindLater: "Remind Me Later",
   skipVersion: "Skip This Version",
   installNow: "Install Now",
@@ -35,7 +35,7 @@ const en: UpdaterStrings = {
 
 const zh: UpdaterStrings = {
   title: "发现新版本",
-  content: (v) => `新版本 ${v} 已就绪。立即下载并安装吗?安装完成后应用将自动重启。`,
+  content: (v) => `新版本 ${v} 已就绪。安装完成后，应用将自动重启。`,
   remindLater: "以后再说",
   skipVersion: "跳过此版本",
   installNow: "立即安装",
@@ -47,7 +47,7 @@ const zh: UpdaterStrings = {
 
 const zhHant: UpdaterStrings = {
   title: "發現新版本",
-  content: (v) => `新版本 ${v} 已就緒。立即下載並安裝嗎?安裝完成後應用程式將自動重新啟動。`,
+  content: (v) => `新版本 ${v} 已就緒。安裝完成後，應用程式將自動重新啟動。`,
   remindLater: "稍後再說",
   skipVersion: "跳過此版本",
   installNow: "立即安裝",

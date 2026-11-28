@@ -26,18 +26,14 @@ export const useAutoUpdate = ({ startupDelay = 3000, checkInterval = 24 * 60 * 6
       const instance = modal.confirm({
         title: t.title,
         content: t.content(update.version),
-        // Esc / 遮罩 / 右上 X 只【本次关掉】,不许顺手把版本标成跳过 ——
-        // antd 把这三条路和取消按钮全走 onCancel,旧实现因此让一次误按 Esc
-        // 永久静音这个版本。跳过只可能来自那个明确命名的按钮。
-        // (1h 节流 + 24h 复查保证稍后还会再问。)
-        onCancel: () => {},
-        // 三按钮:稍后提醒 / 跳过此版本 / 立即安装(仍是 antd 的 okBtn,
-        // 自带 onOk 的 loading 态)
-        footer: (okBtn) => (
-          <Flex gap={8} justify="flex-end">
-            <Button onClick={() => instance.destroy()}>{t.remindLater}</Button>
+        cancelText: t.remindLater,
+        okText: t.installNow,
+        focusable: { autoFocusButton: "cancel" },
+        footer: (_, { CancelBtn, OkBtn }) => (
+          <Flex gap={8} justify="flex-end" wrap>
+            <CancelBtn />
             <Button
-              danger
+              type="text"
               onClick={() => {
                 skipVersion();
                 instance.destroy();
@@ -45,10 +41,9 @@ export const useAutoUpdate = ({ startupDelay = 3000, checkInterval = 24 * 60 * 6
             >
               {t.skipVersion}
             </Button>
-            {okBtn}
+            <OkBtn />
           </Flex>
         ),
-        okText: t.installNow,
         // 下载发生在用户确认之后(检查阶段不再偷跑),随后 install() 正常会直接
         // 重启应用。包一层是给 portable exe(gotcha #8)等安装形态的失败留反馈。
         onOk: async () => {
