@@ -184,7 +184,7 @@ export type ProviderModel = {
    */
   thinkingLevels?: ReadonlyArray<EffortLevel>;
   /**
-   * 该 SKU 收哪些 effort（【不含】none —— 那是关闭值，由 thinkingWire 的 off 槽表达）。
+   * 该 SKU 收哪些 effort（none 由 thinkingWire 的 off 槽表达；Gemma 用 minimal 关闭）。
    * 与 thinkingLevels 分开，是因为那两件事要分开说：
    *   · thinkingLevels = 「厂商没有关闭开关，最低档就是最关」（gemini / grok / groq /
    *     zhipu / kimi-k3 / OpenRouter 的 mandatory 型号）—— 它同时是
@@ -731,25 +731,28 @@ export const PROVIDERS = {
     docs: "https://aistudio.google.com/api-reference/generate-content",
     apiKeyUrl: "https://aistudio.google.com/app/api-keys",
     // 无 temperature 字段：Gemini 3.x 官方强烈建议保持默认值 1.0（<1.0 易循环退化）。
-    defaults: { apiKey: "", model: "gemini-3.8-flash", batchSize: 20, contextBatchSize: 3, contextWindow: 50, thinkingEffort: {} },
+    defaults: { apiKey: "", model: "gemini-4-hydrogen", batchSize: 20, contextBatchSize: 3, contextWindow: 50, thinkingEffort: {} },
     // 模型清单与思考控制（ai.google.dev/gemini-api/docs/thinking）：
-    //   收录 Gemini 3.x/4.x 系列（2.x 已过时）。默认 3.8-flash 性价比最高。
-    //   2026-11-16 逐个型号页（aistudio.google.com/docs/models/<id>）复核 Gemini 4 三支：
-    //     - 4-carbon（最强推理）/ 4-argon（高效前沿）：Thinking Supported (low, medium, high)
+    //   2026-11-30 按维护者决定撤下 Argon 和 3.8 Flash，默认改用 Hydrogen。
+    //   antigravity.google/docs/models 公告这两支于 11 月 30 日从 Antigravity 移除；
+    //   aistudio.google.com/docs/deprecations 仍未公布两支的 Gemini API 下线日期。
+    //   逐个型号页（aistudio.google.com/docs/models/<id>）的 Gemini 4 档位：
+    //     - 4-carbon（最强推理）：Thinking Supported (low, medium, high)
     //     - 4-neon（2026-11-18 GA，前沿智能+快完成）：Supported (low, medium, high, xhigh)
     //     - 4-hydrogen（日常 coding/agentic）：Supported (low, medium, high, xhigh) —— xhigh 超出
     //       我们的 EffortLevel，不摆；声明到 high 为止，关闭态发最低档 low。
     //   思考由 thinkingConfig.thinkingLevel 控制，服务端默认开启且无关闭值，
     //   off 态发该 SKU 支持的最低档位（通过 thinkingLevels 约束，解析走 pickThinkingLevel）：
-    //     - 4-carbon / 4-argon / 4-neon / 4-hydrogen / 3.8-flash: ["low", "medium", "high"]（无 minimal 档，误发即 400）
+    //     - 4-carbon / 4-neon / 4-hydrogen: ["low", "medium", "high"]（无 minimal 档，误发即 400）
     //     - 3.5-flash-lite: ["minimal", "low", "medium", "high"]
     models: [
       { label: "Gemini 4 Carbon", value: "gemini-4-carbon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Neon", value: "gemini-4-neon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
-      { label: "Gemini 4 Argon", value: "gemini-4-argon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen", thinking: true, thinkingLevels: ["low", "medium", "high"] },
-      { label: "Gemini 3.8 Flash", value: "gemini-3.8-flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 3.5 Flash Lite", value: "gemini-3.5-flash-lite", thinking: true, thinkingLevels: ["minimal", "low", "medium", "high"] },
+      // 2026-11-30 https://gemma.ai/deployment/gemini-api/：原生 REST 支持这两支，minimal 关闭思考，high 开启。
+      { label: "Gemma 4 31B", value: "gemma-4-31b-it", thinking: true, effortLevels: ["minimal", "high"] },
+      { label: "Gemma 4 26B A4B", value: "gemma-4-26b-a4b-it", thinking: true, effortLevels: ["minimal", "high"] },
     ],
   },
   qwen: {
@@ -789,7 +792,8 @@ export const PROVIDERS = {
     category: "llm",
     label: "Kimi (Moonshot)",
     endpoint: "https://api.moonshot.cn/v1/chat/completions",
-    defaultModel: "kimi-k3",
+    // 2026-11-30 platform.kimi.com：K3.1 Pro 输入/输出 ¥13/¥68，低于 K3 的 ¥20/¥100（每百万 token）。
+    defaultModel: "kimi-k3.1-pro",
     // 无 defaultTemperature：Kimi 推理模型服务端锁定参数，不发 temperature。
     docs: "https://platform.kimi.com/docs/models",
     apiKeyUrl: "https://platform.kimi.com/console/api-keys",
@@ -863,7 +867,8 @@ export const PROVIDERS = {
     category: "llm",
     label: "Zhipu GLM",
     endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    defaultModel: "glm-5.3",
+    // 2026-11-30 docs.bigmodel.cn/cn/guide/start/pricing：Flash 的输入、输出单价均为旗舰的十分之一。
+    defaultModel: "glm-5.3-flash",
     defaultTemperature: 0.7,
     docs: "https://docs.bigmodel.cn/cn/guide/start/model-overview",
     apiKeyUrl: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
@@ -1056,6 +1061,8 @@ export const PROVIDERS = {
       { label: "Claude Opus 5.5", value: "anthropic/claude-opus-5.5", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 3.8 Flash", value: "google/gemini-3.8-flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Gemini 4 Carbon", value: "google/gemini-4-carbon", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      // 2026-11-30 openrouter.ai/api/v1/models：mandatory=true，支持 low/medium/high/xhigh。
+      { label: "Gemini 4 Hydrogen", value: "google/gemini-4-hydrogen", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "Qwen4 Max", value: "qwen/qwen4-max", thinking: true, effortLevels: ["low", "high"] },
       { label: "GPT-6.2 Astra", value: "openai/gpt-6.2-astra", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "GPT-6 Luna", value: "openai/gpt-6-luna", thinking: true },
@@ -1157,7 +1164,8 @@ export const PROVIDERS = {
     category: "aggregator",
     label: "TokenHub (Tencent)",
     endpoint: "https://tokenhub.tencentmaas.com/v1/chat/completions",
-    defaultModel: "hy3",
+    // 2026-11-30 cloud.tencent.com/document/product/1823/130055：Hy4 Flash 输入、输出单价均为 Hy3 的一半。
+    defaultModel: "hy4-flash",
     defaultTemperature: 0.7,
     // ⚠ 调用前必须在控制台「在线推理」页面开通相应模型（开启免费体验或后付费），
     // 否则即使 API Key 有效也会返回 400 gateway_error 401006（服务 ID 不存在或不匹配）。
@@ -1273,6 +1281,7 @@ export const PROVIDERS = {
     //   目录标 supports_thinking）与 fastino/gliner2-pii 进入。默认模型必须换：原默认已 404。
     //   新默认选 nvidia/nemotron-3.5-lightning-30b-a3b（目录内、免费端点、轻量快档 ——
     //   翻译是高频批量场景，优先延迟；要更强档可切 super-vl-120b / ultra-550b）。
+    // 2026-11-30 复核 NVIDIA /v1/models：Lightning 仍在列，Gemma 4 31B 已从托管目录移除。
     // 思考控制：NIM 侧的思考参数形态只核过 DeepSeek 的 chat_template_kwargs.thinking，
     //   kimi-k3.1-pro 虽然目录标 supports_thinking，但它的 wire 未核 ⇒ 不打标，走服务端默认。
     models: [
@@ -1281,7 +1290,6 @@ export const PROVIDERS = {
       { label: "Nemotron 3.5 Lightning 30B", value: "nvidia/nemotron-3.5-lightning-30b-a3b" },
       { label: "Kimi K3.1 Pro", value: "moonshotai/kimi-k3.1-pro" },
       { label: "MiniMax M3.1 Flash", value: "minimaxai/minimax-m3.1-flash" },
-      { label: "Gemma 4 31B IT", value: "google/gemma-4-31b-it" },
       { label: "GLM-5.3 Flash", value: "z-ai/glm-5.3-flash" },
     ],
   },
@@ -2139,6 +2147,8 @@ export const resolveThinkingSelectValue = (service: string, model: string, store
   // 二元形态（厂商把档位折叠成开/关，线上不带走 effort）：界面只给 On/Off ——
   // 低/中/高在这里没有意义，界面给三档就是摆设（用户拨 Low 以为省了 token）。
   if (isBinaryThinking(service, model)) return "on";
+  // Gemini 的请求按完整厂商档位表钳位，minimal 对应下拉中的 Off 或 Min。
+  if (service === "gemini" && pickThinkingLevel(service, model, effective) === "minimal") return "off";
   // 分级：显示值过一遍档位表钳位，与线上发的那一档同源。
   return resolveEffortForModel(service, model, effective) ?? "off";
 };
