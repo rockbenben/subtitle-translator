@@ -40,9 +40,8 @@
 //      开箱即坏。实例见 nvidia 条目（当时的默认模型挂着 `DEPRECATION: 09/19/2026`，
 //      两天后死；只有实拉 /v1/models 才看得见）；
 //   ③ 该条目的 docs 链接仍指向在售型号（下架常伴随文档改版，链接会先 404）。
-//   ④ **挂任何退役/弃用日期的型号一律先清，也不新收**（2026-11-04 与维护者定为标准）：
-//      官方写了 "Deprecation date" / "Retirement" / "available until" /「计划 X 月底下线」
-//      这类日期 ⇒ 当下拉项【当场撤】，不等它真归零、不保留"带日期的在册项"、
+//   ④ **官方明确点名退役或弃用的型号一律先清，也不新收**：
+//      「即将下线」等已宣布的退役计划即使未写日期，也从该产品线的下拉项撤下；
 //      不因某个网关的目录里还列着它就留下（网关表不标退役日期，退役以模型方页面为准）。
 //      同族有退役日期的整族一起清 —— 例：Kimi「12 月底下线所有 K2 系列」一次性带走了
 //      moonshot / openrouter / opencodeZen / tokenhub 的 k2.6 与 k2.7-code、
@@ -1139,8 +1138,8 @@ export const PROVIDERS = {
     // minimax-m3.1-flash（chat 协议、M3 的接班档）一并补入。
     // 2026-11-23 复核：Console 退役表列「LongCat-2.0 | November 22, 2026」，
     // Go 官方 /inference/go/v1/models 也已移除 longcat-2.0，撤下该档。
+    // 2026-12-01 复核：Go 的免 Key 目录已移除 hy4-flash-free，Console 目录仍列该 ID。
     models: [
-      { label: "Hy4 Flash (free)", value: "hy4-flash-free" },
       { label: "Muse Spark 1.3 Contributor", value: "muse-spark-1.3-contributor" },
       { label: "MiMo V2.6 Flash", value: "mimo-v2.6-flash" },
       { label: "Hy3", value: "hy3" },
@@ -1353,6 +1352,8 @@ export const PROVIDERS = {
     apiKeyUrl: "https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey",
     defaultUseRelay: true,
     // 模型列表依据官方 Coding Plan 个人版 Model Name 表。
+    // 2026-12-01 复核：官方模型下线公告列 kimi-k3 于 2026-11-25 14:00（UTC+8）停服。
+    // https://docs.volcengine.com/docs/ark/coding-plan-personal-model-deprecation?lang=zh
     // Doubao 与 DeepSeek 支持 thinking 开关；
     // GLM-5.3 与 Kimi 系列官方声明「默认开启思考，不支持关闭思考」，故保持不打标以走服务端默认。
     models: [
@@ -1365,7 +1366,6 @@ export const PROVIDERS = {
       { label: "DeepSeek V4.1 Flash", value: "deepseek-v4.1-flash", thinking: true },
       { label: "DeepSeek V4 Flash", value: "deepseek-v4-flash", thinking: true },
       { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: true },
-      { label: "Kimi K3", value: "kimi-k3" },
       { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro" },
     ],
   },

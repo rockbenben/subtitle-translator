@@ -217,7 +217,7 @@ export const gtxFreeAPI: TranslationService = async (params) => {
 //   的连字族会被拆开】（`👨‍👩‍👧` → `👨 👩 👧`，插了空格）；`<tag>`、`\n` 原样保留、
 //   `&` 当普通词处理。这都不在我们可控范围内。（「emoji 翻成 `??`」那种降级已复现不出，
 //   gtx 与这口都一样。）
-const EDGE_TRANSLATE_ENDPOINT = "https://edge.microsoft.com/translate/translatetext";
+export const EDGE_TRANSLATE_ENDPOINT = "https://edge.microsoft.com/translate/translatetext";
 
 export const edgeFreeAPI: TranslationService = async (params) => {
   const { text, targetLanguage, sourceLanguage, signal } = params;
