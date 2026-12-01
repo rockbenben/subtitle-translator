@@ -16,7 +16,7 @@ const TranslationHistoryDrawer = dynamic(() => import("./TranslationHistoryDrawe
 });
 
 export default function TranslationHistory({ tool, disabled = false }: { tool: TranslationHistoryTool; disabled?: boolean }) {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
 

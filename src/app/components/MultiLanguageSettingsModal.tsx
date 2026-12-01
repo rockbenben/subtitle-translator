@@ -30,6 +30,7 @@ interface MultiLanguageSettingsModalProps {
  */
 const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetLanguages, setMultiLanguageMode, sourceLanguage }: MultiLanguageSettingsModalProps) => {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const locale = useLocale();
   const { message } = App.useApp();
   const { token } = theme.useToken();
@@ -67,7 +68,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
     // Nothing valid parsed out of a non-empty input — warn and keep the modal open
     // instead of silently applying an empty selection as "success".
     if (uniqueLangs.length === 0) {
-      message.warning(t("unrecognizedLangCodes", { codes: unrecognized.join(", ") }));
+      message.warning(tTranslation("unrecognizedLangCodes", { codes: unrecognized.join(", ") }));
       return;
     }
 
@@ -81,12 +82,12 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
     const applicable = uniqueLangs.filter((lang) => !collidesWithSource(lang, sourceLanguage));
 
     if (applicable.length === 0) {
-      message.warning(t("noTargetLanguage"));
+      message.warning(tTranslation("noTargetLanguage"));
       // 说清是哪些码被丢掉了 —— 只说「没有可用的目标语言」的话,用户不知道自己
       // 刚敲的码去哪儿了:是被源语言吃掉了(自己选的码,规则不让它当目标),
       // 还是压根不认(可能拼错了)。两种被丢掉的理由都值得点名。
-      if (sourceCodes.length > 0) message.warning(t("ignoredSourceLangCodes", { codes: sourceCodes.join(", ") }));
-      if (unrecognized.length > 0) message.warning(t("ignoredLangCodes", { codes: unrecognized.join(", ") }));
+      if (sourceCodes.length > 0) message.warning(tTranslation("ignoredSourceLangCodes", { codes: sourceCodes.join(", ") }));
+      if (unrecognized.length > 0) message.warning(tTranslation("ignoredLangCodes", { codes: unrecognized.join(", ") }));
       return;
     }
 
@@ -95,13 +96,13 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
 
     // Some codes were dropped — apply the valid ones but flag the rest.
     if (unrecognized.length > 0) {
-      message.warning(t("ignoredLangCodes", { codes: unrecognized.join(", ") }));
+      message.warning(tTranslation("ignoredLangCodes", { codes: unrecognized.join(", ") }));
     }
     if (sourceCodes.length > 0) {
-      message.warning(t("ignoredSourceLangCodes", { codes: sourceCodes.join(", ") }));
+      message.warning(tTranslation("ignoredSourceLangCodes", { codes: sourceCodes.join(", ") }));
     }
     if (unrecognized.length === 0 && sourceCodes.length === 0) {
-      message.success(t("settingsApplied"));
+      message.success(tTranslation("settingsApplied"));
     }
     onClose();
   };
@@ -114,7 +115,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
       title={
         <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
           <span aria-hidden style={{ width: 7, height: 7, background: token.colorPrimary, display: "inline-block" }} />
-          {t("multiLangSettingsTitle")}
+          {tTranslation("multiLangSettingsTitle")}
         </span>
       }
       open={open}
@@ -131,9 +132,9 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
       width={420}>
       <Space orientation="vertical" size="middle" style={{ width: "100%", marginTop: 4 }}>
         <Text type="secondary" style={{ fontSize: 13 }}>
-          {t("multiLangSettingsHint")}{" "}
+          {tTranslation("multiLangSettingsHint")}{" "}
           <Link href={langCodesUrl} target="_blank">
-            {t("viewLanguageCodes")}
+            {tTranslation("viewLanguageCodes")}
           </Link>
         </Text>
 
@@ -153,7 +154,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
                 const merged = [...new Set([...existing, ...p.codes])];
                 setInputValue(merged.join(", "));
               }}>
-              {t(p.labelKey)}
+              {tTranslation(p.labelKey)}
             </Button>
           ))}
         </Flex>
@@ -164,7 +165,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
           placeholder="en, zh, ja, ko, de, fr, es"
           rows={3}
           style={{ fontFamily: token.fontFamilyCode, fontSize: 13 }}
-          aria-label={t("multiLangSettingsTitle")}
+          aria-label={tTranslation("multiLangSettingsTitle")}
           spellCheck={false}
         />
       </Space>

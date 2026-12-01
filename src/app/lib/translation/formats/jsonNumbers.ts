@@ -34,6 +34,26 @@ function classifyNumber(token: string): "unsafe" | "rounded" | undefined {
   return parsed.scale >= 0 ? "unsafe" : "rounded";
 }
 
+export function maskInexactRecordIds(source: string, isEscapedIdKey: (key: string) => boolean): string {
+  let previous = "";
+  let isIdValue = false;
+  let cursor = 0;
+  const parts: string[] = [];
+  for (const { 0: token, index } of source.matchAll(tokens)) {
+    if (token.startsWith("/")) continue;
+    if (isIdValue && classifyNumber(token)) {
+      parts.push(source.slice(cursor, index), "null");
+      cursor = index + token.length;
+    }
+    isIdValue = token === ":" && (
+      previous === "id" || previous === '"id"' || previous === "'id'"
+      || (previous.includes("\\") && isEscapedIdKey(previous))
+    );
+    previous = token;
+  }
+  return parts.length ? parts.join("") + source.slice(cursor) : source;
+}
+
 function formatLocation(source: string, index: number, token: string): string {
   const lines = source.slice(0, index).split(/\r\n|[\r\n\u2028\u2029]/);
   return lines.length + ":" + (lines[lines.length - 1].length + 1) + ": " + token;

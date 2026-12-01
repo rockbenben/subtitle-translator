@@ -56,6 +56,7 @@ const useTranslationState = () => {
   const { message } = App.useApp();
   const tLanguages = useTranslations("languages");
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const { sourceOptions } = useLanguageOptions();
   // The network seam: every wire request the pipeline makes goes through this,
   // so hook tests can swap the whole transport with one vi.mock of
@@ -260,7 +261,7 @@ const useTranslationState = () => {
     preflightControllerRef.current?.abort();
     // toast 只确认"动作发生了"这一件事。"停在哪、还能不能续"由进度条的
     // STOPPED 态常驻着说 —— 那句话该留在屏幕上,而不是闪一下就没。
-    message.info(t("translationCancelled"));
+    message.info(tTranslation("translationCancelled"));
   };
 
   const { llmPresets, setLlmPresets, activeLlmPresetId, setActiveLlmPresetId, saveLlmPreset, loadLlmPreset, deleteLlmPreset, renameLlmPreset, updateLlmPreset } = useLlmPresets({
@@ -312,7 +313,7 @@ const useTranslationState = () => {
         relayBase,
         removeChars,
       }, includeCredentials);
-      message.success(t("exportSettingSuccess"));
+      message.success(tTranslation("exportSettingSuccess"));
     } catch (error) {
       console.error("Export settings error:", error);
       message.error(t("exportSettingError"));
@@ -403,10 +404,10 @@ const useTranslationState = () => {
         // 自己报一次"语言配置变了" —— 工具层的派生产物要跟着作废。
         markLanguageConfigChanged();
       }
-      message.success(t("importSettingSuccess"));
+      message.success(tTranslation("importSettingSuccess"));
     }).then(() => true).catch((error) => {
       console.error("Import settings error:", error);
-      message.error(t("importSettingError"));
+      message.error(tTranslation("importSettingError"));
       return false;
     });
   };
@@ -476,11 +477,11 @@ const useTranslationState = () => {
         setSourceLanguage(value);
         setTargetLanguage(newTargetValue);
         setStoredTargetLanguages((prev) => withoutSourceLanguage(prev, value));
-        message.error(`${t("sameLanguageTarget")} ${newTargetValue === "zh" ? tLanguages("zh") : tLanguages("en")}`);
+        message.error(`${tTranslation("sameLanguageTarget")} ${newTargetValue === "zh" ? tLanguages("zh") : tLanguages("en")}`);
       } else {
         setTargetLanguage(value);
         setSourceLanguage("auto");
-        message.error(`${t("sameLanguageSource")} ${tLanguages("auto")}`);
+        message.error(`${tTranslation("sameLanguageSource")} ${tLanguages("auto")}`);
       }
       setTranslatedText("");
       resetRunStateForLanguageChange();
@@ -530,7 +531,7 @@ const useTranslationState = () => {
     // 上一轮的取消旗标在此复位,新一轮才起得来。
     cancelRequestedRef.current = false;
     if (multiLanguageMode && plannedTargets.length === 0) {
-      message.error(t("noTargetLanguage"));
+      message.error(tTranslation("noTargetLanguage"));
       return false;
     }
     const config = getSelectedConfig();
@@ -551,7 +552,7 @@ const useTranslationState = () => {
     });
     if (!syncResult.ok) {
       if ("errorKey" in syncResult) {
-        message.error(t(syncResult.errorKey));
+        message.error(tTranslation(syncResult.errorKey));
       } else if (syncResult.errorMessage) {
         message.error({ content: syncResult.errorMessage, duration: 10 });
       }
@@ -630,8 +631,8 @@ const useTranslationState = () => {
               // GTX API (Free)」),这里补回。判据绑在【切换动作】上而不是服务名,
               // 所以将来任何服务加了自动回落都会自动拿到正确文案。
               const content = autoSwitched
-                ? t("serviceUnavailableSwitched", { service: findMethodLabel(translationMethod), fallback: findMethodLabel(DEFAULT_API) })
-                : t("serviceUnavailable", { service: findMethodLabel(translationMethod) });
+                ? tTranslation("serviceUnavailableSwitched", { service: findMethodLabel(translationMethod), fallback: findMethodLabel(DEFAULT_API) })
+                : tTranslation("serviceUnavailable", { service: findMethodLabel(translationMethod) });
               message.open({ type: "error", content, duration: 10 });
               return false;
             }
@@ -664,7 +665,7 @@ const useTranslationState = () => {
   const notifyRateLimit = () => {
     rateLimitedThisRunRef.current = true;
     setRunPhase("rateLimited");
-    message.warning({ content: t("rateLimitCooldown"), key: "rate-limit-cooldown", duration: 5 });
+    message.warning({ content: tTranslation("rateLimitCooldown"), key: "rate-limit-cooldown", duration: 5 });
   };
 
   // Main translation function.
@@ -767,7 +768,7 @@ const useTranslationState = () => {
       // (422)已经被丢掉了。
       if (outcome.lastError !== undefined) {
         // Raw error → localized reason at the UI boundary (single i18n home).
-        lastErrorRef.current = describeError(outcome.lastError, t);
+        lastErrorRef.current = describeError(outcome.lastError, tTranslation);
       }
       // Surface failures via the failure-panel state (same channel all paths used).
       if (outcome.failures.length > 0) {
@@ -905,9 +906,9 @@ const useTranslationState = () => {
     markRunHadFailures();
     noteFailedFile(file, [lang]);
     setFailedLangs((prev) => (prev.includes(lang) ? prev : [...prev, lang]));
-    const friendly = isNetworkError(error) ? t("networkUnavailable") : isAbortError(error) ? t("translationTimeout") : null;
+    const friendly = isNetworkError(error) ? tTranslation("networkUnavailable") : isAbortError(error) ? tTranslation("translationTimeout") : null;
     const langLabel = sourceOptions.find((o) => o.value === lang)?.label || lang;
-    const content = friendly ? `${friendly} (${langLabel})` : (detail ?? `${describeError(error, t)} ${langLabel} ${t("translationError")}`);
+    const content = friendly ? `${friendly} (${langLabel})` : (detail ?? `${describeError(error, tTranslation)} ${langLabel} ${tTranslation("translationError")}`);
     message.error({ content, key: "translate-lang-fail", duration: 10 });
     return true;
   };
@@ -1169,7 +1170,7 @@ const useTranslationState = () => {
           if (stopped()) break;
           noteFileFailure(file.name, langs);
           failedFileNames.push(file.name);
-          message.error(`${file.name}: ${describeError(error, t)}`, 10);
+          message.error(`${file.name}: ${describeError(error, tTranslation)}`, 10);
         } finally {
           if (task.failed.size > 0 || task.fileFailed) {
             failedFilesRef.current++;
@@ -1199,8 +1200,8 @@ const useTranslationState = () => {
       // 全失败:per-file 的错误 toast 已显示,不再叠加。
       const failed = failedFilesRef.current;
       const succeeded = pending.length - failed;
-      if (failed === 0 && !runHadFailuresRef.current) message.success(t("translationExported"), 10);
-      else if (succeeded > 0) message.warning(`${t("translationExported")} (${succeeded}/${pending.length})`, 10);
+      if (failed === 0 && !runHadFailuresRef.current) message.success(tTranslation("translationExported"), 10);
+      else if (succeeded > 0) message.warning(`${tTranslation("translationExported")} (${succeeded}/${pending.length})`, 10);
     } finally {
       finishRun();
       setIsTranslating(false);

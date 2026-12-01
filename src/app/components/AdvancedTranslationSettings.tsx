@@ -48,6 +48,7 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
   setSingleFileMode,
 }) => {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
 
   return (
     // ConfigProvider componentDisabled:一点锁全(Switch/InputNumber/Input 与
@@ -64,8 +65,8 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
               <Switch size="small" checked={singleFileMode} onChange={setSingleFileMode} aria-label={t("singleFileMode")} />
             </ToggleRow>
           )}
-          <ToggleRow label={t("useCache")} tooltip={t("useCacheTooltip")}>
-            <Switch size="small" checked={useCache} onChange={setUseCache} aria-label={t("useCache")} />
+          <ToggleRow label={tTranslation("useCache")} tooltip={tTranslation("useCacheTooltip")}>
+            <Switch size="small" checked={useCache} onChange={setUseCache} aria-label={tTranslation("useCache")} />
           </ToggleRow>
         </Flex>
       </Section>
@@ -75,13 +76,13 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
         <Form layout="vertical" component="div">
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label={t("retryCount")} tooltip={t("retryCountTooltip")} className="!mb-0">
-                <InputNumber min={1} max={10} value={retryCount} onChange={(value) => setRetryCount(value ?? 3)} className="!w-full" aria-label={t("retryCount")} />
+              <Form.Item label={tTranslation("retryCount")} tooltip={tTranslation("retryCountTooltip")} className="!mb-0">
+                <InputNumber min={1} max={10} value={retryCount} onChange={(value) => setRetryCount(value ?? 3)} className="!w-full" aria-label={tTranslation("retryCount")} />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label={t("requestTimeoutSec")} tooltip={t("requestTimeoutSecTooltip")} className="!mb-0">
-                <InputNumber min={5} max={1200} value={requestTimeoutSec} onChange={(value) => setRequestTimeoutSec(value ?? 30)} suffix="s" className="!w-full" aria-label={t("requestTimeoutSec")} />
+              <Form.Item label={tTranslation("requestTimeoutSec")} tooltip={tTranslation("requestTimeoutSecTooltip")} className="!mb-0">
+                <InputNumber min={5} max={1200} value={requestTimeoutSec} onChange={(value) => setRequestTimeoutSec(value ?? 30)} suffix="s" className="!w-full" aria-label={tTranslation("requestTimeoutSec")} />
               </Form.Item>
             </Col>
           </Row>
@@ -91,11 +92,11 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
       {/* 3. Output Formatting */}
       <Section noGap>
         <Form layout="vertical">
-          <Form.Item label={t("removeCharsAfterTranslation")} tooltip={t("removeCharsAfterTranslationTooltip")} className="!mb-3">
-            <Input placeholder={`${t("example")}: ♪ <i> </i>`} value={removeChars} onChange={(e) => setRemoveChars(e.target.value)} allowClear aria-label={t("removeCharsAfterTranslation")} spellCheck={false} />
+          <Form.Item label={tTranslation("removeCharsAfterTranslation")} tooltip={tTranslation("removeCharsAfterTranslationTooltip")} className="!mb-3">
+            <Input placeholder={`${t("example")}: ♪ <i> </i>`} value={removeChars} onChange={(e) => setRemoveChars(e.target.value)} allowClear aria-label={tTranslation("removeCharsAfterTranslation")} spellCheck={false} />
           </Form.Item>
-          <Form.Item label={t("customExportFilename")} tooltip={t("customExportFilenameTooltip")} className="!mb-0">
-            <Input value={customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={t("customExportFilename")} spellCheck={false} />
+          <Form.Item label={tTranslation("customExportFilename")} tooltip={tTranslation("customExportFilenameTooltip")} className="!mb-0">
+            <Input value={customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={tTranslation("customExportFilename")} spellCheck={false} />
           </Form.Item>
         </Form>
       </Section>

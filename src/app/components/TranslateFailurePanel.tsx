@@ -49,7 +49,7 @@ export default function TranslateFailurePanel({
   onRetry: () => void;
   disabled?: boolean;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const { message } = App.useApp();
   const { copyToClipboard } = useCopyToClipboard();
   const [modalOpen, setModalOpen] = useState(false);

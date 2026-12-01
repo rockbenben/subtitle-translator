@@ -88,6 +88,7 @@ type OutputView = "review" | "raw" | "extracted";
 const SubtitleTranslator = () => {
   const tSubtitle = useTranslations("SubtitleTranslator");
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
 
   const { copyToClipboard } = useCopyToClipboard();
   const upload = useFileUpload("subtitle-translator");
@@ -169,6 +170,11 @@ const SubtitleTranslator = () => {
   // 就 clearFailures()，重试卡在校验时会把上一轮的失败语种“洗白”，于是页面会
   // 宣称全部导出、而那个语言的稿子从没写出来。
   const [exportedLangs, setExportedLangs] = useState<string[]>([]);
+  const [seenSourceLanguage, setSeenSourceLanguage] = useState(sourceLanguage);
+  if (seenSourceLanguage !== sourceLanguage) {
+    setSeenSourceLanguage(sourceLanguage);
+    setExportedLangs([]);
+  }
   const hasVisibleResult = Boolean(translatedText && !(multiLanguageMode && targetLanguages.length > 1));
   // 多语言 >1 时不显示单语结果卡（避免把一种语言冒充全部），但产物已自动下载。
   // 没有这行汇总，页面上只剩「对照校对 - 某一种语言」，用户不知道另一种去了哪。
@@ -329,7 +335,7 @@ const SubtitleTranslator = () => {
     const targetLangs = getActiveTargetLangs();
 
     if (multiLanguageMode && targetLangs.length === 0) {
-      message.error(t("noTargetLanguage"));
+      message.error(tTranslation("noTargetLanguage"));
       noteFileFailure(fileNameSet);
       return;
     }
@@ -346,7 +352,7 @@ const SubtitleTranslator = () => {
     const zipLangs: string[] = [];
     if (zipWanted && !zipActive) {
       message.warning(
-        t("zipTooLarge", {
+        tTranslation("zipTooLarge", {
           size: Math.ceil(estimatedZipBytes / (1024 * 1024)),
           limit: Math.ceil(ZIP_MAX_ESTIMATED_BYTES / (1024 * 1024)),
         }),
@@ -514,7 +520,7 @@ const SubtitleTranslator = () => {
       } catch (error: unknown) {
         // 双语产物失败时正文换成双语提示;级联中止不算失败(reportLangFailure 返回 false)。
         // 带上 fileName:整语言失败也要进重试的文件维范围,否则那个文件会被判成"没失败"而跳过。
-        if (reportLangFailure(error, currentTargetLang, needsBilingual ? `${describeError(error, t)} ${tSubtitle("bilingualError")}` : undefined, fileName)) hasFailedLang = true;
+        if (reportLangFailure(error, currentTargetLang, needsBilingual ? `${describeError(error, tTranslation)} ${tSubtitle("bilingualError")}` : undefined, fileName)) hasFailedLang = true;
       }
     }
 
@@ -527,6 +533,7 @@ const SubtitleTranslator = () => {
         isRetry: isScopedRetry(),
         hasFailures: isCancelRequested() || hasFailedLang || hadRunFailures(),
         t,
+        tTranslation,
         message,
       });
       if (!zipWritten) {
@@ -556,7 +563,7 @@ const SubtitleTranslator = () => {
       const fileCount = exportMode === "both" ? targetLangs.length * 2 : targetLangs.length;
       // 计数不能直接拼在「已导出」前面：zh 会读成「2 已导出」。用语言无关的
       // ×N 后缀说明多份产物；只有 1 份时不显示（那时括号里的数字没有信息量）。
-      message.success(fileCount > 1 ? `${t("translationExported")} × ${fileCount}` : t("translationExported"));
+      message.success(fileCount > 1 ? `${tTranslation("translationExported")} × ${fileCount}` : tTranslation("translationExported"));
     }
   };
 
@@ -636,12 +643,12 @@ const SubtitleTranslator = () => {
   const viewOptions: { label: string; value: OutputView }[] = [];
   if (canReview) viewOptions.push({ label: tSubtitle("reviewTitle"), value: "review" });
   if (hasVisibleResult) viewOptions.push({ label: tSubtitle("viewRawSubtitle"), value: "raw" });
-  if (extractedText) viewOptions.push({ label: t("extractedText"), value: "extracted" });
+  if (extractedText) viewOptions.push({ label: tTranslation("extractedText"), value: "extracted" });
 
   const hasOutputCard = hasVisibleResult || canReview || Boolean(extractedText);
 
   const singleViewTitle =
-    effectiveView === "extracted" ? t("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : t("translationResult");
+    effectiveView === "extracted" ? tTranslation("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : tTranslation("translationResult");
 
   const handleStartTranslate = () => {
     setExportedLangs([]);
@@ -687,7 +694,7 @@ const SubtitleTranslator = () => {
                       onClick={handleExtractText}
                       icon={<FormatPainterOutlined aria-hidden />}
                       className={styles.extractBtn}>
-                      {t("extractText")}
+                      {tTranslation("extractText")}
                     </Button>
                   </div>
                 ) : null
@@ -703,7 +710,7 @@ const SubtitleTranslator = () => {
                   icon={<GlobalOutlined aria-hidden />}
                   className={styles.translateBtn}
                   onClick={handleStartTranslate}>
-                  {multiLanguageMode ? `${t("translate")} | ${joinLanguageCount(t("totalLanguages"), targetLanguages.length || 0)}` : t("translate")}
+                  {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
                 </Button>
               </div>
             )}
@@ -736,7 +743,7 @@ const SubtitleTranslator = () => {
               extra={
                 <Space size={4}>
                   <TranslationSettingsExport disabled={isTranslating} onExport={exportSettings} />
-                  <Tooltip title={t("importSettingTooltip")}>
+                  <Tooltip title={tTranslation("importSettingTooltip")}>
                     <Button
                       type="text"
                       icon={<ImportOutlined aria-hidden />}
@@ -745,7 +752,7 @@ const SubtitleTranslator = () => {
                       onClick={async () => {
                         await importSettings();
                       }}
-                      aria-label={t("importSettingTooltip")}
+                      aria-label={tTranslation("importSettingTooltip")}
                     />
                   </Tooltip>
                 </Space>
@@ -886,8 +893,8 @@ const SubtitleTranslator = () => {
 
                 {multiLanguageMode && (
                   <div className={styles.zipRow}>
-                    <ToggleRow label={t("zipMultiLanguage")} tooltip={t("zipMultiLanguageTooltip")}>
-                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={t("zipMultiLanguage")} />
+                    <ToggleRow label={tTranslation("zipMultiLanguage")} tooltip={tTranslation("zipMultiLanguageTooltip")}>
+                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={tTranslation("zipMultiLanguage")} />
                     </ToggleRow>
                   </div>
                 )}
@@ -1031,7 +1038,7 @@ const SubtitleTranslator = () => {
                         dir="auto"
                         rows={10}
                         readOnly
-                        aria-label={t("translationResult")}
+                        aria-label={tTranslation("translationResult")}
                         className={styles.rawTextarea}
                       />
                       <StatsFooter charCount={resultStats.charCount} lineCount={resultStats.lineCount} isReadOnly={resultStats.isTooLong} />
@@ -1044,7 +1051,7 @@ const SubtitleTranslator = () => {
                       dir="auto"
                       rows={10}
                       readOnly
-                      aria-label={t("extractedText")}
+                      aria-label={tTranslation("extractedText")}
                       className={styles.rawTextarea}
                     />
                   )}

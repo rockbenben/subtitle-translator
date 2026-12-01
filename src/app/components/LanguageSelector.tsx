@@ -49,6 +49,7 @@ interface LanguageSelectorProps {
  */
 const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, multiLanguageMode, handleLanguageChange, handleSwapLanguages, setTargetLanguages, setMultiLanguageMode, onOpenBatchMultiLang, translationMethod, disabled = false }: LanguageSelectorProps) => {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const { sourceOptions, targetOptions } = useLanguageOptions();
   const isMobile = useIsMobile();
   const swapDisabled = disabled || sourceLanguage === "auto" || multiLanguageMode;
@@ -85,11 +86,11 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
       const recentSet = new Set(recentLanguages);
       const rest = options.filter((o) => !recentSet.has(o.value));
       return [
-        { label: t("recentLanguages"), options: recentOpts },
-        { label: t("langGroupCommon"), options: rest },
+        { label: tTranslation("recentLanguages"), options: recentOpts },
+        { label: tTranslation("langGroupCommon"), options: rest },
       ];
     },
-    [recentLanguages, t],
+    [recentLanguages, tTranslation],
   );
   const sourceSelectOptions = useMemo(() => buildSingleSelectOptions(sourceOptions, sourceByCode), [sourceOptions, sourceByCode, buildSingleSelectOptions]);
   const targetSelectOptions = useMemo(() => buildSingleSelectOptions(targetOptions, targetByCode), [targetOptions, targetByCode, buildSingleSelectOptions]);
@@ -167,13 +168,13 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
       <Flex gap={4} wrap style={{ marginBottom: 8 }}>
         {LANGUAGE_PRESETS.map((p) => (
           <Button key={p.key} size="small" onClick={() => applyPreset(p.codes)}>
-            {t(p.labelKey)}
+            {tTranslation(p.labelKey)}
           </Button>
         ))}
         {/* 替换而非合并：之前用别的服务选过、当前服务不支持的语言必须一起清掉，
             否则点「翻译」会被 validate 整单拒绝（多语言模式逐个校验，命中一个就停）。 */}
         <Button size="small" onClick={() => setTargetLanguages(selectableTargetCodes)} disabled={selectableTargetCodes.length === 0 || undefined}>
-          {t("selectAllSupported", { count: selectableTargetCodes.length })}
+          {tTranslation("selectAllSupported", { count: selectableTargetCodes.length })}
         </Button>
         <Button size="small" onClick={handleClearAll} disabled={targetLanguages.length === 0 || undefined}>
           {t("clearAll")}
@@ -217,7 +218,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
                 role="button"
                 tabIndex={0}
                 aria-expanded={expanded}
-                aria-label={t(g.labelKey)}
+                aria-label={tTranslation(g.labelKey)}
                 onClick={() => toggleGroup(g.key)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -234,7 +235,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
                 }}>
                 {expanded ? <CaretDownOutlined style={{ fontSize: 10 }} /> : <CaretRightOutlined style={{ fontSize: 10 }} />}
                 <Text strong style={{ fontSize: 12 }}>
-                  {t(g.labelKey)}
+                  {tTranslation(g.labelKey)}
                 </Text>
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   {selectedInGroup > 0 ? `${selectedInGroup}/${g.codes.length}` : g.codes.length}
@@ -280,7 +281,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
       {/* 响应式单层 CSS Grid 由 globals.css .lang-selector-grid 驱动，消除 SSR / hydrate 跳动。 */}
       <div className={`lang-selector-grid${handleSwapLanguages ? "" : " lang-selector-grid-no-swap"}`}>
         <label htmlFor={sourceSelectId} className="lang-selector-source-label">
-          {t("sourceLanguage")}
+          {tTranslation("sourceLanguage")}
         </label>
         <div className="lang-selector-source-control">
           <Select
@@ -288,19 +289,19 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
             value={sourceLanguage}
             onChange={(e) => handleLanguagePick("source", e)}
             options={sourceSelectOptions}
-            placeholder={t("selectSourceLanguage")}
+            placeholder={tTranslation("selectSourceLanguage")}
             showSearch={{
               optionFilterProp: "children",
               filterOption: (input, option) => filterLanguageOption({ input, option }),
             }}
             className="w-full"
-            aria-label={t("sourceLanguage")}
+            aria-label={tTranslation("sourceLanguage")}
           />
         </div>
 
         {handleSwapLanguages && (
           <div className="lang-selector-swap-wrap">
-            <Tooltip title={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`} placement="top">
+            <Tooltip title={`${tTranslation("sourceLanguage")} ⇄ ${tTranslation("targetLanguage")}`} placement="top">
               <Button
                 type="text"
                 size="small"
@@ -308,14 +309,14 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
                 icon={<SwapOutlined aria-hidden />}
                 onClick={handleSwapLanguages}
                 disabled={swapDisabled || undefined}
-                aria-label={`${t("sourceLanguage")} ⇄ ${t("targetLanguage")}`}
+                aria-label={`${tTranslation("sourceLanguage")} ⇄ ${tTranslation("targetLanguage")}`}
               />
             </Tooltip>
           </div>
         )}
 
         <label htmlFor={targetSelectId} className="lang-selector-target-label">
-          {t("targetLanguage")}
+          {tTranslation("targetLanguage")}
         </label>
         <div className="lang-selector-target-control">
           {!multiLanguageMode ? (
@@ -324,20 +325,20 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
               value={targetLanguage}
               onChange={(e) => handleLanguagePick("target", e)}
               options={targetSelectOptions}
-              placeholder={t("selectTargetLanguage")}
+              placeholder={tTranslation("selectTargetLanguage")}
               showSearch={{
                 optionFilterProp: "children",
                 filterOption: (input, option) => filterLanguageOption({ input, option }),
               }}
               className="w-full"
-              aria-label={t("targetLanguage")}
+              aria-label={tTranslation("targetLanguage")}
             />
           ) : (
             <Select
               id={targetSelectId}
               open={undefined}
               value={targetLanguages.length > 0 ? t("selectedCount", { count: targetLanguages.length }) : undefined}
-              placeholder={t("selectMultiTargetLanguages")}
+              placeholder={tTranslation("selectMultiTargetLanguages")}
               popupRender={popupRender}
               // Lock to bottomRight: target Select sits in the right column;
               // popping leftward keeps the wide popup inside the viewport
@@ -354,7 +355,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
                 maxWidth: isMobile ? "min(95vw, 480px)" : 800,
               }}
               className="w-full"
-              aria-label={t("targetLanguage")}
+              aria-label={tTranslation("targetLanguage")}
               popupMatchSelectWidth={false}
               onOpenChange={(open) => {
                 if (!open) setSearchValue("");
@@ -366,19 +367,19 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
 
       <Flex justify={onOpenBatchMultiLang ? "space-between" : "end"} align="center" gap={8} style={{ marginTop: token.marginXS }}>
         {onOpenBatchMultiLang && (
-          <Tooltip title={t("batchEditMultiLangTooltip")}>
+          <Tooltip title={tTranslation("batchEditMultiLangTooltip")}>
             <Button
               type="text"
               size="small"
               icon={<GlobalOutlined aria-hidden />}
               disabled={disabled}
               onClick={onOpenBatchMultiLang}
-              aria-label={t("batchEditMultiLangTooltip")}
+              aria-label={tTranslation("batchEditMultiLangTooltip")}
               style={{ paddingInline: 4, color: token.colorTextSecondary }}
             />
           </Tooltip>
         )}
-        <Tooltip title={t("multiLanguageModeTooltip")} placement="bottom">
+        <Tooltip title={tTranslation("multiLanguageModeTooltip")} placement="bottom">
           {/* 整个 label 可点（点文字就能切），但它只有 22px 高 —— 差 2px
               到 WCAG 2.2 SC 2.5.8 的 24px 下限。py-1 撑高、-my-1 抵消，版式不变。 */}
           <label className="inline-flex items-center gap-1.5 cursor-pointer py-1 -my-1">
@@ -395,9 +396,9 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
                 }
                 setMultiLanguageMode(checked);
               }}
-              aria-label={t("multiLanguageMode")}
+              aria-label={tTranslation("multiLanguageMode")}
             />
-            <Text type="secondary">{t("multiLanguageMode")}</Text>
+            <Text type="secondary">{tTranslation("multiLanguageMode")}</Text>
           </label>
         </Tooltip>
       </Flex>

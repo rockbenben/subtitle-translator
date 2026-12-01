@@ -20,7 +20,7 @@ interface ApiStatusBlockProps {
 }
 
 const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const tGlossary = useTranslations("TranslationGlossary");
   const { message } = App.useApp();
   const { token } = theme.useToken();

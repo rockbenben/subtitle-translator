@@ -140,6 +140,7 @@ function HistoryOutputCard({
   onRemove: (id: number) => Promise<void>;
 }) {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const format = useFormatter();
   const { copyToClipboard } = useCopyToClipboard();
   const [exporting, setExporting] = useState(false);
@@ -207,7 +208,7 @@ function HistoryOutputCard({
                 onClick={exportOutput}
               />
             </Tooltip>
-            <Popconfirm title={t("translationHistoryRemove")} okText={t("remove")} cancelText={t("cancel")} onConfirm={() => onRemove(entry.id)}>
+            <Popconfirm title={tTranslation("translationHistoryRemove")} okText={t("remove")} cancelText={t("cancel")} onConfirm={() => onRemove(entry.id)}>
               <Tooltip title={t("remove")}>
                 <Button type="text" size="small" danger icon={<DeleteOutlined aria-hidden />} aria-label={t("remove")} />
               </Tooltip>
@@ -243,7 +244,7 @@ function HistoryOutputCard({
             >
               {t("exportFile")}
             </Button>
-            <Popconfirm title={t("translationHistoryRemove")} okText={t("remove")} cancelText={t("cancel")} onConfirm={() => onRemove(entry.id)}>
+            <Popconfirm title={tTranslation("translationHistoryRemove")} okText={t("remove")} cancelText={t("cancel")} onConfirm={() => onRemove(entry.id)}>
               <Button type="text" size="small" danger icon={<DeleteOutlined aria-hidden />} aria-label={t("remove")} />
             </Popconfirm>
           </div>
@@ -259,7 +260,7 @@ function HistoryOutputCard({
       {output === undefined ? (
         <div className="p-4"><HistorySkeleton rows={4} /></div>
       ) : output === null ? (
-        <div className="p-3"><Alert type="error" title={t("translationHistoryUnavailable")} /></div>
+        <div className="p-3"><Alert type="error" title={tTranslation("translationHistoryUnavailable")} /></div>
       ) : (
         <pre tabIndex={0} aria-label={label} dir={preDir} className={preClass}>
           {output}
@@ -270,7 +271,7 @@ function HistoryOutputCard({
         <div className={styles.outputFooter}>
           <div>
             {entry.status === "incomplete" && (
-              <Tag color="warning" style={{ margin: 0 }}>{t("translateDoneIncomplete")}</Tag>
+              <Tag color="warning" style={{ margin: 0 }}>{tTranslation("translateDoneIncomplete")}</Tag>
             )}
           </div>
           {stats && (
@@ -305,7 +306,7 @@ function HistoryDiffView({
   textB: string | null | undefined;
   isMobile: boolean;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [diffEntry, setDiffEntry] = useState<{
     textA: string;
@@ -445,6 +446,7 @@ export default function TranslationHistoryDrawer({
   onClose: () => void;
 }) {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const language = useTranslations("languages");
   const format = useFormatter();
   const { message, modal } = App.useApp();
@@ -500,12 +502,12 @@ export default function TranslationHistoryDrawer({
   }, [open, tool, saveStatus]);
 
   const formatModel = useCallback(({ provider, model }: TranslationHistoryEntry) => (
-    model === undefined ? provider : `${provider} / ${model ?? t("serverSelectedModel")}`
-  ), [t]);
+    model === undefined ? provider : `${provider} / ${model ?? tTranslation("serverSelectedModel")}`
+  ), [tTranslation]);
 
   const formatElapsed = useCallback((elapsedMs: number) => (
-    t("translationElapsed", { seconds: Math.round(elapsedMs / 10) / 100 })
-  ), [t]);
+    tTranslation("translationElapsed", { seconds: Math.round(elapsedMs / 10) / 100 })
+  ), [tTranslation]);
 
   const groups = useMemo<HistoryGroup[]>(() => {
     if (!entries?.length) return [];
@@ -648,7 +650,7 @@ export default function TranslationHistoryDrawer({
       setOutputs(new Map());
       setSelectedGroupId(undefined);
       setMobileShowDetail(false);
-      message.success(t("translationHistoryCleared"));
+      message.success(tTranslation("translationHistoryCleared"));
     } catch {
       setError(true);
     } finally {
@@ -658,7 +660,7 @@ export default function TranslationHistoryDrawer({
 
   function confirmClearAll() {
     modal.confirm({
-      title: t("translationHistoryClearConfirm"),
+      title: tTranslation("translationHistoryClearConfirm"),
       okText: t("clearAll"),
       cancelText: t("cancel"),
       okButtonProps: { danger: true },
@@ -686,14 +688,14 @@ export default function TranslationHistoryDrawer({
     try {
       const result = await importTranslationHistory(tool, await file.text());
       if (!result) {
-        message.error(t("translationHistoryImportInvalid"));
+        message.error(tTranslation("translationHistoryImportInvalid"));
         return;
       }
-      message.success(t("translationHistoryImportResult", result));
+      message.success(tTranslation("translationHistoryImportResult", result));
       setError(false);
       await loadHistory();
     } catch {
-      message.error(t("importSettingError"));
+      message.error(tTranslation("importSettingError"));
     } finally {
       setTransfer(null);
     }
@@ -725,21 +727,21 @@ export default function TranslationHistoryDrawer({
   } as CSSProperties;
 
   const importDisabled = Boolean(transfer) || (!entries && !error);
-  const title = t("translationHistory");
+  const title = tTranslation("translationHistory");
   const showDetailOnMobile = isMobile && (mobileShowDetail || groups.length <= 1);
 
   const headerMenuItems: MenuProps["items"] = [
     {
       key: "import",
       icon: <UploadOutlined aria-hidden />,
-      label: t("translationHistoryImport"),
+      label: tTranslation("translationHistoryImport"),
       disabled: importDisabled,
       onClick: () => { if (!importDisabled) importInputRef.current?.click(); },
     },
     {
       key: "export",
       icon: <DownloadOutlined aria-hidden />,
-      label: t("translationHistoryExport"),
+      label: tTranslation("translationHistoryExport"),
       disabled: !entries?.length || Boolean(transfer),
       onClick: () => { void handleExportHistory(); },
     },
@@ -774,7 +776,7 @@ export default function TranslationHistoryDrawer({
           size="small"
           type="text"
           icon={<MoreOutlined aria-hidden />}
-          aria-label={t("operation")}
+          aria-label={tTranslation("operation")}
           loading={Boolean(transfer)}
         />
       </Dropdown>
@@ -802,7 +804,7 @@ export default function TranslationHistoryDrawer({
           <HistoryOutlined aria-hidden />
           <span>{title}</span>
           {entries && entries.length > 0 && (
-            <Tag style={{ margin: 0 }}>{t("translationHistoryCount", { count: entries.length })}</Tag>
+            <Tag style={{ margin: 0 }}>{tTranslation("translationHistoryCount", { count: entries.length })}</Tag>
           )}
         </Space>
       }
@@ -823,33 +825,33 @@ export default function TranslationHistoryDrawer({
             banner
             type="warning"
             showIcon
-            title={t("translationHistoryUnsaved")}
-            action={<Button size="small" onClick={() => retryTranslationHistorySave(tool)}>{t("translationHistoryRetrySave")}</Button>}
+            title={tTranslation("translationHistoryUnsaved")}
+            action={<Button size="small" onClick={() => retryTranslationHistorySave(tool)}>{tTranslation("translationHistoryRetrySave")}</Button>}
           />
         )}
-        {error && <Alert banner type="error" showIcon title={t("translationHistoryUnavailable")} />}
+        {error && <Alert banner type="error" showIcon title={tTranslation("translationHistoryUnavailable")} />}
 
         {!entries && !error ? (
           <div className="p-6"><HistorySkeleton showTitle rows={6} /></div>
         ) : entries && entries.length === 0 ? (
           <div className={styles.emptyWrap}>
             <div>
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("translationHistoryEmpty")} />
-              <Text type="secondary" className="text-xs">{t("translationHistoryLocal")}</Text>
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tTranslation("translationHistoryEmpty")} />
+              <Text type="secondary" className="text-xs">{tTranslation("translationHistoryLocal")}</Text>
             </div>
           </div>
         ) : entries && activeGroup && (
           <div className={styles.workbench}>
             {/* Left Master List */}
             {(!isMobile || !showDetailOnMobile) && (
-              <aside className={styles.sidebar} aria-label={t("translationHistoryFileLanguage")}>
+              <aside className={styles.sidebar} aria-label={tTranslation("translationHistoryFileLanguage")}>
                 <div className={styles.sidebarHeader}>
                   <Input
                     allowClear
                     size="small"
                     prefix={<SearchOutlined aria-hidden />}
-                    placeholder={t("translationHistorySearch")}
-                    aria-label={t("translationHistorySearch")}
+                    placeholder={tTranslation("translationHistorySearch")}
+                    aria-label={tTranslation("translationHistorySearch")}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -860,20 +862,20 @@ export default function TranslationHistoryDrawer({
                         className={`${styles.filterPill}${effectiveFilterMode === "all" ? ` ${styles.filterPillActive}` : ""}`}
                         onClick={() => setFilterMode("all")}
                       >
-                        {t("translationHistoryFilterAll")} ({groups.length})
+                        {tTranslation("translationHistoryFilterAll")} ({groups.length})
                       </button>
                       <button
                         type="button"
                         className={`${styles.filterPill}${effectiveFilterMode === "comparable" ? ` ${styles.filterPillActive}` : ""}`}
                         onClick={() => setFilterMode("comparable")}
                       >
-                        {t("translationHistoryFilterComparable")} ({comparableCount})
+                        {tTranslation("translationHistoryFilterComparable")} ({comparableCount})
                       </button>
                     </div>
                   )}
                 </div>
 
-                <div className={styles.groupList} role="list" aria-label={t("translationHistoryFileLanguage")}>
+                <div className={styles.groupList} role="list" aria-label={tTranslation("translationHistoryFileLanguage")}>
                   {filteredGroups.length === 0 ? (
                     <div className="py-8">
                       <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("noMatchFound")} />
@@ -900,7 +902,7 @@ export default function TranslationHistoryDrawer({
                             </span>
                             {group.entries.length >= 2 && (
                               <span className={styles.groupCountPill}>
-                                {t("translationHistoryRunCount", { count: group.entries.length })}
+                                {tTranslation("translationHistoryRunCount", { count: group.entries.length })}
                               </span>
                             )}
                           </div>
@@ -923,7 +925,7 @@ export default function TranslationHistoryDrawer({
                 </div>
 
                 <div className={styles.sidebarFooter}>
-                  {t("translationHistoryLocal")}
+                  {tTranslation("translationHistoryLocal")}
                 </div>
               </aside>
             )}
@@ -939,7 +941,7 @@ export default function TranslationHistoryDrawer({
                       icon={direction === "rtl" ? <RightOutlined aria-hidden /> : <LeftOutlined aria-hidden />}
                       onClick={() => setMobileShowDetail(false)}
                     >
-                      {t("translationHistoryBackToList")}
+                      {tTranslation("translationHistoryBackToList")}
                     </Button>
                   </div>
                 )}
@@ -957,12 +959,12 @@ export default function TranslationHistoryDrawer({
                   {activeGroup.entries.length >= 2 && (
                     <Space size="small">
                       {effectiveViewMode !== "single" && (
-                        <Tooltip title={t("translationHistorySwap")}>
+                        <Tooltip title={tTranslation("translationHistorySwap")}>
                           <Button
                             size="small"
                             type="text"
                             icon={<SwapOutlined aria-hidden />}
-                            aria-label={t("translationHistorySwap")}
+                            aria-label={tTranslation("translationHistorySwap")}
                             onClick={swapCompareEntries}
                           />
                         </Tooltip>
@@ -972,9 +974,9 @@ export default function TranslationHistoryDrawer({
                         value={effectiveViewMode}
                         onChange={setViewMode}
                         options={[
-                          { value: "single", label: t("translationHistoryViewSingle") },
-                          { value: "compare", label: t("translationHistoryViewCompare") },
-                          { value: "diff", label: t("translationHistoryViewDiff") },
+                          { value: "single", label: tTranslation("translationHistoryViewSingle") },
+                          { value: "compare", label: tTranslation("translationHistoryViewCompare") },
+                          { value: "diff", label: tTranslation("translationHistoryViewDiff") },
                         ]}
                       />
                     </Space>
@@ -985,7 +987,7 @@ export default function TranslationHistoryDrawer({
                   {effectiveViewMode === "single" && activeSingleEntry && (
                     <>
                       {activeGroup.entries.length >= 2 && (
-                        <div className={styles.runPills} role="tablist" aria-label={t("translationHistoryFileLanguage")}>
+                        <div className={styles.runPills} role="tablist" aria-label={tTranslation("translationHistoryFileLanguage")}>
                           {activeGroup.entries.map((entry) => {
                             const selected = entry.id === activeSingleEntry.id;
                             return (
@@ -1024,7 +1026,7 @@ export default function TranslationHistoryDrawer({
                         entry={compareA}
                         output={outputs.get(getOutputId(compareA))}
                         slotBadge="A"
-                        label={`${t("translationHistoryRun", { number: 1 })} · ${formatModel(compareA)}`}
+                        label={`${tTranslation("translationHistoryRun", { number: 1 })} · ${formatModel(compareA)}`}
                         modelLabel={formatModel(compareA)}
                         elapsedText={formatElapsed(compareA.elapsedMs)}
                         compareOptions={optionsA}
@@ -1036,7 +1038,7 @@ export default function TranslationHistoryDrawer({
                         entry={compareB}
                         output={outputs.get(getOutputId(compareB))}
                         slotBadge="B"
-                        label={`${t("translationHistoryRun", { number: 2 })} · ${formatModel(compareB)}`}
+                        label={`${tTranslation("translationHistoryRun", { number: 2 })} · ${formatModel(compareB)}`}
                         modelLabel={formatModel(compareB)}
                         elapsedText={formatElapsed(compareB.elapsedMs)}
                         compareOptions={optionsB}

@@ -80,6 +80,7 @@ interface ServiceSettingsFormProps {
 
 const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) => {
   const tCommon = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const t = useTranslations("TranslationSettings");
   const { message } = App.useApp();
   const { token } = theme.useToken();
@@ -142,7 +143,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
   const thinkingSelectValue = resolveThinkingSelectValue(service, currentModel, currentModelEffort);
 
   const llmPresetIsEmpty = llmPresets.length === 0;
-  const apiKeyLabel = `${currentService?.label} ${tCommon("apiKey")}`;
+  const apiKeyLabel = `${currentService?.label} ${tTranslation("apiKey")}`;
   const llmPresetPlaceholder = llmPresetIsEmpty ? t("presetEmptyHint") : tCommon("selectPreset");
 
   const handleSavePreset = () => {
@@ -169,14 +170,14 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
     }
 
     if (config.apiKey !== undefined && !isApiKeyOptional(service) && !`${config.apiKey}`.trim()) {
-      message.error(tCommon("enterApiKey"));
+      message.error(tTranslation("enterApiKey"));
       return;
     }
 
     if (config.url !== undefined) {
       const urlValue = `${config.url ?? ""}`.trim();
       if (!urlValue && (URL_IS_PRIMARY_CRED.has(service) || service === "azureopenai")) {
-        message.error(tCommon("enterApiUrl"));
+        message.error(tTranslation("enterApiUrl"));
         return;
       }
     }
@@ -193,7 +194,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       if (!testError) {
         message.success(`${currentService?.label || service} - ${t("testConfigSuccess")}`);
       } else {
-        message.error(`${t("testConfigFail")}: ${timedOut ? tCommon("translationTimeout") : describeError(testError, tCommon)}`, 10);
+        message.error(`${t("testConfigFail")}: ${timedOut ? tTranslation("translationTimeout") : describeError(testError, tTranslation)}`, 10);
       }
     } catch (error) {
       console.error("Test config failed", error);
@@ -451,19 +452,19 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   label={
                     <Flex wrap align="baseline" gap={8}>
                       <span>{apiKeyLabel}</span>
-                      {apiKeyUrl && <Link underline href={apiKeyUrl} target="_blank" rel="noreferrer">{tCommon("getApiKey")}</Link>}
+                      {apiKeyUrl && <Link underline href={apiKeyUrl} target="_blank" rel="noreferrer">{tTranslation("getApiKey")}</Link>}
                     </Flex>
                   }
                   required={!isApiKeyOptional(service)}
                   extra={
                     <span style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
                       <LockOutlined aria-hidden style={{ marginTop: "0.25em", flexShrink: 0 }} />
-                      <span>{tCommon("apiKeyPrivacy")}</span>
+                      <span>{tTranslation("apiKeyPrivacy")}</span>
                     </span>
                   }>
                   <Input.Password
                     autoComplete="off"
-                    placeholder={`${tCommon("enter")} ${apiKeyLabel}`}
+                    placeholder={`${tTranslation("enter")} ${apiKeyLabel}`}
                     value={config.apiKey as string | undefined}
                     onChange={(e) => handleConfigChange(service, "apiKey", e.target.value)}
                     aria-label={apiKeyLabel}
@@ -474,7 +475,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               {config?.region !== undefined && (
                 <Form.Item label="Azure Region" required>
                   <Input
-                    placeholder={`${tCommon("enter")} Azure API Region`}
+                    placeholder={`${tTranslation("enter")} Azure API Region`}
                     value={config?.region as string | undefined}
                     onChange={(e) => handleConfigChange(service, "region", e.target.value)}
                     aria-label="Azure Region"
@@ -486,7 +487,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               {config?.folderId !== undefined && (
                 <Form.Item label="Yandex Folder ID" required extra={`${tCommon("example")}: b1g8a2b3c4d5e6f7g8h9`}>
                   <Input
-                    placeholder={`${tCommon("enter")} Yandex Cloud Folder ID`}
+                    placeholder={`${tTranslation("enter")} Yandex Cloud Folder ID`}
                     value={config?.folderId as string | undefined}
                     onChange={(e) => handleConfigChange(service, "folderId", e.target.value)}
                     aria-label="Yandex Folder ID"
@@ -532,7 +533,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 
         {hasModelSection && (
           <section className={styles.formSection}>
-            <span className={styles.sectionTitle}>{tCommon("model")}</span>
+            <span className={styles.sectionTitle}>{tTranslation("model")}</span>
             <Form layout="vertical">
               {config?.model !== undefined &&
                 (() => {
@@ -540,7 +541,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   const knownValues = new Set(models.map((m) => m.value.toLowerCase()));
                   const defaultModel = (getDefaultConfig(service)?.model as string | undefined) ?? "";
                   return (
-                    <Form.Item label={`LLM ${tCommon("model")}`} extra={t("modelExtra")} style={!hasModelParamsGrid && config?.domains === undefined && config?.sendSystemPrompt === undefined ? { marginBottom: 0 } : undefined}>
+                    <Form.Item label={`LLM ${tTranslation("model")}`} extra={t("modelExtra")} style={!hasModelParamsGrid && config?.domains === undefined && config?.sendSystemPrompt === undefined ? { marginBottom: 0 } : undefined}>
                       <AutoComplete
                         options={models}
                         value={config.model as string | undefined}
@@ -580,7 +581,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                             </div>
                           );
                         }}
-                        aria-label={`LLM ${tCommon("model")}`}
+                        aria-label={`LLM ${tTranslation("model")}`}
                       >
                         <Input
                           allowClear

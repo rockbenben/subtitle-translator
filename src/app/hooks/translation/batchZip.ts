@@ -82,6 +82,7 @@ export const finalizeBatchZip = async ({
   isRetry,
   hasFailures,
   t,
+  tTranslation,
   message,
 }: {
   entries: readonly ZipEntry[];
@@ -89,6 +90,7 @@ export const finalizeBatchZip = async ({
   isRetry: boolean;
   hasFailures: boolean;
   t: (key: string, values?: Record<string, string | number | Date>) => string;
+  tTranslation: (key: string, values?: Record<string, string | number | Date>) => string;
   message: MessageInstance;
 }): Promise<boolean> => {
   try {
@@ -98,13 +100,13 @@ export const finalizeBatchZip = async ({
     // 落进下载栏就报文件名。判据（哪条分支）只在 describeExport 里判一次。
     const text = describeExport(t, written, {
       browser: t("zipExported", { fileName: written.fileName, count: entries.length }),
-      folder: t("zipExportedToFolder", { dir: written.dir ?? "", fileName: written.fileName, count: entries.length }),
+      folder: tTranslation("zipExportedToFolder", { dir: written.dir ?? "", fileName: written.fileName, count: entries.length }),
     });
     if (hasFailures) message.warning(text, 10);
     else message.success(text, 10);
     return true;
   } catch (error: unknown) {
-    message.error(t("zipExportFailed", { error: describeError(error, t) }), 10);
+    message.error(t("zipExportFailed", { error: describeError(error, tTranslation) }), 10);
     return false;
   }
 };
