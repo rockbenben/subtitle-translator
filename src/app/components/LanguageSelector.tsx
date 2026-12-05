@@ -1,5 +1,6 @@
 "use client";
 
+import "./translationControls.css";
 import { useCallback, useId, useMemo, useState } from "react";
 import { ConfigProvider, Select, Switch, Flex, Tooltip, Typography, Checkbox, Input, Button, Tag, Divider, theme } from "antd";
 import type { SelectProps } from "antd";
@@ -278,7 +279,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
         border: `1px solid ${token.colorBorderSecondary}`,
         borderRadius: token.borderRadius,
       }}>
-      {/* 响应式单层 CSS Grid 由 globals.css .lang-selector-grid 驱动，消除 SSR / hydrate 跳动。 */}
+      {/* 响应式单层 CSS Grid 由 translationControls.css .lang-selector-grid 驱动，消除 SSR / hydrate 跳动。 */}
       <div className={`lang-selector-grid${handleSwapLanguages ? "" : " lang-selector-grid-no-swap"}`}>
         <label htmlFor={sourceSelectId} className="lang-selector-source-label">
           {tTranslation("sourceLanguage")}

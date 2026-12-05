@@ -1,5 +1,6 @@
 "use client";
 
+import "./translationControls.css";
 import { useState, useRef, useEffect } from "react";
 import { Select, Input, Button, Tag, Space, Flex, Typography, Tooltip, App, theme } from "antd";
 import { ApiOutlined, BookOutlined, DatabaseOutlined, SettingOutlined, ThunderboltOutlined } from "@ant-design/icons";
@@ -189,7 +190,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
         )}
       </Flex>
 
-      {/* 响应式单层布局由 globals.css .api-status-controls 驱动，消除 SSR / hydrate 跳动。 */}
+      {/* 响应式单层布局由 translationControls.css .api-status-controls 驱动，消除 SSR / hydrate 跳动。 */}
       <div className="api-status-controls">
         <Select
           showSearch

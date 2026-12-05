@@ -1,5 +1,6 @@
 "use client";
 
+import "./uploadSourceCard.css";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { App, Button, Card, Space, Tooltip, Upload } from "antd";
 import type { UploadProps } from "antd";
@@ -79,7 +80,7 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
 
   return (
     <Card
-      className={`upload-source-card${dragging ? " upload-source-card-dragging" : ""}${className ? ` ${className}` : ""}`}
+      className={`text-editor-card upload-source-card${dragging ? " upload-source-card-dragging" : ""}${className ? ` ${className}` : ""}`}
       {...dropProps}
       title={
         <span className="upload-source-title">

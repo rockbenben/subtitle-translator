@@ -1,0 +1,29 @@
+.upload-source-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.text-editor-card > .ant-card-head > .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.text-editor-card > .ant-card-head .ant-card-head-title {
+  flex: 1 0 auto;
+  white-space: normal;
+}
+.text-editor-card > .ant-card-head .ant-card-extra {
+  max-width: 100%;
+  min-width: 0;
+}
+.text-editor-card .ant-input-affix-wrapper-borderless,
+.text-editor-card .ant-input-borderless {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.text-editor-card .ant-input-borderless:focus-visible,
+.text-editor-card .ant-input-affix-wrapper-borderless:focus-within {
+  outline: none;
+  box-shadow: none;
+}
