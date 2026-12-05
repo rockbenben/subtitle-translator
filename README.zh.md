@@ -147,7 +147,8 @@ yarn cli -i movie.vtt -t de -m deepseek --api-key sk-xxx
 | `-o, --out-dir <dir>`                                          | 输出目录，默认与输入同目录 |
 | `--api-key` · `--url` · `--model`                              | 针对当前服务的临时覆盖 |
 | `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | 双语输出 |
-| `--ass-rebuild`                                                | 原生 ASS 双语改用内置样式预设重新排版，而非沿用源样式（等同网页端「重新排版」） |
+| `--ass-rebuild`                                                | 原生 ASS 双语改用 `--ass-style-preset` 指定的样式重新排版，而非沿用源样式（等同网页端「重新排版」） |
+| `--ass-style-preset <preset>`                                  | 生成双语 ASS 时使用的样式预设：`default`、`bilingual`、`cinematic`、`anime`、`streaming`、`boxed`、`large`。作用于 SRT/VTT→ASS，以及原生 ASS 配 `--ass-rebuild`。默认 `default` |
 | `--no-context`                                                 | 关闭上下文关联批处理（字幕默认开启） |
 | `--no-cache` · `--cache-file <file>`                           | 缓存控制，默认 `~/.translate-cli-cache.json` |
 | `--relay` · `--no-relay`                                       | 是否走 API 中转。默认关闭——Node 端没有 CORS 需要绕 |

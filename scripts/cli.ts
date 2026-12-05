@@ -21,8 +21,8 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 
 import { buildRuntimeConfig, translateLines, type PipelineCache, type PipelineRuntimeConfig, type PipelineOutcome, type TranslateBatchMeta } from "../src/app/lib/translation/pipeline";
-import { CliFileFormatError, CLI_FORMAT_HANDLERS, triState, type CliFormatContext } from "../src/app/lib/translation/cliFormat";
-import { appendBilingualSuffix } from "../src/app/lib/translation/formats/subtitle";
+import { CliFileFormatError, CLI_FORMAT_HANDLERS, triState, parseAssStylePreset, type CliFormatContext } from "../src/app/lib/translation/cliFormat";
+import { appendBilingualSuffix, ASS_STYLE_PRESET_KEYS } from "../src/app/lib/translation/formats/subtitle";
 import { getDefaultConfig, defaultConfigs, isUiHiddenMethod, findMethodLabel, LLM_MODELS } from "../src/app/lib/translation/registry";
 import { isValidLanguageValue } from "../src/app/lib/translation/utils";
 import { REQUIRES_EXPLICIT_SOURCE, isMethodSupportedForLanguage } from "../src/app/lib/translation/languages-data";
@@ -64,10 +64,15 @@ Subtitle files:
       --bilingual           Bilingual output (default: translated only).
       --original-first      Original above/before the translation in bilingual output.
       --bilingual-format <ass|srt>  Bilingual format for srt/vtt sources. Default: ass.
-      --ass-rebuild         Rebuild the ASS output from the tool's own style preset
+      --ass-rebuild         Rebuild the ASS output using --ass-style-preset
                             instead of keeping the source styles (the web UI's
                             "re-layout" option). Native ASS sources, bilingual
                             output only.
+      --ass-style-preset <preset>
+                            Style preset for generated bilingual ASS output
+                            (default|bilingual|cinematic|anime|streaming|boxed|large).
+                            Applies to SRT/VTT→ASS and native ASS with --ass-rebuild.
+                            Default: default.
       --no-ass-auto-wrap    Disable width-aware line wrapping in bilingual ASS output
                             (default: on — long lines get deterministic \N breaks at
                             punctuation, like the web tool).
@@ -103,6 +108,7 @@ const parseCliArgs = () =>
       "original-first": { type: "boolean" },
       "bilingual-format": { type: "string" },
       "ass-rebuild": { type: "boolean" },
+      "ass-style-preset": { type: "string" },
       // 只注册非默认侧:assAutoWrap 默认开(SUBTITLE_DEFAULTS),--no-ass-auto-wrap 关闭。
       "no-ass-auto-wrap": { type: "boolean" },
       "md-raw": { type: "boolean" },
@@ -428,6 +434,11 @@ const main = async (): Promise<number> => {
     console.error(`error: --bilingual-format must be "ass" or "srt" (got "${args["bilingual-format"]}").`);
     return 2;
   }
+  const assStyle = parseAssStylePreset(args["ass-style-preset"]);
+  if (!assStyle) {
+    console.error(`error: --ass-style-preset must be one of: ${ASS_STYLE_PRESET_KEYS.join(", ")} (got "${String(args["ass-style-preset"])}").`);
+    return 2;
+  }
 
   const baseConfig: TranslationConfig = {
     ...migrateConfig(settings.translationConfigs?.[method], getDefaultConfig(method)),
@@ -535,6 +546,9 @@ const main = async (): Promise<number> => {
   // 用户对其它 flag 的信任,明说。
   if (args["ass-rebuild"] && !args.bilingual) {
     console.error("warning: --ass-rebuild only applies to native ASS sources with --bilingual — ignoring it.");
+  }
+  if (args["ass-style-preset"] && !args.bilingual) {
+    console.error("warning: --ass-style-preset only applies to bilingual ASS output — ignoring it.");
   }
 
   // 缓存在所有快速出口之后才加载(--help/--list-* 不必付整份 JSON 的解析成本)。
@@ -649,6 +663,7 @@ const main = async (): Promise<number> => {
     applyRemoveChars,
     removeChars,
     flags: args as Record<string, string | boolean | undefined>,
+    assStyle,
     isLlmMethod: LLM_MODELS.includes(method),
     sourceLanguage,
     targetLanguage: lang,

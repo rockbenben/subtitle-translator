@@ -24,6 +24,8 @@ import {
   getOutputFileExtension,
   ASS_STYLE_PRESETS,
   SUBTITLE_DEFAULTS,
+  type AssStyleConfig,
+  type AssStylePreset,
   type BilingualFormat,
 } from "./formats/subtitle";
 import { MARKDOWN_DEFAULTS, filterMarkdownLines, restorePlaceholders, splitMarkdownSegments, mergeMarkdownSegments, applyRemoveCharsToMarkdown, applyRemoveCharsToSegments } from "./formats/markdown";
@@ -46,6 +48,8 @@ export interface CliFormatContext {
   removeChars: string;
   /** 原始命令行开关,handler 按需自取(如 --bilingual / --md-raw)。 */
   flags: Record<string, string | boolean | undefined>;
+  /** 生成 ASS 头部时使用的样式(driver 由 --ass-style-preset 解析并校验)。 */
+  assStyle: AssStyleConfig;
   /** 所选服务是否 LLM(LLM_MODELS)——上下文批处理只对 LLM 生效,MT 无上下文路径。 */
   isLlmMethod: boolean;
   sourceLanguage: string;
@@ -106,6 +110,16 @@ export class CliFileFormatError extends Error {}
  */
 export const triState = (on: unknown, off: unknown, dflt: boolean): boolean => (off === true ? false : on === true ? true : dflt);
 
+/**
+ * --ass-style-preset 的解析:缺省回落到 default,未知值返回 undefined
+ * (driver 据此 exit 2,不静默降级)。Object.hasOwn 挡住 "toString" 这类原型键。
+ */
+export const parseAssStylePreset = (value: unknown): AssStyleConfig | undefined => {
+  if (value === undefined) return ASS_STYLE_PRESETS.default;
+  if (typeof value !== "string" || !Object.hasOwn(ASS_STYLE_PRESETS, value)) return undefined;
+  return ASS_STYLE_PRESETS[value as AssStylePreset];
+};
+
 const subtitleHandler: CliFormatHandler = {
   id: "subtitle",
   extensions: [".srt", ".vtt", ".ass", ".ssa", ".lrc", ".sbv"],
@@ -127,7 +141,7 @@ const subtitleHandler: CliFormatHandler = {
 
     const bilingual = ctx.flags.bilingual === true;
     // 原生 ASS「重新排版」(网页端的 assNativeRebuild):--ass-rebuild 打开。
-    // 丢弃源 Style 定义,用 ASS_STYLE_PRESETS.default 重建头部 + 宽度自适应换行;
+    // 丢弃源 Style 定义,用 --ass-style-preset(默认 default)重建头部 + 宽度自适应换行;
     // 不传则保持源样式(in-place 替换永远不会改坏用户既有的 Style 定义)。
     // 非双语/非 ASS 下该分支本就不可达,别让 flag 假装生效。
     const assRebuild = bilingual && ctx.flags["ass-rebuild"] === true;
@@ -163,7 +177,7 @@ const subtitleHandler: CliFormatHandler = {
       isOriginalFirst: ctx.flags["original-first"] === true,
       bilingualFormat,
       assNativeRebuild: assRebuild,
-      assStyle: ASS_STYLE_PRESETS.default,
+      assStyle: ctx.assStyle,
       sourceLanguage: ctx.sourceLanguage,
       exportLang: ctx.targetLanguage,
       // 与网页端同一份规则:只有引擎标记为软填的槽位才只出一半。按"译文==原文"

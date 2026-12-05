@@ -147,7 +147,8 @@ Output lands beside the input (or in `-o <dir>`) as `movie.zh.srt`. Bilingual ru
 | `-o, --out-dir <dir>`                                         | Output directory. Default: next to each input. |
 | `--api-key` · `--url` · `--model`                             | One-off overrides for the chosen service. |
 | `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | Bilingual output. |
-| `--ass-rebuild`                                               | Native ASS bilingual output: rebuild with the built-in style preset instead of keeping source styles (same as the web UI's "re-layout"). |
+| `--ass-rebuild`                                               | Native ASS bilingual output: rebuild with the `--ass-style-preset` style instead of keeping source styles (same as the web UI's "re-layout"). |
+| `--ass-style-preset <preset>`                                 | Style preset for generated bilingual ASS output: `default`, `bilingual`, `cinematic`, `anime`, `streaming`, `boxed`, `large`. Applies to SRT/VTT→ASS and native ASS with `--ass-rebuild`. Default `default`. |
 | `--no-context`                                                | Turn off context-aware LLM batching (on by default for subtitles). |
 | `--no-cache` · `--cache-file <file>`                          | Cache control. Default `~/.translate-cli-cache.json`. |
 | `--relay` · `--no-relay`                                      | Route through the API relay. Off by default — Node has no CORS to work around. |
