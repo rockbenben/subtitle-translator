@@ -64,6 +64,10 @@ Subtitle files:
       --bilingual           Bilingual output (default: translated only).
       --original-first      Original above/before the translation in bilingual output.
       --bilingual-format <ass|srt>  Bilingual format for srt/vtt sources. Default: ass.
+      --ass-rebuild         Rebuild the ASS output from the tool's own style preset
+                            instead of keeping the source styles (the web UI's
+                            "re-layout" option). Native ASS sources, bilingual
+                            output only.
       --no-ass-auto-wrap    Disable width-aware line wrapping in bilingual ASS output
                             (default: on — long lines get deterministic \N breaks at
                             punctuation, like the web tool).
@@ -98,6 +102,7 @@ const parseCliArgs = () =>
       bilingual: { type: "boolean" },
       "original-first": { type: "boolean" },
       "bilingual-format": { type: "string" },
+      "ass-rebuild": { type: "boolean" },
       // 只注册非默认侧:assAutoWrap 默认开(SUBTITLE_DEFAULTS),--no-ass-auto-wrap 关闭。
       "no-ass-auto-wrap": { type: "boolean" },
       "md-raw": { type: "boolean" },
@@ -523,6 +528,13 @@ const main = async (): Promise<number> => {
   // MT 方法下静默无效会侵蚀用户对其它 flag 的信任,明说。
   if (args.context && !LLM_MODELS.includes(method)) {
     console.error(`warning: --context has no effect with MT method "${method}" — context batching is LLM-only; placeholder protection stays on.`);
+  }
+
+  // --ass-rebuild 只改「原生 ASS + 双语」这一条装配路径(判据在 assembleSubtitleOutput
+  // 的分支条件里)。纯译文下整条参数无效 —— 与 --context 同一条纪律:静默无效会侵蚀
+  // 用户对其它 flag 的信任,明说。
+  if (args["ass-rebuild"] && !args.bilingual) {
+    console.error("warning: --ass-rebuild only applies to native ASS sources with --bilingual — ignoring it.");
   }
 
   // 缓存在所有快速出口之后才加载(--help/--list-* 不必付整份 JSON 的解析成本)。
