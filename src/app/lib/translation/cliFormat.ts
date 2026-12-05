@@ -126,6 +126,11 @@ const subtitleHandler: CliFormatHandler = {
     const { cleanLines, tagMaps } = isAss ? prepareAssForTranslation(contentLines) : { cleanLines: contentLines, tagMaps: [] };
 
     const bilingual = ctx.flags.bilingual === true;
+    // 原生 ASS「重新排版」(网页端的 assNativeRebuild):--ass-rebuild 打开。
+    // 丢弃源 Style 定义,用 ASS_STYLE_PRESETS.default 重建头部 + 宽度自适应换行;
+    // 不传则保持源样式(in-place 替换永远不会改坏用户既有的 Style 定义)。
+    // 非双语/非 ASS 下该分支本就不可达,别让 flag 假装生效。
+    const assRebuild = bilingual && ctx.flags["ass-rebuild"] === true;
     // 值域由驱动在参数校验阶段保证(非 ass/srt 直接 exit 2)。
     const bilingualFormat = ((ctx.flags["bilingual-format"] as string | undefined) ?? "ass") as BilingualFormat;
 
@@ -157,9 +162,7 @@ const subtitleHandler: CliFormatHandler = {
       isBilingual: bilingual,
       isOriginalFirst: ctx.flags["original-first"] === true,
       bilingualFormat,
-      // 原生 ASS「重新排版」是网页端的样式化选项(需要整套 assStyle UI),
-      // CLI 保持源样式:in-place 替换永远不会改坏用户既有的 Style 定义。
-      assNativeRebuild: false,
+      assNativeRebuild: assRebuild,
       assStyle: ASS_STYLE_PRESETS.default,
       sourceLanguage: ctx.sourceLanguage,
       exportLang: ctx.targetLanguage,
@@ -169,11 +172,14 @@ const subtitleHandler: CliFormatHandler = {
       emptiedIndices: emptied,
       // ASS 宽度自适应换行(#69):默认值来自 SUBTITLE_DEFAULTS(与网页端同一常量),
       // --no-ass-auto-wrap 显式关闭。只影响本工具生成头部的双语 ASS 路径
-      // (SRT/VTT→ass;原生 rebuild 网页专属,CLI 恒 false)。
+      // (SRT/VTT→ass;原生 ASS 源仅在 --ass-rebuild 时重建头部)。
       assAutoWrap: triState(undefined, ctx.flags["no-ass-auto-wrap"], SUBTITLE_DEFAULTS.assAutoWrap),
     });
 
-    return { content, ext: getOutputFileExtension(fileType, bilingual, bilingualFormat, ctx.sourceExt), bilingualSuffix: bilingual };
+    // 重新排版产出 v4.00+,即使源是 .ssa 也回写 .ass(与网页端同一判据,
+    // 仅双语版被重排;纯译文仍是 in-place 替换,保持源扩展名)。
+    const ext = fileType === "ass" && assRebuild ? "ass" : getOutputFileExtension(fileType, bilingual, bilingualFormat, ctx.sourceExt);
+    return { content, ext, bilingualSuffix: bilingual };
   },
 };
 
