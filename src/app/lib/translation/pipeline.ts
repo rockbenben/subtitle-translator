@@ -26,7 +26,7 @@ import { InvalidTranslationResponseError, isGtxLegacyEndpoint } from "./services
 
 const loadTranslationServices = async () => (await import("./services")).translationServices;
 import { generateCacheKey, generateCacheSuffix } from "./cache";
-import { cleanTranslatedText, splitTextIntoChunks } from "./utils";
+import { cleanTranslatedText, ensurePromptInput, splitTextIntoChunks } from "./utils";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
 import { applyGlossaryToText, buildGlossaryPromptBlock, buildStrictGlossaryPromptBlock, filterTermsMatchingText, findGlossaryViolations, type GlossaryTerm } from "./glossary";
 import { getRetryConfig, rateLimitGate, abortableSleep, isAuthError, DEFAULT_BATCH_SIZE, DEFAULT_RETRY_COUNT, DEFAULT_RETRY_TIMEOUT } from "./retry";
@@ -127,6 +127,8 @@ export interface FailedLine {
 // the ordinal fallback i+1 only holds for full-line arrays. fileName tags each
 // failure with its source file so multi-file batches stay attributable.
 export type TranslateBatchMeta = {
+  /** Successful slots from this document's previous run, indexed before any batching. */
+  completedLines?: readonly (string | undefined)[];
   lineNumbers?: number[];
   fileName?: string;
   /** Disable context batching while retaining the document type. Defaults to enabled when a type is supplied. */
@@ -824,19 +826,12 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
 // 暴露给 JSONTranslator 的自带循环),它把并发、节流、进度、失败收集全部还给
 // 调用方,调用方于是长成第二个 pipeline 并且真的漂移过(delayTime)。自带循环
 // 的工具一律「收集 → translateLines → 回写」,别再开单行口子。
-//
-// ⚠ index 是【contentLines 下标】,必填。曾经是 `index?` + 发射时 `index ?? 0`:
-// 漏传的调用方不会报错,而是把每一行都发成 index 0,面板里永远只有一行在原地
-// 被覆盖 —— 一个静默到极点的失效。必填让漏传变成编译错误。
-const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, index: number, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
+const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
   valuePolicy?.validateSource?.(text);
   const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined, valuePolicy?.validate);
   const withGlossary = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle, valuePolicy?.validate);
   const final = valuePolicy ? valuePolicy.clean(withGlossary) : withGlossary;
   if (valuePolicy && final !== raw) valuePolicy.validate(text, final);
-  // 实时流:术语表处理完毕后的【最终】译文在此可见。失败行不在此发射 ——
-  // 它们走 failure 面板的统一呈现(catch 在调用方,到不了这里)。
-  ctx.emitLine?.({ index, original: text, translation: final });
   return final;
 };
 
@@ -860,7 +855,9 @@ const resolveTranslate =
 
 // ─── Context-aware batch translation ────────────────────────────────────────
 
-// Context-aware translation with auto-adjustment of context window
+const restoreMarkdownWhitespace = (source: string, translated: string): string =>
+  isBlankLine(source) ? source : source.match(/^[ \t]*/)![0] + translated.trim() + source.match(/[ \t]*$/)![0];
+
 const translateWithContext = async (
   contentLines: string[],
   runtimeConfig: PipelineRuntimeConfig,
@@ -875,12 +872,12 @@ const translateWithContext = async (
   // task from a dead run must not resurrect under the next run's controller).
   const run = ctx.run;
   const cache = runtimeConfig.useCache !== false ? ctx.cache : undefined;
-  const contextNamespace = documentType === "subtitle" ? "subtitleContextV2" : documentType === "markdown" ? "markdownContextV1" : undefined;
+  const contextNamespace = documentType === "subtitle" ? "subtitleContextV2" : documentType === "markdown" ? "markdownContextV2" : "genericContextV1";
   const buildBatchPrompt = (size: number) => buildContextPrompt(runtimeConfig.userPrompt ?? DEFAULT_USER_PROMPT, size, documentType);
   // A legacy marked key contained only the base template and request text, so
   // Markdown batches and even literal JSON values could share it. Scope all
   // document-specific reads, writes and evictions to the actual generated template.
-  const markedRequestSuffix = (prompt: string) => contextNamespace ? `${cacheSuffix}_${contextNamespace}_${SparkMD5.hash(JSON.stringify(prompt))}` : cacheSuffix;
+  const markedRequestSuffix = (prompt: string) => `${cacheSuffix}_${contextNamespace}_${SparkMD5.hash(JSON.stringify(prompt))}`;
   const singleLineRequestSuffix = markedRequestSuffix(buildBatchPrompt(1));
   const updateProgress = ctx.onProgress ?? (() => {});
   // Clamp to >= 1: `|| 20` only catches 0/null/undefined, not negatives.
@@ -892,10 +889,10 @@ const translateWithContext = async (
   const initialContextWindow = Math.max(1, Math.min(positiveInt(runtimeConfig.contextWindow, 20), contentLines.length));
   // Keep partial successes for a resume of the same document and window.
   // Identical dialogue at two positions can have different translations.
-  const finalizedLineSuffix = contextNamespace && cache
+  const finalizedLineSuffix = cache
     ? `${singleLineRequestSuffix}_lines_${SparkMD5.hash(JSON.stringify([initialContextWindow, contentLines]))}`
     : cacheSuffix;
-  const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, contextNamespace ? `${finalizedLineSuffix}_${index}` : finalizedLineSuffix);
+  const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, `${finalizedLineSuffix}_${index}`);
   const translatedLines = new Array(contentLines.length);
   const MAX_CONTEXT_RETRIES = 2; // Maximum times to reduce context window
 
@@ -909,7 +906,9 @@ const translateWithContext = async (
   // Slot-state convention from here on: `undefined` = not yet translated /
   // failed (the retry machinery keys on it), any string (incl. "") = done.
   for (let i = 0; i < contentLines.length; i++) {
-    if (isBlankLine(contentLines[i])) translatedLines[i] = contentLines[i];
+    const completed = meta?.completedLines?.[i];
+    if (completed !== undefined) translatedLines[i] = completed;
+    else if (isBlankLine(contentLines[i])) translatedLines[i] = contentLines[i];
   }
 
   // Cross-run skip: pre-fill lines that already succeeded in a previous run
@@ -917,16 +916,10 @@ const translateWithContext = async (
   // lines instead of re-rolling whole batches whose batch-cache was purged
   // after a partial failure (issue#44 purge). Write-once inside the helper.
   if (cache) {
-    // 第四个参数给仍共用裸键的 generic 回放补上术语。字幕与 Markdown 使用
-    // finalizedLineSuffix，只回放已通过批次校验并应用术语的行。
-    // 但它必须是【同步纯函数】——理由见 prefillFromLineCache 的参数注释。
     await prefillFromLineCache(
       contentLines,
       translatedLines,
       (texts, indices) => cache.getMany(texts.map((text, i) => finalizedLineKey(text, indices[i]))),
-      // 只做 leak-through(纯替换),【不】走 enforceGlossaryOnLine ——
-      // 那里面的严格重译会在这个串行循环里逐条发请求,见 postProcess 的注释。
-      (_source, cached) => applyGlossary(ctx, cached, runtimeConfig.targetLanguage),
     );
   }
 
@@ -1054,11 +1047,12 @@ const translateWithContext = async (
           // soft-fail"), so a fully-failed line stays the untouched original
           // instead of a half-localized mix like "斯派克, hi".
           const enforced = await enforceGlossaryOnLine(batchSources[j], translatedBatch[j], singleLineRequestSuffix, runtimeConfig, ctx, fullText);
-          translatedLines[batchStart + j] = enforced;
+          const finalized = documentType === "markdown" ? restoreMarkdownWhitespace(batchSources[j], enforced) : enforced;
+          translatedLines[batchStart + j] = finalized;
           // 实时流:这一槽立刻可见,不等整批请求全部回来。
-          ctx.emitLine?.({ index: batchStart + j, original: batchSources[j], translation: enforced });
+          ctx.emitLine?.({ index: batchStart + j, original: batchSources[j], translation: finalized });
           // Cache the finalized line separately so it survives a batch purge.
-          if (cache) void cache.set(finalizedLineKey(batchSources[j], batchStart + j), enforced);
+          if (cache) void cache.set(finalizedLineKey(batchSources[j], batchStart + j), finalized);
         }
       }
 
@@ -1248,7 +1242,8 @@ const translateWithContext = async (
         // non-auth errors and returns false, so the only exception that
         // escapes here is isAuthError, which we rethrow so Promise.all
         // rejects and peer tasks abort via the shared signal.
-        await translateBatchWindow(batchStart, batchEnd, initialContextWindow);
+        if (meta?.completedLines) await clusterRetryFailures(batchStart, batchEnd);
+        else await translateBatchWindow(batchStart, batchEnd, initialContextWindow);
         // Small gap AFTER each batch — helps severely rate-limited providers.
         // pLimit already throttles concurrency; this adds an optional per-slot
         // pause when users configure delayTime.
@@ -1437,9 +1432,8 @@ const runTranslateLines = async (
   const isLlmSubtitle = isLlm && documentType === "subtitle";
   const contextBatch = documentType && meta?.contextAware !== false && !config.independent && isLlm && contentLines.length > 1;
   const taggedSubtitle = isLlmSubtitle && !contextBatch;
-  // The subtitle protocol needs a slot for the marked source even when the
-  // custom template only contains instructions or ${fullText}.
-  const userPrompt = isLlmSubtitle && !baseUserPrompt.includes("${content}") ? `${baseUserPrompt}\n\n\${content}` : baseUserPrompt;
+  // Cache lookups and service calls use the same effective input-bearing template.
+  const userPrompt = isLlm ? ensurePromptInput(baseUserPrompt, Boolean(isLlmSubtitle || contextBatch)) : baseUserPrompt;
   const runtimeConfig: PipelineRuntimeConfig = { ...config, systemPrompt, userPrompt };
 
   // floor:同 batchConcurrency —— p-limit 对非整数并发直接抛 TypeError。
@@ -1526,7 +1520,11 @@ const runTranslateLines = async (
           if (runController.signal.aborted) throw new Error("Translation aborted");
           try {
             // Glossary on success only; the catch below soft-fills the raw source.
-            translatedLines[index] = await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, index, fullText, taggedSubtitle, valuePolicy);
+            const completed = meta?.completedLines?.[index];
+            const translated = completed ?? await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, fullText, taggedSubtitle, valuePolicy);
+            const final = documentType === "markdown" && isLlm ? restoreMarkdownWhitespace(line, translated) : translated;
+            translatedLines[index] = final;
+            ctx.emitLine?.({ index, original: line, translation: final });
           } catch (error) {
             // Auth error already tripped THIS run's controller inside translateSingle.
             // It must propagate raw so Promise.all kills the batch and the caller's
@@ -1552,7 +1550,7 @@ const runTranslateLines = async (
           }
           // Skip the inter-line throttle for cache hits — they issued no API
           // request, so there's nothing to rate-limit (see cacheHitIndices).
-          if (baseDelay > 0 && completedCount < contentLines.length && !cacheHitIndices.has(index)) {
+          if (baseDelay > 0 && completedCount < contentLines.length && meta?.completedLines?.[index] === undefined && !cacheHitIndices.has(index)) {
             await abortableSleep(baseDelay, runController.signal);
           }
         }),
@@ -1572,7 +1570,7 @@ const runTranslateLines = async (
     const sourceIdx: number[] = [];
     const nonBlankLines: string[] = [];
     for (let i = 0; i < contentLines.length; i++) {
-      if (contentLines[i]?.trim()) {
+      if (meta?.completedLines?.[i] === undefined && contentLines[i]?.trim()) {
         sourceIdx.push(i);
         // 内嵌换行扁平化为空格:chunk 路径按行 join/split 对齐 —— 一行变多行会让
         // 其后所有译文逐行错位。MT 路径丢失换行排版是可接受降级,错位不是。
@@ -1584,7 +1582,8 @@ const runTranslateLines = async (
         nonBlankLines.push(delimiter === "<>" ? flat.replace(/<>/g, "< >") : flat);
       }
     }
-    if (nonBlankLines.length === 0) return { lines: [...contentLines], failures, lastError: state.lastError, rateLimited: state.rateLimited };
+    const out = contentLines.map((line, i) => meta?.completedLines?.[i] ?? line);
+    if (nonBlankLines.length === 0) return { lines: out, failures, lastError: state.lastError, rateLimited: state.rateLimited };
 
     const text = nonBlankLines.join(delimiter);
     const chunkSize = config.chunkSize || 5000;
@@ -1759,7 +1758,6 @@ const runTranslateLines = async (
     // couldn't translate) plus unmatched slots keep the raw source untouched,
     // same convention as the context/line paths. No-op when no term matches
     // this target language.
-    const out = [...contentLines];
     for (let k = 0; k < sourceIdx.length; k++) {
       const translated = translatedNonBlank[k];
       // 空串也算不可用。行数对得上、但某个槽位回来是空的(整段 MT 把纯标点/

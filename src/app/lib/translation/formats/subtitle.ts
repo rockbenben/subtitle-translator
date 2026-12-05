@@ -1,4 +1,5 @@
-import { splitBySpaces } from "@/app/utils/textUtils";
+import { collectEmptiedSlots, transformSkippingSoftFilled } from "../softFill";
+import { applyRemoveCharsToLines, splitBySpaces } from "@/app/utils/textUtils";
 
 /**
  * 字幕翻译的默认值 —— 网页端(SubtitleTranslator 的 useLocalStorage 初值)与
@@ -277,7 +278,7 @@ export const appendBilingualSuffix = (filename: string): string => {
   return `${filename.slice(0, dotIndex)}${BILINGUAL_FILENAME_SUFFIX}${filename.slice(dotIndex)}`;
 };
 
-export const getOutputFileExtension = (fileType: string, bilingualSubtitle: boolean, bilingualFormat: BilingualFormat = "ass", sourceExt?: string): string => {
+export const getOutputFileExtension = (fileType: string, bilingualSubtitle: boolean, bilingualFormat: BilingualFormat = "ass", sourceExt?: string, assNativeRebuild = false): string => {
   if (fileType === "lrc") {
     return "lrc";
   }
@@ -286,8 +287,8 @@ export const getOutputFileExtension = (fileType: string, bilingualSubtitle: bool
     return "sbv";
   }
   if (fileType === "ass") {
-    // SSA(v4.00)走同一条 ass 管线(in-place 行替换,输出保持 v4.00 结构)——
-    // 按源文件扩展名回写 .ssa,而不是给 v4.00 内容贴 .ass 名
+    // 双语重排会生成 v4.00+ 头部，原地替换则保留源文件的 ASS/SSA 格式。
+    if (bilingualSubtitle && assNativeRebuild) return "ass";
     return sourceExt === "ssa" ? "ssa" : "ass";
   }
   // SRT/VTT 双语按用户选择:format=ass 转 ASS,format=srt 输出 SRT(VTT 走 buildVttBilingualSrt)
@@ -303,7 +304,7 @@ export const getOutputFileExtension = (fileType: string, bilingualSubtitle: bool
 // 预编译正则表达式用于检测纯数字行(SRT 的 cue 序号)
 const INTEGER_REGEX = /^\d+$/;
 
-export const filterSubLines = (lines: string[], fileType: string) => {
+export const filterSubLines = (lines: string[], fileType: string, preserveVttVoiceTags = false) => {
   const contentLines: string[] = [];
   const contentIndices: number[] = [];
   let startExtracting = false;
@@ -406,7 +407,7 @@ export const filterSubLines = (lines: string[], fileType: string) => {
           }
           // Strip YouTube VTT inline tags — 必须用带类名的形式(<c.colorE5E5E5>
           // 是 YouTube 的标准输出),裸 <c> 正则会留下不成对的开标签污染译文。
-          extractedContent = stripVttInline(line);
+          extractedContent = stripVttInline(line, preserveVttVoiceTags);
         } else {
           isContent = trimmedLine !== "" && !isSeqNumber && !isTimecode;
           extractedContent = line;
@@ -540,9 +541,7 @@ export const buildAssBilingualBody = (
   // 包折器按它分段;放回聚合循环会把两半的换行插错位。排在末位,避免位置实参错位。
   wrapText?: (text: string, role: "translation" | "original") => string
 ): string => {
-  // allSoftFilled/allEmptied:多行 cue 聚合时取【与】—— 只要有一行真译出来了,
-  // 这条 cue 就该照常出双语;全部软填或全部有意清空才只出原文那一条。
-  type CueEntry = { assStart: string; assEnd: string; translation: string; original: string; allSoftFilled: boolean; allEmptied: boolean };
+  type CueEntry = { assStart: string; assEnd: string; translation: string; original: string; originalOnly: boolean };
   // Map key = 时间码行的【行号】(findTimeLineIndexBefore):文本 key 会把时间码
   // 逐字节相同的两个独立 cue 错误合并(内容跨文件"传送")。行号唯一,同一物理
   // cue 的多行内容仍正确聚合。
@@ -554,8 +553,8 @@ export const buildAssBilingualBody = (
     const timeLine = lines[timeIdx].trim();
 
     const originalText = cleanedContents?.[i] ?? lines[index];
-    const lineSoftFilled = isSoftFilledHalf(i, softFilled);
     const lineEmptied = isEmptiedSlot(i, emptied);
+    const originalOnly = lineEmptied || isSoftFilledHalf(i, softFilled);
     // 有意清空(removeChars 删光)→ 译文半区这一段留白,不许 orElseSource 把
     // 带 ♪ 的原文填回来;其余空译文仍回退原文(空段会拼出多余 \N、挤位)。
     const translatedText = lineEmptied ? "" : orElseSource(translatedLines[i], originalText);
@@ -564,8 +563,7 @@ export const buildAssBilingualBody = (
     if (existing) {
       existing.translation += `\\N${translatedText}`;
       existing.original += `\\N${originalText}`;
-      existing.allSoftFilled = existing.allSoftFilled && lineSoftFilled;
-      existing.allEmptied = existing.allEmptied && lineEmptied;
+      existing.originalOnly &&= originalOnly;
     } else {
       const [startTime, endTime] = timeLine.split(TIME_ARROW_SPLIT).map((t) => t.trim().split(/\s/)[0]);
       subtitles.set(timeIdx, {
@@ -573,21 +571,20 @@ export const buildAssBilingualBody = (
         assEnd: convertTimeToAss(endTime.trim()),
         translation: translatedText,
         original: originalText,
-        allSoftFilled: lineSoftFilled,
-        allEmptied: lineEmptied,
+        originalOnly,
       });
     }
   });
 
   return Array.from(subtitles.values())
-    .map(({ assStart, assEnd, translation, original, allSoftFilled, allEmptied }) => {
+    .map(({ assStart, assEnd, translation, original, originalOnly }) => {
       // 宽度自适应换行在最终成文上做:译文/原文按各自字号(29 vs 38 字容量)独立包折。
       const transText = wrapText ? wrapText(translation, "translation") : translation;
       const origText = wrapText ? wrapText(original, "original") : original;
       const transLine = `Dialogue: 0,${assStart},${assEnd},${STYLE_TRANSLATION},NTP,0000,0000,0000,,${transText}`;
       const origLine = `Dialogue: 0,${assStart},${assEnd},${STYLE_ORIGINAL},NTP,0000,0000,0000,,${origText}`;
       // 整条 cue 都软填(未译出)或被有意清空 → 只出一条,别复读/别出空 Dialogue。
-      if (allSoftFilled || allEmptied) return origLine;
+      if (originalOnly) return origLine;
       // 在上的角色放第二行(后绘制 → 画在上)。
       return isOriginalFirst ? `${transLine}\n${origLine}` : `${origLine}\n${transLine}`;
     })
@@ -596,14 +593,18 @@ export const buildAssBilingualBody = (
 
 // VTT 内联标签:<c.classname>、</c>、卡拉 OK 时间戳 <00:00:06.040>
 const VTT_INLINE_C_TAG = /<\/?c\b[^>]*>/gi;
+const VTT_VOICE_TAG = /<\/?v(?:\.[^\s.>]+)*(?:[ \t]+[^>]*)?>/gi;
+const VTT_VOICE_BOUNDARY = new RegExp(`(?:^[ \\t]*)?${VTT_VOICE_TAG.source}(?:[ \\t]*${VTT_VOICE_TAG.source})*(?:[ \\t]*$)?`, "gi");
 const VTT_INLINE_TIMESTAMP = /<\d{1,2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?>/g;
-/** 剥掉 VTT 内联标签 <c.…> 与卡拉 OK 逐词时间戳 —— 引擎会挪位/改写它们,译文里无从还原。 */
-const stripVttInline = (s: string): string => s.replace(VTT_INLINE_C_TAG, "").replace(VTT_INLINE_TIMESTAMP, "");
+/** 说话人名属于 VTT 标注。提取对白和转其他格式时去掉标注，原生 VTT 可保留。 */
+const stripVttInline = (s: string, preserveVoice = false): string => {
+  const text = s.replace(VTT_INLINE_C_TAG, "").replace(VTT_INLINE_TIMESTAMP, "");
+  return preserveVoice ? text : text.replace(VTT_VOICE_TAG, "");
+};
 
-// VTT 时间码 [H+:]MM:SS.mmm → SRT 时间码 HH:MM:SS,mmm
-const VTT_TIME_REGEX = /^(?:(\d+):)?(\d{2}):(\d{2})\.(\d{1,3})$/;
+// 与 ASS 转换共用 TIME_REGEX，接受解析器已识别的点号和逗号时间码。
 const vttTimeToSrtTime = (time: string): string => {
-  const m = time.match(VTT_TIME_REGEX);
+  const m = time.match(TIME_REGEX);
   if (!m) return time.replace(".", ",");
   const [, h, mm, ss, ms] = m;
   const hh = String(parseInt(h || "0", 10)).padStart(2, "0");
@@ -618,8 +619,8 @@ const normalizeVttTimeLine = (line: string): string => {
   return `${vttTimeToSrtTime(match[1])} --> ${vttTimeToSrtTime(match[2])}`;
 };
 
-/** 按 cue 聚合的一组内容行:origs / trans / emptiedFlags 逐行对齐;两个 all* 都取【与】(cue 内只要有一行真译出来了就照常出双语)。 */
-type CueGroup = { firstIndex: number; indices: number[]; origs: string[]; trans: string[]; allSoftFilled: boolean; emptiedFlags: boolean[]; allEmptied: boolean };
+/** 按 cue 聚合的一组内容行:origs / trans / emptiedFlags 逐行对齐;每行都软填或清空时整条 cue 只输出原文。 */
+type CueGroup = { firstIndex: number; indices: number[]; origs: string[]; trans: string[]; originalOnly: boolean; emptiedFlags: boolean[] };
 /**
  * 把内容行按【所属时间码行的行号】聚成 cue(Map 保留插入顺序)。key 用行号而非时间码文本:
  * 时间码逐字节相同的两个独立 cue 会被文本 key 错误合并(内容跨 cue"传送"、留下空壳)。
@@ -631,18 +632,17 @@ const groupCues = (lines: string[], contentIndices: number[], translatedLines: s
   contentIndices.forEach((index, i) => {
     const timeIdx = findTimeLineIndexBefore(lines, index, timeRegex);
     if (timeIdx === -1) return;
-    const lineSoftFilled = isSoftFilledHalf(i, softFilled);
     const lineEmptied = isEmptiedSlot(i, emptied);
+    const originalOnly = lineEmptied || isSoftFilledHalf(i, softFilled);
     const existing = groups.get(timeIdx);
     if (existing) {
       existing.indices.push(index);
       existing.origs.push(lines[index]);
       existing.trans.push(translatedLines[i]);
-      existing.allSoftFilled = existing.allSoftFilled && lineSoftFilled;
+      existing.originalOnly &&= originalOnly;
       existing.emptiedFlags.push(lineEmptied);
-      existing.allEmptied = existing.allEmptied && lineEmptied;
     } else {
-      groups.set(timeIdx, { firstIndex: index, indices: [index], origs: [lines[index]], trans: [translatedLines[i]], allSoftFilled: lineSoftFilled, emptiedFlags: [lineEmptied], allEmptied: lineEmptied });
+      groups.set(timeIdx, { firstIndex: index, indices: [index], origs: [lines[index]], trans: [translatedLines[i]], originalOnly, emptiedFlags: [lineEmptied] });
     }
   });
   return groups;
@@ -662,12 +662,12 @@ export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], 
   const cues: string[] = [];
   for (const [timeIdx, group] of groupCues(lines, contentIndices, translatedLines, softFilled, emptied)) {
     seq += 1;
-    const origs = group.origs.map(stripVttInline);
+    const origs = group.origs.map((line) => stripVttInline(line));
     // 空译文回退原文并保持逐行对齐(判据见 orElseSource):空的一半
     // 会在时间轴后紧跟一个空行,而空行是 SRT 的 cue 分隔符 —— 整条 cue 被截断。
     // 有意清空的槽位除外:填空格(不断 cue、视觉空白),整条 cue 全空时只出原文。
-    const trans = fillEmptyTranslations(group.trans.map(stripVttInline), origs, group.emptiedFlags);
-    const body = joinBilingualHalves(origs.join("\n"), trans.join("\n"), isOriginalFirst, "\n", group.allSoftFilled || group.allEmptied);
+    const trans = fillEmptyTranslations(group.trans.map((line) => stripVttInline(line)), origs, group.emptiedFlags);
+    const body = joinBilingualHalves(origs.join("\n"), trans.join("\n"), isOriginalFirst, "\n", group.originalOnly);
     cues.push(`${seq}\n${normalizeVttTimeLine(lines[timeIdx].trim())}\n${body}`);
   }
   // 与 vttToSrt 收尾一致:合并 3+ 连续空行(空译文留下的尾随空行 + cue 间空行)
@@ -697,14 +697,18 @@ const ASS_SPAN_TOKEN_REGEX = /#{1,3} ?(\d+) ?#{1,3}/g;
 // 是坐标指令(m 0 0 l 100 0 …),不是语言内容。
 export const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
 
-export interface AssTagMap {
-  /** 行首的覆盖标签，如 "{\an8}" */
+export interface SubtitleTagMap {
+  /** 行首的 VTT 说话人标注或 ASS 覆盖标签，如 "{\an8}" */
   leadingTags: string;
+  /** 原生 VTT 行末的说话人结束标签。 */
+  trailingTags?: string;
   /** 行内保护槽的原文,按 ###n### 编号回填(见 prepareAssForTranslation) */
   spans?: string[];
   /** 整行原样保留(绘图模式等不可翻译行):还原时直接返回该值 */
   verbatim?: string;
 }
+
+export type AssTagMap = SubtitleTagMap;
 
 /**
  * 翻译前：剥离行首覆盖标签，分段断点换成编号占位符
@@ -729,9 +733,9 @@ export interface AssTagMap {
  * 引擎仍可能把长句正中的占位符整个吃掉(实测会),那一槽还原不出就丢弃 —— 那是
  * 排版换行,libass 本来也会重新折行,绝不留半截 token 在字幕里。
  */
-export const prepareAssForTranslation = (contentLines: string[]): { cleanLines: string[]; tagMaps: AssTagMap[] } => {
+export const prepareAssForTranslation = (contentLines: string[]): { cleanLines: string[]; tagMaps: SubtitleTagMap[] } => {
   const cleanLines: string[] = [];
-  const tagMaps: AssTagMap[] = [];
+  const tagMaps: SubtitleTagMap[] = [];
 
   for (const line of contentLines) {
     if (ASS_DRAWING_MODE_REGEX.test(line)) {
@@ -777,13 +781,68 @@ export const prepareAssForTranslation = (contentLines: string[]): { cleanLines: 
   return { cleanLines, tagMaps };
 };
 
+/** 原生 VTT 在本地保存说话人标注。只有一行中途切换说话人时才需要分段占位。 */
+export const prepareSubtitleForTranslation = (contentLines: string[], fileType: string) => {
+  if (fileType === "ass") return prepareAssForTranslation(contentLines);
+  const tagMaps: SubtitleTagMap[] = [];
+  if (fileType !== "vtt") return { cleanLines: contentLines, tagMaps };
+  const cleanLines = contentLines.map((line, index) => {
+    if (!line.includes("<")) return line;
+    const spans: string[] = [];
+    const literalIds = new Set(Array.from(line.matchAll(ASS_SPAN_TOKEN_REGEX), (match) => match[1]));
+    let cursor = 0;
+    let text = "";
+    let leadingTags = "";
+    let trailingTags = "";
+    for (const tag of line.matchAll(VTT_VOICE_BOUNDARY)) {
+      text += line.slice(cursor, tag.index);
+      cursor = tag.index + tag[0].length;
+      if (text === "") leadingTags += tag[0];
+      else if (cursor === line.length) trailingTags = tag[0];
+      else {
+        let id = spans.length;
+        while (literalIds.has(String(id))) id++;
+        text += assSpanToken(id);
+        spans[id] = tag[0];
+      }
+    }
+    if (cursor === 0) return line;
+    tagMaps[index] = { leadingTags, spans, trailingTags };
+    return text + line.slice(cursor);
+  });
+  return { cleanLines, tagMaps };
+};
+
+const restoreVttVoices = (line: string, map: SubtitleTagMap): string => {
+  if (!line.trim()) return line;
+  const spans = map.spans ?? [];
+  const wrap = (text: string) => map.leadingTags + text + (map.trailingTags ?? "");
+  if (!spans.length) return wrap(line);
+  const seen = new Set<number>();
+  const restore = (token: string, digits: string) => {
+    const id = Number(digits);
+    if (!Object.hasOwn(spans, digits)) return token;
+    if (seen.has(id)) return "";
+    seen.add(id);
+    return spans[id];
+  };
+  // 先切出完整占位符，再容忍引擎少写井号或插入空格。已还原的姓名不参与匹配。
+  const restored = line.split(ASS_SPAN_TOKEN_SPLIT_REGEX).map((part) =>
+    ASS_SPAN_TOKEN_EXACT_REGEX.test(part) ? restore(part, part.slice(3, -3)) : part.replace(ASS_SPAN_TOKEN_REGEX, restore),
+  ).join("");
+  // 引擎吞掉说话人边界时无法确定归属，只输出对白。
+  return spans.some((_, id) => !seen.has(id)) ? stripVttInline(restored) : wrap(restored);
+};
+
 /**
- * 翻译后：占位符回填行内标签/\N，真实换行转回 \N，还原行首覆盖标签;verbatim 行原样返回
+ * 翻译后回填受保护的标签和分段。ASS 的真实换行还原为 \N。
  */
-export const restoreAssAfterTranslation = (translatedLines: string[], tagMaps: AssTagMap[]): string[] => {
+export const restoreSubtitleTags = (translatedLines: string[], tagMaps: SubtitleTagMap[], fileType: string): string[] => {
+  if (tagMaps.length === 0) return translatedLines;
   return translatedLines.map((line, i) => {
     const map = tagMaps[i];
     if (!map) return line;
+    if (fileType === "vtt") return restoreVttVoices(line, map);
     if (map.verbatim !== undefined) return map.verbatim;
 
     // 1. 将真实换行转回 ASS 硬换行 \N(LLM 自己插的换行也走这条)
@@ -821,6 +880,9 @@ export const restoreAssAfterTranslation = (translatedLines: string[], tagMaps: A
   });
 };
 
+export const restoreAssAfterTranslation = (translatedLines: string[], tagMaps: SubtitleTagMap[]): string[] =>
+  restoreSubtitleTags(translatedLines, tagMaps, "ass");
+
 /**
  * removeChars 的 ASS 版:跳过 ###n### 保护槽 token,只清理可见译文段
  * (与 markdown 的 applyRemoveCharsToMarkdown 同因同方)。通用版
@@ -831,23 +893,49 @@ export const restoreAssAfterTranslation = (translatedLines: string[], tagMaps: A
  */
 const ASS_SPAN_TOKEN_SPLIT_REGEX = /(###\d+###)/;
 const ASS_SPAN_TOKEN_EXACT_REGEX = /^###\d+###$/;
-export const applyRemoveCharsToAssLines = (lines: string[], removeChars: string): string[] => {
+export const applyRemoveCharsToSubtitleLines = (lines: string[], removeChars: string, vttMaps?: SubtitleTagMap[]): string[] => {
   if (!removeChars.trim()) return lines;
   const chars = splitBySpaces(removeChars);
-  return lines.map((line) =>
-    line
-      .split(ASS_SPAN_TOKEN_SPLIT_REGEX)
-      .map((seg) => {
-        if (ASS_SPAN_TOKEN_EXACT_REGEX.test(seg)) return seg;
-        let cleaned = seg;
-        chars.forEach((c) => {
-          cleaned = cleaned.replaceAll(c, "");
-        });
-        return cleaned;
-      })
-      .join("")
-  );
+  const clean = (text: string) => chars.reduce((result, char) => result.replaceAll(char, ""), text);
+  return lines.map((line, i) => {
+    const spans = vttMaps?.[i]?.spans;
+    if (vttMaps && !spans?.length) return clean(line);
+    let hasText = false;
+    const cleaned = line.split(ASS_SPAN_TOKEN_SPLIT_REGEX).map((part) => {
+      if (ASS_SPAN_TOKEN_EXACT_REGEX.test(part) && (!spans || Object.hasOwn(spans, part.slice(3, -3)))) return part;
+      const text = clean(part);
+      if (text.trim()) hasText = true;
+      return text;
+    }).join("");
+    // 一行内的对白全被删除时，说话人边界本身不构成正文。
+    return spans && cleaned !== line && !hasText ? "" : cleaned;
+  });
 };
+
+export const applyRemoveCharsToAssLines = applyRemoveCharsToSubtitleLines;
+
+/** 清理译文、记录有意清空的位置，再还原标签。失败行保留原文。 */
+export function finishSubtitleLines(lines: string[], {
+  softFilled, fileType, tagMaps, removeChars,
+  applyRemoveChars = (values) => applyRemoveCharsToLines(values, removeChars),
+}: {
+  softFilled: Set<number>;
+  fileType: string;
+  tagMaps: SubtitleTagMap[];
+  removeChars: string;
+  applyRemoveChars?: (values: string[]) => string[];
+}) {
+  const cleaned = transformSkippingSoftFilled(lines, softFilled, (values) =>
+    tagMaps.length
+      ? applyRemoveCharsToSubtitleLines(values, removeChars, fileType === "vtt" ? tagMaps : undefined)
+      : applyRemoveChars(values),
+  );
+  return {
+    emptiedSlots: collectEmptiedSlots(lines, cleaned, softFilled),
+    translatedLines: restoreSubtitleTags(cleaned, tagMaps, fileType),
+  };
+}
+
 
 // ── ASS 样式辅助:颜色 / 双语字体解析 ────────────────────────────
 // ASS 颜色是 &HAABBGGRR(BGR 顺序 + alpha);颜色拾取器用 #RRGGBB。AA=00 表示不透明。
@@ -1347,14 +1435,14 @@ export const assembleSubtitleOutput = (input: {
   lines: string[];
   /** Physical index of each translatable content line (from filterSubLines). */
   contentIndices: number[];
-  /** Cleaned translatable text per content line (VTT inline tags stripped) — feeds the ASS conversion branches. */
+  /** Source dialogue for each slot. Native VTT can retain voice annotations. */
   contentLines: string[];
   /** Translated text per content line — post removeChars + restoreAssAfterTranslation. */
   translatedLines: string[];
   fileType: string;
   assContentStartIndex: number;
-  /** From prepareAssForTranslation; empty array for non-ASS sources. */
-  tagMaps: AssTagMap[];
+  /** Protected ASS overrides or native VTT voice annotations, indexed by content line. */
+  tagMaps: SubtitleTagMap[];
   isBilingual: boolean;
   isOriginalFirst: boolean;
   bilingualFormat: BilingualFormat;
@@ -1389,11 +1477,25 @@ export const assembleSubtitleOutput = (input: {
 }): string => {
   const { lines, contentIndices, contentLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, softFilledIndices: softFilled, emptiedIndices: emptied, assAutoWrap } = input;
   // 每个槽位装配为一个物理行;ASS 的硬换行已由 restore 转成字面 \\N。
-  const translatedLines = input.translatedLines.map((line) => line.replace(/\r\n?|\n/g, " "));
-  // 双语 ASS 两条路径共用的包折回调:译文/原文按各自字号独立估宽(29 vs 38 字)。
-  const wrapText = assAutoWrap
-    ? (text: string, role: "translation" | "original") => wrapAssDialogueText(text, assStyle[role].fontSize)
-    : undefined;
+  const convertVttToAss = isBilingual && fileType === "vtt" && bilingualFormat === "ass";
+  const translatedLines = input.translatedLines.map((line) => (convertVttToAss ? stripVttInline(line) : line).replace(/\r\n?|\n/g, " "));
+  if (isBilingual && fileType === "ass" && assNativeRebuild) {
+    const verbatimIndices = new Set(contentIndices.filter((_, i) => tagMaps[i]?.verbatim !== undefined));
+    return buildNativeAssRebuild(lines, contentIndices, translatedLines, verbatimIndices, assStyle, sourceLanguage, exportLang, isOriginalFirst, contentLines, softFilled, emptied, assAutoWrap);
+  }
+  if (isBilingual && bilingualFormat === "ass" && (fileType === "srt" || fileType === "vtt")) {
+    const wrapText = assAutoWrap
+      ? (text: string, role: "translation" | "original") => wrapAssDialogueText(text, assStyle[role].fontSize)
+      : undefined;
+    // 同时导出原生 VTT 时，contentLines 仍保有说话人标注。
+    const originals = fileType === "vtt" ? contentLines.map((line) => stripVttInline(line)) : contentLines;
+    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText)}`;
+  }
+  if (isBilingual && fileType === "vtt" && bilingualFormat === "srt") {
+    // 按源 cue 结构生成 SRT，正文里形似时间码的行也属于当前 cue。
+    return buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied);
+  }
+
   // null = "drop from final join" sentinel,用于 SRT/VTT 多行 cue 聚合后跳过补位行
   const outputLines: (string | null)[] = [...lines];
 
@@ -1493,50 +1595,18 @@ export const assembleSubtitleOutput = (input: {
     }
   });
 
-  let finalSubtitle = "";
-
-  // SRT/VTT 双语统一按 format 选择:format=ass 转 ASS;format=srt 走原文叠加分支。
-  // VTT + srt 单独走 buildVttBilingualSrt:从已知 cue 结构直接拼 SRT,绝不把插好
-  // 译文的文本再喂 vttToSrt 重解析 —— 否则某 cue 的原文/译文正文行若以时间码开头
-  // 会被误判成新 cue,拆 cue、丢译文、其后整体重编号错位。
-  const shouldConvertToAssBilingual = isBilingual && bilingualFormat === "ass" && (fileType === "srt" || fileType === "vtt");
-  if (isBilingual && fileType === "ass" && assNativeRebuild) {
-    // 原生 ASS「重新排版」:丢弃源样式,用本工具预设把每条 Dialogue 重排成干净双语;
-    // verbatim/非对白行原样保留(上面的 forEach 逐行装配在此分支被忽略)。
-    const verbatimIndices = new Set(contentIndices.filter((_, i) => tagMaps[i]?.verbatim !== undefined));
-    finalSubtitle = buildNativeAssRebuild(lines, contentIndices, translatedLines, verbatimIndices, assStyle, sourceLanguage, exportLang, isOriginalFirst, contentLines, softFilled, emptied, assAutoWrap);
-  } else if (shouldConvertToAssBilingual) {
-    // 第 5 参传清理后的 contentLines:原始行带 VTT 内联标签(<c.color…>/卡拉
-    // OK 时间戳),ASS 渲染器会把它们字面画上屏。
-    finalSubtitle = `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, contentLines, softFilled, emptied, wrapText)}`;
-  } else if (isBilingual && bilingualFormat === "srt" && fileType === "vtt") {
-    finalSubtitle = buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied);
-  } else {
-    // SRT/VTT/SBV 双语 + format=srt:按 cue 聚合,组内"所有原文" + "所有译文",
-    // 避免多行 cue 出现"原-译-原-译"交错(逐行替换会留下的副作用)
-    if (isBilingual && (fileType === "srt" || fileType === "vtt" || fileType === "sbv")) {
-      const cueGroups = groupCues(lines, contentIndices, translatedLines, softFilled, emptied, fileType === "sbv" ? SBV_TIME_REGEX : undefined);
-      cueGroups.forEach((group) => {
-        // cue 内非首行从输出中移除:内容并进首行的双语体。
-        for (const idx of group.indices.slice(1)) outputLines[idx] = null;
-        // 空译文【回退原文】,不是删掉。删掉会让两半行数不等 —— 3 行原文配 2 行
-        // 译文,任何按位置配对的下游(校对面板、逐行对照工具)都会把 L2 的译文
-        // 读成 T3。共享规则见 fillEmptyTranslations / joinBilingualHalves。
-        // removeChars 有意清空的槽位是例外:填空格占位不回原文,整条 cue 全清空时
-        // 只出原文那一半(allEmptied)。
-        // (上面那条 `!isBilingual && trim() === ""` 的回退对 srt/vtt/sbv 双语
-        //  够不着 —— 本块会覆盖 outputLines,所以这里必须自己处理。)
-        const allOrig = group.origs.join("\n");
-        const allTrans = fillEmptyTranslations(group.trans, group.origs, group.emptiedFlags).join("\n");
-        outputLines[group.firstIndex] = joinBilingualHalves(allOrig, allTrans, isOriginalFirst, "\n", group.allSoftFilled || group.allEmptied);
-      });
-    }
-
-    // filter 去掉 cue 聚合留下的 null 占位
-    finalSubtitle = outputLines.filter((line): line is string => line !== null).join("\n");
+  // 同一个 cue 的原文和译文各自成组，避免多行字幕逐行交错。
+  if (isBilingual && (fileType === "srt" || fileType === "vtt" || fileType === "sbv")) {
+    const cueGroups = groupCues(lines, contentIndices, translatedLines, softFilled, emptied, fileType === "sbv" ? SBV_TIME_REGEX : undefined);
+    cueGroups.forEach((group) => {
+      // cue 内非首行从输出中移除:内容并进首行的双语体。
+      for (const idx of group.indices.slice(1)) outputLines[idx] = null;
+      // 空译文回退原文以保持行对齐。removeChars 主动清空的行用空格占位，整组清空时只出原文。
+      const allOrig = group.origs.join("\n");
+      const allTrans = fillEmptyTranslations(group.trans, group.origs, group.emptiedFlags).join("\n");
+      outputLines[group.firstIndex] = joinBilingualHalves(allOrig, allTrans, isOriginalFirst, "\n", group.originalOnly);
+    });
   }
 
-  // removeChars 已在调用方对【原始译文】逐行应用 —— 不再对装配后的
-  // 整个文件 replaceAll(那会摧毁时间码/ASS 字段)。
-  return finalSubtitle;
+  return outputLines.filter((line): line is string => line !== null).join("\n");
 };

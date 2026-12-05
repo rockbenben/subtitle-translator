@@ -551,12 +551,10 @@ export const getClaudeContent = (data: unknown): string => {
   if (response?.stop_reason === "max_tokens") {
     throw new Error("Claude response truncated — max_tokens reached. Split input into smaller chunks.");
   }
-  // Always locate the text block by type rather than by position: thinking
-  // responses lead with thinking blocks, and adaptive-thinking models don't
-  // guarantee block order — positional [0] is only safe on plain responses.
-  const textBlock = contentArray.find((block) => block.type === "text");
-  if (!textBlock || typeof textBlock.text !== "string") {
-    throw new InvalidTranslationResponseError("Invalid response format from Claude API (no text block found)");
+  const blocks = contentArray.filter((block) => block?.type === "text");
+  if (!blocks.length) throw new InvalidTranslationResponseError("Invalid response format from Claude API (no text block found)");
+  if (blocks.some((block) => typeof block.text !== "string")) {
+    throw new InvalidTranslationResponseError("Invalid response format from Claude API (invalid text block)");
   }
-  return textBlock.text.trim();
+  return blocks.map((block) => block.text).join("").trim();
 };
