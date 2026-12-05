@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { App, Button, Card, Space, Tooltip, Upload } from "antd";
 import type { UploadProps } from "antd";
 import { ClearOutlined, UploadOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
+import { useFileDrop } from "@/app/hooks/useFileDrop";
 import SourceArea from "@/app/components/SourceArea";
 import type useFileUpload from "@/app/hooks/useFileUpload";
 import { formatRejectedFileNames, isAcceptedFile, partitionAcceptedFiles } from "@/app/utils";
@@ -50,45 +51,18 @@ interface UploadSourceCardProps {
  * - `showUploadList` 传裸布尔:Upload 的 disabled 才会连带撤掉文件列表的删除 ✕。
  * - 多文件模式下源文本框只在 `uploadMode === "single"` 时出现(单文件工具永远是 single)。
  */
-const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
-
 const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = false, onClear, onSourceChange, locked = false, rows, autoSize, textDirection, className, itemRender, extraActions, hasClearableContent = false, children }: UploadSourceCardProps) => {
   const t = useTranslations("common");
   const { message } = App.useApp();
   const uploadWrapRef = useRef<HTMLDivElement>(null);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const single = !multiFile || upload.singleFileMode;
   const isEmpty = !hasClearableContent && !upload.sourceText && upload.fileList.length === 0 && (upload.multipleFiles?.length ?? 0) === 0;
-  const dragging = isDraggingFile && !locked;
   const formatsDisplay = formatsHint ?? fileTypes.label;
   const warnUnsupported = (rejected: readonly Pick<File, "name">[]) => {
     message.warning(t("unsupportedFileFormat", { files: formatRejectedFileNames(rejected), formats: formatsDisplay }));
   };
 
-  const handleCardDragOverCapture = (e: DragEvent<HTMLDivElement>) => {
-    if (!isFileDrag(e)) return;
-    e.preventDefault();
-    if (locked) {
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
-      return;
-    }
-    setIsDraggingFile(true);
-  };
-
-  const handleCardDragLeave = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-      setIsDraggingFile(false);
-    }
-  };
-
-  const handleCardDropCapture = (e: DragEvent<HTMLDivElement>) => {
-    const files = Array.from(e.dataTransfer?.files ?? []);
-    if (!isFileDrag(e) && files.length === 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingFile(false);
-    if (locked || files.length === 0) return;
-
+  const { isDraggingFile: dragging, dropProps } = useFileDrop((files) => {
     const { accepted, rejected } = partitionAcceptedFiles(files, fileTypes.accept);
     if (rejected.length > 0) warnUnsupported(rejected);
     if (accepted.length === 0) return;
@@ -101,14 +75,12 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
       if (single) upload.resetUpload();
       for (const file of filesToAdd) upload.handleFileUpload(file);
     }
-  };
+  }, locked);
 
   return (
     <Card
       className={`upload-source-card${dragging ? " upload-source-card-dragging" : ""}${className ? ` ${className}` : ""}`}
-      onDragOverCapture={handleCardDragOverCapture}
-      onDragLeave={handleCardDragLeave}
-      onDropCapture={handleCardDropCapture}
+      {...dropProps}
       title={
         <span className="upload-source-title">
           <span className="upload-source-dot" aria-hidden />
