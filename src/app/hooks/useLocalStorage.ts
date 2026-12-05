@@ -1,25 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, useCallback, useRef } from "react";
-import { saveToLocalStorage, readLocalStorageRaw } from "@/app/utils/localStorageUtils";
-
-// Shared subscriber set so every useLocalStorage in the tree re-runs
-// getSnapshot when any setter writes (cross-hook consistency), plus the
-// browser "storage" event (cross-tab consistency).
-const listeners = new Set<() => void>();
-
-function subscribe(cb: () => void): () => void {
-  listeners.add(cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener("storage", cb);
-  };
-}
-
-function notify(): void {
-  for (const cb of listeners) cb();
-}
+import { saveToLocalStorage, readLocalStorageRaw, subscribeLocalStorage } from "@/app/utils/localStorageUtils";
 
 // Parse a raw localStorage value to T, falling back when null or invalid JSON.
 // Shared between getSnapshot (for read path) and setAndPersist (for functional-
@@ -61,6 +43,7 @@ export function useLocalStorage<T>(key: string, defaultValue: T): [T, (value: T 
   }, [key]);
 
   const getServerSnapshot = useCallback((): T => defaultRef.current, []);
+  const subscribe = useCallback((cb: () => void) => subscribeLocalStorage(key, cb), [key]);
 
   // React 18+ uses getServerSnapshot during SSR and hydration, then schedules
   // a post-hydration re-render with getSnapshot — hydration-safe by design
@@ -69,20 +52,13 @@ export function useLocalStorage<T>(key: string, defaultValue: T): [T, (value: T 
 
   const setAndPersist = useCallback(
     (update: T | ((prev: T) => T)) => {
-      // Functional updaters must see the LATEST value, not the snapshot from
-      // last render. `notify()` schedules React's getSnapshot re-run for the
-      // next paint — cacheRef hasn't updated yet — so back-to-back functional
-      // updaters in the same tick would both read the same stale value and
-      // the second write would clobber the first. Read straight from
-      // localStorage instead (which IS up-to-date because saveToLocalStorage
-      // ran synchronously in the prior call).
+      // Two functional updates in one tick must read each other's writes, including
+      // session-only values when the browser has refused a persistent write.
       const next =
         typeof update === "function"
           ? (update as (prev: T) => T)(parseStored(readLocalStorageRaw(key), defaultRef.current))
           : update;
       saveToLocalStorage(key, next);
-      // Fan out to all hook instances in this tree
-      notify();
     },
     [key],
   );

@@ -6,13 +6,50 @@
 // 键就被弹回,整个设置面板冻死且无任何提示。内存兜底让站点以"会话内可用、
 // 不持久化"模式照常工作。
 const memoryStore = new Map<string, string>();
+const listeners = new Map<string, Set<() => void>>();
+
+function onStorage(event: StorageEvent) {
+  try {
+    if (event.storageArea && event.storageArea !== window.localStorage) return;
+  } catch {
+    return;
+  }
+  if (event.key === null) {
+    memoryStore.clear();
+    for (const group of listeners.values()) group.forEach((cb) => cb());
+  } else {
+    memoryStore.delete(event.key);
+    listeners.get(event.key)?.forEach((cb) => cb());
+  }
+  syncStorageListener();
+}
+
+// Keep receiving other tabs' changes while an unmounted tool has session-only values.
+function syncStorageListener() {
+  if (listeners.size || memoryStore.size) window.addEventListener("storage", onStorage);
+  else window.removeEventListener("storage", onStorage);
+}
+
+export function subscribeLocalStorage(key: string, cb: () => void): () => void {
+  const group = listeners.get(key) ?? new Set<() => void>();
+  listeners.set(key, group);
+  group.add(cb);
+  syncStorageListener();
+  return () => {
+    group.delete(cb);
+    if (!group.size) listeners.delete(key);
+    syncStorageListener();
+  };
+}
 
 export const readLocalStorageRaw = (key: string): string | null => {
   if (typeof window === "undefined") return null;
+  const pending = memoryStore.get(key);
+  if (pending !== undefined) return pending;
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return memoryStore.get(key) ?? null;
+    return null;
   }
 };
 
@@ -27,16 +64,19 @@ const isQuotaError = (error: unknown): boolean => {
 
 export const saveToLocalStorage = (key: string, value: unknown) => {
   if (typeof window === "undefined") return;
+  let raw: string;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    raw = String(JSON.stringify(value));
   } catch (error) {
-    // 写失败(存储被禁/配额满)→ 会话内存兜底,readLocalStorageRaw 的 catch
-    // 路径会读到它;存储可用但配额满时读路径仍走 localStorage(行为同旧版)。
-    try {
-      memoryStore.set(key, JSON.stringify(value));
-    } catch {
-      /* 值不可序列化时维持旧行为:静默丢弃 */
-    }
+    console.error(`Error serializing key "${key}" for localStorage:`, error);
+    return;
+  }
+  try {
+    window.localStorage.setItem(key, raw);
+    if (memoryStore.delete(key)) syncStorageListener();
+  } catch (error) {
+    memoryStore.set(key, raw);
+    syncStorageListener();
     console.error(`Error saving key "${key}" to localStorage:`, error);
     if (isQuotaError(error) && !persistWarned) {
       persistWarned = true;
@@ -47,4 +87,5 @@ export const saveToLocalStorage = (key: string, value: unknown) => {
       });
     }
   }
+  listeners.get(key)?.forEach((cb) => cb());
 };
