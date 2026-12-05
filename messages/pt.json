@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} linha(s) falharam",
     "partialFailureDesc": "Essas linhas mantiveram o texto original, então a estrutura do arquivo está intacta. Tentar novamente reenvia só elas; o resto vem do cache.",
     "partialFailureWhy": "Comum em serviços gratuitos e auto-hospedados — normalmente não é a sua configuração.",
+    "retryKeptEdits": "As suas alterações foram mantidas nos trechos em conflito com a nova tradução.",
     "retryFailedLines": "Tentar linhas com falha",
     "viewFailedLines": "Ver linhas que falharam",
     "failedLinesModalTitle": "{count} linha(s) que falharam",

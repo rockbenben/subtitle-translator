@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} Zeile(n) fehlgeschlagen",
     "partialFailureDesc": "Diese Zeilen behalten den Originaltext, die Dateistruktur bleibt intakt. Der erneute Versuch sendet nur sie, der Rest kommt aus dem Cache.",
     "partialFailureWhy": "Häufig bei kostenlosen und selbst gehosteten Diensten — meist liegt es nicht an Ihrer Konfiguration.",
+    "retryKeptEdits": "Bei Konflikten mit der erneut angeforderten Übersetzung wurden deine Änderungen beibehalten.",
     "retryFailedLines": "Fehlgeschlagene Zeilen wiederholen",
     "viewFailedLines": "Fehlgeschlagene Zeilen anzeigen",
     "failedLinesModalTitle": "{count} fehlgeschlagene Zeile(n)",

@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count}개 줄 번역 실패",
     "partialFailureDesc": "해당 행은 원문이 그대로 남아 있어 파일 구조는 온전합니다. 재시도는 그 행만 다시 보내고 나머지는 캐시에서 가져옵니다.",
     "partialFailureWhy": "무료·자체 호스팅 서비스에서 흔하며 대개 설정 문제는 아닙니다.",
+    "retryKeptEdits": "재번역 결과와 충돌하는 부분에는 직접 수정한 내용을 유지했습니다.",
     "retryFailedLines": "실패한 행 재시도",
     "viewFailedLines": "실패한 줄 보기",
     "failedLinesModalTitle": "실패한 {count}개 줄",

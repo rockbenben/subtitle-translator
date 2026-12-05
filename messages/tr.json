@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} satır çevrilemedi",
     "partialFailureDesc": "Bu satırlar özgün metni korudu, dosya yapısı bozulmadı. Yeniden dene yalnızca onları gönderir; kalanlar önbellekten gelir.",
     "partialFailureWhy": "Ücretsiz ve kendi barındırdığınız servislerde sık görülür — genelde ayarlarınızla ilgili değildir.",
+    "retryKeptEdits": "Yeniden çevrilen bölümlerle çakışan yerlerde düzenlemeleriniz korundu.",
     "retryFailedLines": "Başarısız satırları yeniden dene",
     "viewFailedLines": "Başarısız satırları gör",
     "failedLinesModalTitle": "{count} başarısız satır",

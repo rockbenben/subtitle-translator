@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} ligne(s) ont échoué",
     "partialFailureDesc": "Ces lignes conservent le texte d'origine, la structure du fichier reste intacte. Relancer ne renverra que ces lignes ; le reste vient du cache.",
     "partialFailureWhy": "Fréquent avec les services gratuits et auto-hébergés — ce n'est généralement pas votre configuration.",
+    "retryKeptEdits": "Vos modifications ont été conservées en cas de conflit avec la nouvelle traduction.",
     "retryFailedLines": "Réessayer les lignes en échec",
     "viewFailedLines": "Voir les lignes en échec",
     "failedLinesModalTitle": "{count} ligne(s) échouée(s)",

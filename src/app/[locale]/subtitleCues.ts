@@ -2,6 +2,7 @@
 //
 // 校对按结构位置配对。空正文仍占一个 cue，两个相同时间码也保留各自的位置。
 
+import { diffChars } from "diff";
 import { splitTextIntoLines } from "@/app/utils";
 import { ASS_DRAWING_MODE_REGEX, filterSubLines, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
 
@@ -66,7 +67,7 @@ interface TimedGroup {
   texts: string[];
 }
 const groupTimedCues = (lines: string[], format: string): TimedGroup[] => {
-  const { contentLines, contentIndices } = filterSubLines(lines, format);
+  const { contentLines, contentIndices } = filterSubLines(lines, format, true);
   const timeRegex = format === "sbv" ? SBV_TIME_REGEX : VTT_SRT_TIME;
 
   const groups: TimedGroup[] = [];
@@ -206,7 +207,54 @@ const replaceTimedCueText = (lines: string[], format: string, newTextByIndex: Ma
   return out.join("\n");
 };
 
-/** ass:替换 Dialogue 的 Text 字段(真实换行转回 \N,保留前缀字段)。 */
+/** 校对只编辑可见文字。按字符差异移动标签边界，保留未改段落的覆盖标签和换行种类。 */
+const editAssDialogue = (original: string, edited: string): string => {
+  const rawChars: string[] = [];
+  const tags: { at: number; raw: string }[] = [];
+  for (const token of original.match(/\{[^}]*\}|\\[Nn]|[\s\S]/gu) ?? []) {
+    if (token.startsWith("{") && token.endsWith("}")) tags.push({ at: rawChars.length, raw: token });
+    else rawChars.push(token);
+  }
+  const visible = rawChars.map((c) => c === "\\N" || c === "\\n" ? "\n" : c).join("");
+  const newText = edited.replace(/\r\n?/g, "\n");
+  if (visible.trim() === newText) return original;
+  if (!tags.length && !rawChars.includes("\\n")) return newText.replace(/\n/g, "\\N");
+
+  const output = Array.from(newText, (c) => c === "\n" ? "\\N" : c);
+  const boundaries = [0];
+  // 整句重写时限制字符比对的开销，超限后把整句作为一次替换。
+  const changes = diffChars(visible, newText, { maxEditLength: 512 }) ?? [
+    { count: rawChars.length, removed: true, added: false },
+    { count: output.length, removed: false, added: true },
+  ];
+  let oldPos = 0;
+  let newPos = 0;
+  for (let i = 0; i < changes.length; i++) {
+    const change = changes[i];
+    if (change.added) {
+      newPos += change.count;
+    } else if (change.removed) {
+      // 同一替换区间内按原相对位置保留标签；区间两端与未编辑文本精确对齐。
+      const inserted = changes[i + 1]?.added ? changes[++i].count : 0;
+      for (let n = 1; n <= change.count; n++) boundaries.push(newPos + Math.round(n * inserted / change.count));
+      oldPos += change.count;
+      newPos += inserted;
+    } else {
+      for (let n = 0; n < change.count; n++) {
+        output[newPos] = rawChars[oldPos++];
+        boundaries.push(++newPos);
+      }
+    }
+  }
+  output.push("");
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const pos = boundaries[tags[i].at];
+    output[pos] = tags[i].raw + output[pos];
+  }
+  return output.join("");
+};
+
+/** ass:替换 Dialogue 的 Text 字段，保留前缀字段。 */
 const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>, includeEmpty: boolean): string => {
   const { assContentStartIndex } = filterSubLines(lines, "ass");
   let n = 0;
@@ -223,8 +271,7 @@ const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>,
       const nt = newTextByIndex.get(n);
       if (nt === undefined) return line;
       if (ASS_DRAWING_MODE_REGEX.test(original)) return line;
-      const leadingTags = original.match(/^(?:\{[^}]*\})+/)?.[0] ?? "";
-      return [...parts.slice(0, assContentStartIndex), leadingTags + nt.replace(/\r\n?|\n/g, "\\N")].join(",");
+      return [...parts.slice(0, assContentStartIndex), editAssDialogue(original, nt)].join(",");
     })
     .join("\n");
 };

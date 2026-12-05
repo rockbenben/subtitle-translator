@@ -1153,28 +1153,26 @@ const useTranslationState = () => {
       const stopped = () => disposedRef.current || cancelRequestedRef.current;
       for (let i = 0; i < pending.length && !stopped(); i++) {
         const { file, langs } = pending[i];
-        const text = await new Promise<string | undefined>((resolve) => readFile(file, resolve, () => resolve(undefined)));
-        if (stopped()) break;
-        if (text === undefined) {
-          noteFileFailure(file.name);
-          failedFileNames.push(file.name);
-          continue;
-        }
         const task = { file, langs, failed: new Set<string>(), fileFailed: false };
         batchTaskRef.current = task;
         try {
+          const text = await new Promise<string | undefined>((resolve) => readFile(file, resolve, () => resolve(undefined)));
+          if (stopped()) break;
+          if (text === undefined) {
+            noteFileFailure(file.name, langs);
+            continue;
+          }
           await performTranslation(text, file.name, i, pending.length);
           if (stopped()) break;
           for (const lang of langs) recordBatchTarget(lang);
         } catch (error) {
           if (stopped()) break;
           noteFileFailure(file.name, langs);
-          failedFileNames.push(file.name);
           message.error(`${file.name}: ${describeError(error, tTranslation)}`, 10);
         } finally {
           if (task.failed.size > 0 || task.fileFailed) {
             failedFilesRef.current++;
-            if (!failedFileNames.includes(file.name)) failedFileNames.push(file.name);
+            failedFileNames.push(file.name);
           }
           batchTaskRef.current = null;
         }

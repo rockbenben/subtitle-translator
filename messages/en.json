@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} line(s) failed",
     "partialFailureDesc": "Those lines kept their original text, so the file structure is intact. Retry re-sends only them; the rest come from cache.",
     "partialFailureWhy": "Common with free and self-hosted endpoints — usually not a problem with your setup.",
+    "retryKeptEdits": "Your edits were kept where they overlapped with retried translations.",
     "retryFailedLines": "Retry failed lines",
     "viewFailedLines": "View failed lines",
     "failedLinesModalTitle": "{count} failed line(s)",

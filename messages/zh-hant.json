@@ -223,6 +223,7 @@
     "partialFailureTitle": "翻譯失敗 {count} 行",
     "partialFailureDesc": "這些行保留了原文，檔案結構完整。重試只重發它們，其餘走快取。",
     "partialFailureWhy": "免費與自建服務尤其容易碰到，通常不是你的設定問題。",
+    "retryKeptEdits": "重試譯文與校對稿有衝突，已保留你的修改。",
     "retryFailedLines": "重試失敗行",
     "viewFailedLines": "查看失敗行",
     "failedLinesModalTitle": "失敗的 {count} 行",

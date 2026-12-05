@@ -50,6 +50,21 @@ export const estimateZipBytes = (sourceText: string, langCount: number, profile:
  */
 export const zipEntriesBytes = (entries: readonly ZipEntry[]): number => entries.reduce((sum, entry) => sum + new TextEncoder().encode(entry.content).length, 0);
 
+/** 检查预计或实际的未压缩体积。手动导出可静默回退到逐文件下载。 */
+export function checkZipSize(bytes: number, feedback?: {
+  message: Pick<MessageInstance, "warning">;
+  tTranslation: (key: "zipTooLarge", values: { size: number; limit: number }) => string;
+}): boolean {
+  if (bytes <= ZIP_MAX_ESTIMATED_BYTES) return true;
+  if (feedback) {
+    const mib = 1024 * 1024;
+    feedback.message.warning(feedback.tTranslation("zipTooLarge", {
+      size: Math.ceil(bytes / mib), limit: Math.ceil(ZIP_MAX_ESTIMATED_BYTES / mib),
+    }), 10);
+  }
+  return false;
+}
+
 export const buildBatchZip = async (entries: readonly ZipEntry[]): Promise<Blob> => {
   const JSZip = (await lazyImport(() => import("jszip"))).default;
   const zip = new JSZip();

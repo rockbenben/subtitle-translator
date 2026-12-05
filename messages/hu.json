@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} sor sikertelen",
     "partialFailureDesc": "Ezek a sorok megtartották az eredeti szövegüket, így a fájl szerkezete sértetlen marad. Az újrapróbálkozás csak ezeket küldi újra; a többi a gyorsítótárból jön.",
     "partialFailureWhy": "Gyakori az ingyenes és saját üzemeltetésű végpontoknál — általában nem jelent problémát a beállításaidban.",
+    "retryKeptEdits": "Az újrafordított részekkel ütköző helyeken megőriztük a módosításaidat.",
     "retryFailedLines": "Hibás sorok újrapóbálása",
     "viewFailedLines": "Hibás sorok megtekintése",
     "failedLinesModalTitle": "{count} hibás sor",

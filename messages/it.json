@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} riga/righe non riuscite",
     "partialFailureDesc": "Quelle righe conservano il testo originale, quindi la struttura del file è intatta. Riprova: reinvia solo quelle; il resto arriva dalla cache.",
     "partialFailureWhy": "Frequente con servizi gratuiti e self-hosted — di solito non dipende dalla tua configurazione.",
+    "retryKeptEdits": "Le tue modifiche sono state mantenute dove erano in conflitto con la nuova traduzione.",
     "retryFailedLines": "Riprova le righe non riuscite",
     "viewFailedLines": "Visualizza righe non riuscite",
     "failedLinesModalTitle": "{count} riga/righe non riuscite",

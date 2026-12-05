@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count}行の翻訳に失敗しました",
     "partialFailureDesc": "これらの行は原文のまま残っており、ファイル構造は保たれています。再試行は該当行だけを送信し、残りはキャッシュから復元します。",
     "partialFailureWhy": "無料・自前サーバーで起きやすく、たいてい設定の問題ではありません。",
+    "retryKeptEdits": "再翻訳と競合した箇所では、手動での編集内容を保持しました。",
     "retryFailedLines": "失敗した行を再試行",
     "viewFailedLines": "失敗した行を表示",
     "failedLinesModalTitle": "失敗した{count}行",

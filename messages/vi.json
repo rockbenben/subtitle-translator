@@ -223,6 +223,7 @@
     "partialFailureTitle": "{count} dòng dịch thất bại",
     "partialFailureDesc": "Các dòng đó vẫn giữ nguyên văn bản gốc nên cấu trúc tệp còn nguyên vẹn. Thử lại chỉ gửi lại chúng, phần còn lại lấy từ bộ nhớ đệm.",
     "partialFailureWhy": "Hay gặp ở dịch vụ miễn phí và tự dựng — thường không phải do cấu hình của bạn.",
+    "retryKeptEdits": "Các chỉnh sửa của bạn được giữ lại ở những chỗ xung đột với bản dịch lại.",
     "retryFailedLines": "Thử lại dòng lỗi",
     "viewFailedLines": "Xem các dòng thất bại",
     "failedLinesModalTitle": "{count} dòng thất bại",
