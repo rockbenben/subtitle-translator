@@ -2,7 +2,7 @@
 ⚡️ Subtitle Translator
 </h1>
 <p align="center">
-    <em>Blazing-fast batch subtitle translation for 120+ languages — powered by AI</em>
+    <em>Batch-translate subtitles into 130+ languages without touching the timing</em>
 </p>
 
 <p align="center">
@@ -11,111 +11,94 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <a href="https://tools.newzone.top/en/subtitle-translator"><img src="https://img.shields.io/badge/Live%20Demo-subtitle--translator-blue" alt="Live Demo"></a>
 </p>
 
-Paste a subtitle file into a general-purpose translator and two things go wrong: the model rewrites your timecodes, and you're doing it one file at a time. Subtitle Translator strips the timing out locally and sends **only the dialogue** to the engine — the timeline physically cannot be touched — then does a whole season in one drop.
+<p align="center">
+  <a href="https://tools.newzone.top/en/subtitle-translator"><b>▶ Translate subtitles in the browser</b></a> · <a href="https://github.com/rockbenben/subtitle-translator/releases/latest">⬇ Desktop app</a>
+</p>
 
-**Subtitle Translator** is a free, browser-based batch subtitle translation tool for `.srt`, `.ass`, `.vtt`, and `.lrc` files. With chunked compression and parallel processing it hits ~1 second per episode. Batch-upload a whole season at once, connect to 8 traditional translation APIs (DeepL, Google, Azure, DeepLX, Qwen-MT, TranslateGemma, GTX, Edge) or 27 LLM providers and gateways, and translate into 120+ languages — or into several target languages in a single pass, each exported as its own file. Everything runs locally in your browser; subtitle content and API keys never touch a server. A [CLI](#command-line) drives the same engine headlessly when you'd rather script it.
+![Subtitle Translator input area and configuration](./public/img/subtitle-translator-en.webp)
 
-👉 **Try it online**: <https://tools.newzone.top/en/subtitle-translator>
+Paste a subtitle file into a general-purpose translator and two things go wrong: the model rewrites your timecodes, and you can only do one file at a time. Subtitle Translator lifts the timing out locally and sends **only the dialogue** to the engine — the timeline cannot be touched — then takes a whole season in one drop.
 
-![Batch Translation Demo](./public/img/subtitle-translator-en.webp)
+Free, and the web app runs entirely in your browser: parsing, requests and cache stay on your machine, and subtitle text and API keys never reach a server of ours. No account and no key — the built-in free engines translate out of the box.
 
-## Key Features
+## Supported formats
 
-- **Real-Time Translation**: Chunked compression + parallel processing → ~1 second per episode (GTX is slightly slower).
-- **Batch Processing**: Drop hundreds of subtitle files at once (a whole season in one go); each file translates and downloads independently with its original filename, and you get an aggregated success/failure summary (e.g. "Exported (3/5)") when the run finishes.
-- **Multi-Language Output**: Translate into multiple target languages in a single pass — each language is exported as its own file with the language code appended (e.g. `movie.zh.srt`, `movie.fr.srt`).
-- **Format Compatibility**: Auto-detects `.srt`, `.ass`, `.vtt`, and `.lrc`. WebVTT NOTE / STYLE / REGION non-cue blocks are correctly skipped (not translated as dialogue). One-click format conversion (SRT ↔ VTT, SRT/VTT → ASS) during translation.
-- **Bilingual Output**: Insert the translation above or below the original; alignment preserved across formats. For SRT / VTT sources you can also export **ASS** with separate styles for original and translation (Default 70pt white + Secondary 55pt cyan), tweakable in any subtitle editor.
-- **Context-Aware Translation** (LLM only): Sends surrounding lines as context for more coherent dialogue and consistent character voice.
-- **Structural Separation**: Timecodes, cue numbers, ASS headers, and VTT cue IDs are extracted locally — only dialogue text is sent to the engine, so the model can never disrupt your timeline.
-- **Subtitle Extraction**: Strip cues / timing and export clean text (auto-copied to clipboard) for AI summarization, scripts, or content repurposing.
-- **Unlimited Caching** (IndexedDB): All translations cached locally with no browser-storage size limit; refreshing the page doesn't lose translated files.
-- **120+ Languages**: Translate to/from 120+ languages, with source defaulting to Auto-detect.
-- **Multi-Locale UI**: Powered by next-intl, with full UI translation across 18 languages.
-- **Command Line**: `yarn cli` runs the same engine, parsers, and cache from a terminal — see [Command Line](#command-line).
-- **Private by Design**: Fully client-side — subtitle content and API keys stay in your browser; LLM requests go directly from your browser to the API endpoint you configure.
+| Format | What it handles |
+| --- | --- |
+| **.srt** | Standard and variant timecodes (bare seconds, `MM:SS`, 1–3 digit milliseconds, 100+ hours); bilingual as SRT or ASS. |
+| **.ass / .ssa** | Source styles preserved and line-leading position tags like `\an8` restored; bilingual as a second Dialogue line, optionally re-styled. |
+| **.vtt** | NOTE / STYLE / REGION blocks skipped instead of translated; `<c.classname>` and karaoke timestamps handled on VTT→SRT. |
+| **.sbv** | YouTube-style timecodes; bilingual stacks both languages in the same cue. |
+| **.lrc** | Karaoke lines with several time tags; bilingual keeps both languages on one lyric line. |
 
-## Translation APIs
+All six are detected from the file content, and all six support bilingual output.
 
-Supports **8 traditional MT APIs** and **27 LLM providers and gateways**:
+- **Encodings** — UTF-8, UTF-16, GBK and Shift-JIS are detected per file, with a UTF-8 fallback.
+- **Languages** — 130+ source and target languages, source defaulting to auto-detect; the interface is translated into 19.
+- **Platforms** — any current browser, or the desktop build for Windows, macOS and Linux. The "export to folder" picker is Chromium-only; elsewhere files land in your download folder.
 
-### Traditional APIs
+## What it does
 
-| API                  | Quality | Stability | Free Tier                             |
-| -------------------- | ------- | --------- | ------------------------------------- |
-| **DeepL**            | ★★★★★   | ★★★★☆     | 500K chars/month                      |
-| **Google Translate** | ★★★★☆   | ★★★★★     | 500K chars/month                      |
-| **Azure Translate**  | ★★★★☆   | ★★★★★     | 2M chars/month (first 12 months)      |
-| **DeepLX (Free)**    | ★★★★☆   | ★★★☆☆     | Self-host or free public endpoints    |
-| **Qwen-MT**          | ★★★★☆   | ★★★★☆     | Alibaba DashScope quota               |
-| **TranslateGemma**   | ★★★★☆   | ★★★★☆     | Self-host (LM Studio / Ollama / etc.) |
-| **GTX API (Free)**   | ★★★☆☆   | ★★★☆☆     | Free (rate-limited)                   |
-| **Edge API (Free)**  | ★★★★☆   | ★★★☆☆     | Free (rate-limited)                   |
+- **Whole-season batches** — drop hundreds of files; each translates and downloads on its own under its original name, and the run ends with an aggregated success/failure summary.
+- **About a second per episode** — chunked compression plus parallel requests; the free GTX endpoint is a little slower.
+- **Several targets in one pass** — pick multiple target languages and get one file each (`movie.zh.srt`, `movie.fr.srt`).
+- **Timing never reaches the model** — timecodes, cue numbers, ASS headers and VTT cue IDs are stripped locally and re-inserted afterwards, so prompts only have to cover style.
+- **Bilingual subtitles** — translation above or below the original; SRT and VTT sources export to ASS with separate styles per language; native ASS keeps its own styles or gets re-laid out.
+- **ASS style presets** — seven presets (default, dual-tone, cinematic, anime, streaming, boxed, large) plus your own font, size, colours, outline and box.
+- **Line-by-line review** — single-file runs open a side-by-side source/translation view: search, edit one line, reset it, then apply and download.
+- **Glossary** — term pairs per target language, saved as presets and imported or exported as TSV, so names stay consistent across a season.
+- **Live results** — translated lines stream into the result panel during the run, with failed lines flagged for a retry.
+- **History and comparisons** — every tool keeps a local history; the same file and language can be compared across models and runs.
+- **Resumable cache** — each line is cached in IndexedDB, so a refresh, a rate-limit wall or a `Ctrl-C` only costs the part still missing.
+- **Subtitle extraction** — strip cues and timecodes to plain text (copied to the clipboard) for summaries, scripts or an AI proofreading pass.
+- **Command line** — `yarn cli` runs the same engine, parsers and cache in a terminal — see [Command line](#command-line).
 
-GTX and Edge need no configuration at all — they are the zero-setup defaults, and each is the other's fallback.
+## Quick start
 
-### LLM Providers
+1. Open <https://tools.newzone.top/en/subtitle-translator>, or install the [desktop app](https://github.com/rockbenben/subtitle-translator/releases/latest).
+2. Drop in one file, a whole season, or just paste the subtitle text.
+3. Pick the target language(s) and press **Translate**; each file downloads as it finishes, keeping its original name.
 
-**DeepSeek**, **OpenAI**, **Claude**, **Gemini**, **Qwen**, **Moonshot (Kimi)**, **Doubao**, **Xiaomi MiMo**, **Zhipu GLM**, **MiniMax**, **Baidu ERNIE**, **Tencent Hunyuan**, **Mistral**, **xAI (Grok)**, **Perplexity**, **Cohere**, and **YandexGPT**.
+![Bilingual review: source and translation side by side](./public/img/subtitle-translator-en-result.webp)
 
-### Gateways
+Prefer a terminal? `yarn cli` drives the same engine headlessly — see [Command line](#command-line).
 
-**OpenRouter**, **OpenCode Zen**, **Groq**, **SiliconFlow**, **Atlas Cloud**, **GitHub Models**, **Nvidia NIM**, **Azure OpenAI**, **LiteLLM**, plus any **Custom (OpenAI-compatible)** endpoint (Ollama / LM Studio / vLLM / Together AI / Fireworks AI etc.).
+## Translation engines
 
-Providers walled off from browsers by CORS can be routed through an API relay. The built-in relay works out of the box; **API Settings → Relay address** points every relayed provider at your own deployment of the relay Worker instead.
+Nine traditional machine-translation APIs, plus 28 LLM providers and gateways. GTX and Edge need no configuration at all: they are the zero-setup defaults, and each is the other's fallback.
 
-LLM modes give you:
+| API | Quality | Stability | Free tier |
+| --- | --- | --- | --- |
+| **DeepL** | ★★★★★ | ★★★★☆ | 500K chars/month |
+| **Google Translate** | ★★★★☆ | ★★★★★ | 500K chars/month |
+| **Azure Translate** | ★★★★☆ | ★★★★★ | 2M chars/month (first 12 months) |
+| **DeepLX (Free)** | ★★★★☆ | ★★★☆☆ | Self-host or free public endpoints |
+| **Qwen-MT** | ★★★★☆ | ★★★★☆ | Alibaba DashScope quota |
+| **TranslateGemma** | ★★★★☆ | ★★★★☆ | Self-host (LM Studio / Ollama / etc.) |
+| **MiLMMT** | ★★★★☆ | ★★★★☆ | Self-host (LM Studio / llama.cpp / koboldcpp) |
+| **GTX API (Free)** | ★★★☆☆ | ★★★☆☆ | Free (rate-limited) |
+| **Edge API (Free)** | ★★★★☆ | ★★★☆☆ | Free (rate-limited) |
 
-- **Best for**: literary works, technical talks, multilingual dialogue
-- **Customization**: configure system / user prompts for a specific translation style
-- **Temperature Control**: adjust AI creativity (0–1 scale)
-- **Thinking Mode**: per-provider toggle for reasoning-capable models
+**LLM providers**: DeepSeek, OpenAI, Claude, Gemini, Qwen, Kimi (Moonshot), Doubao (Volcengine), Xiaomi MiMo, Zhipu GLM, MiniMax, StepFun, Baidu ERNIE (Qianfan), Mistral, xAI (Grok), Cohere, YandexGPT, Volcengine Coding Plan, Alibaba Bailian Token Plan.
 
-## Context-Aware Translation (LLM only)
+**Gateways**: OpenRouter, OpenCode Console, OpenCode Go, TokenHub (Tencent), Groq, Cerebras, SiliconFlow, Nvidia NIM and Azure OpenAI — plus **Custom (OpenAI-compatible)** for Ollama, LM Studio, llama.cpp, LiteLLM or any other endpoint that speaks the OpenAI shape.
 
-LLM modes can send surrounding lines as context for each batch, improving dialogue coherence and character-voice consistency.
+LLM modes add editable system and user prompts, a temperature dial and per-provider thinking effort. Context mode sends surrounding lines with each batch: **concurrent lines** (default 20) and **context lines** (default 50) trade rate limits for coherence.
 
-- **Concurrent Lines**: max lines translated in parallel (default 20). Too high triggers rate limits.
-- **Context Lines**: lines included per batch as context (default 50). Higher = better coherence but more tokens.
+**Which engine?** Machine translation is cheap or free but reads flat. LLMs bill per token and produce far more natural dialogue — DeepSeek is the value pick for whole seasons, Claude and GPT the most natural, Gemini's large context handles book-length subtitles.
 
-⚠️ **Tip**: Models under 70B parameters may produce misaligned output. Mainstream online large models (Claude, GPT, DeepSeek, Gemini) are recommended for context mode.
+**CORS** — providers that refuse browser requests are routed through the built-in relay; point **API settings → Relay address** at your own relay Worker to use that instead.
 
-## Subtitle Format Support
+## Limitations
 
-| Format   | Auto-detect | Bilingual | Notes                                                                        |
-| -------- | ----------- | --------- | ---------------------------------------------------------------------------- |
-| **.srt** | ✅          | ✅        | 1–3 digit milliseconds, 100+ hour timestamps                                 |
-| **.ass** | ✅          | ✅        | Line-leading position tags (e.g. `\an8`) auto-restored; complex inline effect tags simplified |
-| **.vtt** | ✅          | ✅        | NOTE / STYLE / REGION blocks correctly skipped; inline `<c.classname>` and karaoke timestamps handled on VTT→SRT |
-| **.lrc** | ✅          | ✅        | Karaoke lines with multiple time tags handled correctly                      |
+- Models under ~70B, and small local models, can drop or misalign lines in context mode; mainstream large models (Claude, GPT, DeepSeek, Gemini) are the safe choice.
+- Format conversion needs a real translation pass — identical source and target languages are rejected, so SRT → ASS means translating too.
+- Providers that block browser requests only work through the relay.
+- The "export to folder" picker is Chromium-only.
 
-- **Automatic Encoding Detection**: jschardet auto-detects UTF-8 / UTF-16 / GBK / Shift-JIS, avoiding garbled output (falls back to UTF-8 if detection fails).
-- **Filename Preservation**: Exported files inherit the original name; multi-language output appends a language code suffix.
-- **Format Conversion**: Convert SRT ↔ VTT and SRT/VTT → ASS during translation — no separate converter needed (identical source/target languages are blocked, so conversion requires a translation pass).
-
-## Translation Modes
-
-- **Batch Mode (default)**: drop hundreds of files (a whole season) at once; each file translates independently and auto-downloads, with an aggregated success/failure summary.
-- **Single-File Mode**: instant preview; uploading a new file replaces the current one.
-
-## FAQ
-
-**Which formats are supported?** SRT, ASS, VTT, and LRC. SRT/VTT suit YouTube and HTML5 players; ASS suits Aegisub / anime fansubs (position tags like `\an8` auto-restored); LRC suits music lyrics.
-
-**Machine translation or LLM?** Machine translation (Google, DeepL, Azure, Qwen-MT) is cheap or free but reads flat. LLMs bill per token but produce far more natural dialogue — DeepSeek is the value pick for whole-season batches, Claude Sonnet / GPT give the most natural dialogue, and Gemini's large context handles book-length subtitles.
-
-**How do I keep names and proper nouns consistent?** Add a glossary in the System Prompt (e.g. "Keep verbatim: iPhone, OpenAI, John Smith") on any LLM engine; all episodes share the same context, so terminology stays consistent across a season.
-
-**Do I need "preserve timecodes / line numbers" prompts?** No. Timecodes, cue numbers, and headers are extracted locally and re-inserted after translation — the model never sees them. Keep your prompt focused on style, glossary, and tone.
-
-**Is it private?** Yes. Everything runs client-side: subtitle parsing, translation requests, and caching all happen in your browser. API keys are stored only in local browser storage, and LLM requests go directly from your browser to your configured endpoint.
-
-See the [full FAQ in the docs](https://docs.newzone.top/en/guide/translation/subtitle-translator/) for more.
-
-## Command Line
+## Command line
 
 `yarn cli` translates files headlessly over the **same** engine as the web app — same parsers, same retry and rate-limit handling, same cache keys. Configure the service once in the browser, hit **Export settings**, and hand the JSON to the CLI; nothing has to be re-entered.
 
@@ -137,30 +120,31 @@ yarn cli -i movie.vtt -t de -m deepseek --api-key sk-xxx
 
 Output lands beside the input (or in `-o <dir>`) as `movie.zh.srt`. Bilingual runs add `.bilingual` before the extension, and for `.srt` / `.vtt` sources they default to ASS with separate styles per line — `movie.zh.bilingual.ass`. Pass `--bilingual-format srt` to stay in SRT.
 
-| Option                                                        | Meaning |
-| ------------------------------------------------------------- | --- |
-| `-i, --input <file>`                                          | Input file. Repeatable. |
-| `-t, --to <lang>`                                             | Target language. Repeatable. Default `zh`. |
-| `-f, --from <lang>`                                           | Source language. Default `auto`. |
-| `-m, --method <id>`                                           | Service id. Default `gtxFreeAPI`; `--list-methods` prints them all. |
-| `-s, --settings <file>`                                       | Settings JSON exported from the web UI (keys, prompts, glossary, retry…). |
-| `-o, --out-dir <dir>`                                         | Output directory. Default: next to each input. |
-| `--api-key` · `--url` · `--model`                             | One-off overrides for the chosen service. |
-| `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | Bilingual output. |
-| `--ass-rebuild`                                               | Native ASS bilingual output: rebuild with the `--ass-style-preset` style instead of keeping source styles (same as the web UI's "re-layout"). |
-| `--ass-style-preset <preset>`                                 | Style preset for generated bilingual ASS output: `default`, `bilingual`, `cinematic`, `anime`, `streaming`, `boxed`, `large`. Applies to SRT/VTT→ASS and native ASS with `--ass-rebuild`. Default `default`. |
-| `--no-context`                                                | Turn off context-aware LLM batching (on by default for subtitles). |
-| `--no-cache` · `--cache-file <file>`                          | Cache control. Default `~/.translate-cli-cache.json`. |
-| `--relay` · `--no-relay`                                      | Route through the API relay. Off by default — Node has no CORS to work around. |
-| `--format <fmt>`                                              | Force a format instead of inferring it from the extension. |
+| Option | Meaning |
+| --- | --- |
+| `-i, --input <file>` | Input file. Repeatable. |
+| `-t, --to <lang>` | Target language. Repeatable. Default `zh`. |
+| `-f, --from <lang>` | Source language. Default `auto`. |
+| `-m, --method <id>` | Service id. Default `gtxFreeAPI`; `--list-methods` prints them all. |
+| `-s, --settings <file>` | Settings JSON exported from the web UI (keys, prompts, glossary, retry…). |
+| `-o, --out-dir <dir>` | Output directory. Default: next to each input. |
+| `--api-key` · `--url` · `--model` | One-off overrides for the chosen service. |
+| `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | Bilingual output and its order. |
+| `--ass-rebuild` | Native ASS bilingual output: rebuild with the `--ass-style-preset` style instead of keeping source styles (same as the web UI's "re-layout"). |
+| `--ass-style-preset <preset>` | Style preset for generated bilingual ASS: `default`, `bilingual`, `cinematic`, `anime`, `streaming`, `boxed`, `large`. Default `default`. |
+| `--no-ass-auto-wrap` | Turn off width-aware line wrapping in bilingual ASS output (on by default). |
+| `--no-context` | Turn off context-aware LLM batching (on by default for subtitles). |
+| `--no-cache` · `--cache-file <file>` | Cache control. Default `~/.translate-cli-cache.json`. |
+| `--relay` · `--no-relay` | Route through the API relay. Off by default — Node has no CORS to work around. |
+| `--format <fmt>` | Force a format instead of inferring it from the extension. |
 
-Subtitles are not the only input: the same command handles Markdown (`.md`, `.markdown`, `.mdx` — code blocks, links and LaTeX protected by default) and JSON locale files (`.json` — keys untouched, values translated). `yarn cli --list-formats` prints the mapping, `yarn cli --help` the full option list including the Markdown-specific flags.
+Subtitles are not the only input: the same command handles Markdown (`.md` and `.markdown` — code blocks, links and LaTeX protected by default) and JSON locale files (`.json` — keys untouched, values translated). `yarn cli --list-formats` prints the mapping, `yarn cli --help` the full option list including the Markdown-specific flags.
 
 Runs are resumable: every translated line is cached, so re-running after a `Ctrl-C`, a rate-limit wall, or a handful of failed lines only pays for what is still missing.
 
 Exit codes: `0` everything translated · `1` finished but some lines soft-failed (kept as source text in the output) or a file failed · `2` bad invocation · `130` cancelled.
 
-## Run It Yourself
+## Run it yourself
 
 Node.js >= 24 and Yarn (or npm / pnpm).
 
@@ -173,11 +157,11 @@ yarn dev        # http://localhost:3000
 yarn build      # production build
 ```
 
-## Documentation & Deployment
+For containers, `docker build -t subtitle-translator .` produces an image that serves on port 3000.
 
-For detailed configuration, API setup, and self-hosting instructions, see the **[Official Documentation](https://docs.newzone.top/en/guide/translation/subtitle-translator/)**.
+## Documentation
 
-**Quick Deployment**: [Deploy Guide](https://docs.newzone.top/en/guide/translation/subtitle-translator/deploy.html)
+Configuration, [API setup](https://docs.newzone.top/en/guide/translation/api.html) and self-hosting live in the [official documentation](https://docs.newzone.top/en/guide/translation/subtitle-translator/), with a [deploy guide](https://docs.newzone.top/en/guide/translation/subtitle-translator/deploy.html) and [answers to the usual questions](https://docs.newzone.top/en/guide/translation/faq.html).
 
 ## Contributing
 

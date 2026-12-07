@@ -2,7 +2,7 @@
 ⚡️ Subtitle Translator
 </h1>
 <p align="center">
-    <em>AI 驱动的批量字幕翻译，支持 120+ 种语言，秒级完成</em>
+    <em>批量翻译整季字幕，时间轴碰不到，支持 130+ 种语言</em>
 </p>
 
 <p align="center">
@@ -11,109 +11,92 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <a href="https://tools.newzone.top/zh/subtitle-translator"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-subtitle--translator-blue" alt="在线体验"></a>
 </p>
 
-把字幕文件丢进通用翻译器，会遇到两件麻烦：模型顺手改掉你的时间码，而且只能一个文件一个文件来。字幕翻译器在本地把时间轴剥离，**只把台词发给引擎**——时间线从物理上就碰不到——然后一次拖进整季。
+<p align="center">
+  <a href="https://tools.newzone.top/zh/subtitle-translator"><b>▶ 在浏览器里翻译字幕</b></a> · <a href="https://github.com/rockbenben/subtitle-translator/releases/latest">⬇ 桌面版</a>
+</p>
 
-**Subtitle Translator** 是一款免费、纯浏览器运行的批量字幕翻译工具，支持 `.srt`、`.ass`、`.vtt`、`.lrc` 等格式。通过分块压缩 + 并行处理，可达到 1 集电视剧 ≈ 1 秒的翻译速度。可一次性批量上传整季字幕，接入 8 种传统翻译 API（DeepL、Google、Azure、DeepLX、Qwen-MT、TranslateGemma、GTX、Edge）和 27 种 LLM 与网关，覆盖 120+ 种语言——还能一次翻译成多种目标语言，每种语言各导出为独立文件。全程在浏览器本地完成，字幕内容与 API Key 不经过服务器。想脚本化批处理，还有一个共用同一套引擎的[命令行工具](#命令行)。
+![字幕翻译器的输入区与配置项](./public/img/subtitle-translator-zh.webp)
 
-👉 **在线体验**：<https://tools.newzone.top/zh/subtitle-translator>
+把字幕文件丢进通用翻译器，会遇到两件麻烦：模型顺手改掉你的时间码，而且只能一个文件一个文件来。字幕翻译器在本地剥离时间轴，**只把台词发给引擎**——时间线碰不到——然后一次拖进整季。
 
-![批量翻译演示](./public/img/subtitle-translator-zh.webp)
+免费，网页版全程在浏览器里跑：解析、请求和缓存都留在本机，字幕内容和 API Key 不会流到我们的服务器。不用注册，也不用配 Key——内置的免费引擎开箱即用。
 
-## 核心特性
+## 支持格式
 
-- **秒级翻译**：分块压缩 + 并行处理，达到 1 秒翻译一集电视剧（GTX 接口稍慢）。
-- **批量处理**：一次性拖入上百份字幕文件（整季剧集一次搞定），每个文件独立翻译、以原文件名自动下载，结束时汇总成功 / 失败统计（如"已导出 (3/5)"）。
-- **多语言输出**：一次可翻译成多种目标语言——每种语言各导出为独立文件，并自动追加语言代码（如 `movie.zh.srt`、`movie.fr.srt`）。
-- **格式兼容**：自动识别 `.srt`、`.ass`、`.vtt`、`.lrc`。WebVTT 的 NOTE / STYLE / REGION 非 cue 块会被正确跳过（不当作对白翻译）。翻译过程中支持一键格式互转（SRT ↔ VTT、SRT/VTT → ASS）。
-- **双语字幕**：译文可插入原字幕上方或下方，对齐保留。SRT / VTT 源还可导出 **ASS**，原文与译文分别走 Default / Secondary 样式（默认 70pt 白色 + 55pt 青色），可在字幕编辑器里独立调整。
-- **上下文关联翻译**（仅 LLM）：每批携带前后文，对话更连贯，角色语气更稳定。
-- **结构化分离**：时间轴、序号、ASS 头、VTT cue id 在本地剥离，只把对白文本发给引擎，模型无法弄乱时间轴。
-- **字幕提取**：剥离 cue / 时间码，导出纯文本（自动复制到剪贴板）用于 AI 总结、剧本回填或二次创作。
-- **无上限缓存**（IndexedDB）：所有翻译结果本地缓存，无浏览器存储容量限制，刷新页面已译文件不丢失。
-- **120+ 种语言**：支持 120+ 种语言互译，源语言默认 Auto 自动检测。
-- **多语言界面**：基于 next-intl，支持 18 种界面语言。
-- **命令行**：`yarn cli` 在终端跑同一套引擎、解析器与缓存，详见[命令行](#命令行)。
-- **隐私优先**：完全前端处理——字幕内容与 API Key 仅保存在浏览器；LLM 请求直接从浏览器发往你配置的 API 端点。
+| 格式 | 处理能力 |
+| --- | --- |
+| **.srt** | 标准时间码与各种真实变体（裸秒数、`MM:SS`、1–3 位毫秒、100+ 小时）；双语导出为 SRT 或 ASS。 |
+| **.ass / .ssa** | 源样式保留，行首位置标签（如 `\an8`）译后还原；双语为第二条 Dialogue 行，也可按预设重新排版。 |
+| **.vtt** | NOTE / STYLE / REGION 块跳过不译；VTT→SRT 时处理 `<c.classname>` 与卡拉 OK 时间戳。 |
+| **.sbv** | YouTube 风格时间码；双语在同一条 cue 里叠两行。 |
+| **.lrc** | 一行带多个时间标签的卡拉 OK 行；双语留在同一行歌词里。 |
 
-## 翻译接口
+六种格式都按文件内容自动识别，都支持双语输出。
 
-支持 **8 种传统翻译 API** 和 **27 种 LLM 与网关**：
+- **编码**：UTF-8、UTF-16、GBK、Shift-JIS 按文件自动识别，识别失败回退 UTF-8。
+- **语言**：130+ 种源语言与目标语言，源语言默认自动检测；界面本身支持 19 种语言。
+- **平台**：任意主流浏览器，或 Windows、macOS、Linux 的桌面版。「导出到文件夹」只在 Chromium 内核可用，其他浏览器落在下载目录。
 
-### 传统翻译 API
+## 能做什么
 
-| API 类型             | 翻译质量 | 稳定性 | 免费额度                        |
-| -------------------- | -------- | ------ | ------------------------------- |
-| **DeepL**            | ★★★★★    | ★★★★☆  | 每月 50 万字符                  |
-| **Google Translate** | ★★★★☆    | ★★★★★  | 每月 50 万字符                  |
-| **Azure Translate**  | ★★★★☆    | ★★★★★  | **前 12 个月** 每月 200 万字符  |
-| **DeepLX（免费）**   | ★★★★☆    | ★★★☆☆  | 自部署或公共免费节点            |
-| **Qwen-MT**          | ★★★★☆    | ★★★★☆  | 阿里云百炼（DashScope）配额     |
-| **TranslateGemma**   | ★★★★☆    | ★★★★☆  | 自部署（LM Studio / Ollama 等） |
-| **GTX API（免费）**  | ★★★☆☆    | ★★★☆☆  | 免费（有频率限制）              |
-| **Edge API（免费）** | ★★★★☆    | ★★★☆☆  | 免费（有频率限制）              |
+- **整季批量**：一次拖入上百份文件，每份独立翻译、以原文件名下载，跑完汇总成功 / 失败。
+- **一集约一秒**：分块压缩 + 并行请求；免费 GTX 接口稍慢一点。
+- **一次多语**：勾选多个目标语言，每种各出一份文件（`movie.zh.srt`、`movie.fr.srt`）。
+- **时间轴不经过模型**：时间码、序号、ASS 头、VTT cue id 在本地剥离、译完回填，提示词只管风格。
+- **双语字幕**：译文插在原文上方或下方；SRT / VTT 源可导出为原文、译文分样式的 ASS；原生 ASS 可沿用源样式，也可重新排版。
+- **ASS 样式预设**：七款预设（默认、双色、电影、番剧、流媒体、底框、大字号），字体、字号、颜色、描边与底框都能改。
+- **逐行校对**：单文件结果可切到左右对照视图——搜索、改一行、还原，改完应用并下载。
+- **术语表**：按目标语言维护词条，可存为预设、导入导出 TSV，整季译名保持一致。
+- **实时结果**：翻译过程中逐行滚出译文，失败行单独标出、可重试。
+- **历史与对比**：每个工具各有本地历史，同一文件同一语言可跨模型、跨批次对比。
+- **可续跑缓存**：每一行都进 IndexedDB，刷新页面、撞上限流或 `Ctrl-C` 之后，只为还缺的那部分付费。
+- **字幕提取**：剥离 cue 与时间码，导出纯文本（自动进剪贴板），用于总结、剧本或让 AI 再校对。
+- **命令行**：`yarn cli` 在终端跑同一套引擎、解析器与缓存，见[命令行](#命令行)。
 
-GTX 与 Edge 完全免配置，是开箱即用的默认项，且互为备胎。
+## 快速开始
 
-### AI 大模型
+1. 打开 <https://tools.newzone.top/zh/subtitle-translator>，或安装[桌面版](https://github.com/rockbenben/subtitle-translator/releases/latest)。
+2. 拖入一份字幕、整季文件，或者直接粘贴字幕文本。
+3. 选好目标语言，点「翻译」；每份译完就按原文件名下载。
 
-**DeepSeek**、**OpenAI**、**Claude**、**Gemini**、**Qwen**、**Moonshot (Kimi)**、**Doubao 豆包**、**Xiaomi MiMo**、**Zhipu GLM**、**MiniMax**、**Baidu ERNIE 文心**、**Tencent Hunyuan 混元**、**Mistral**、**xAI (Grok)**、**Perplexity**、**Cohere**、**YandexGPT**。
+![双语对照校对：原文与译文并排](./public/img/subtitle-translator-zh-result.webp)
 
-### 聚合网关
+习惯终端？`yarn cli` 跑的是同一套引擎，见[命令行](#命令行)。
 
-**OpenRouter**、**OpenCode Zen**、**Groq**、**SiliconFlow**、**Atlas Cloud**、**GitHub Models**、**Nvidia NIM**、**Azure OpenAI**、**LiteLLM**，以及任意 **Custom (OpenAI-compatible)** 端点（Ollama / LM Studio / vLLM / Together AI / Fireworks AI 等）。
+## 翻译引擎
 
-被 CORS 挡住浏览器直连的服务可走 API 中转。内置中转开箱即用；**API 设置 → 中转地址** 可把所有开了中转的服务一次性指向你自建的那份中转 Worker。
+9 种传统翻译 API，另有 28 种 LLM 与网关。GTX 与 Edge 完全免配置，是开箱即用的默认项，且互为备胎。
 
-LLM 模式提供：
+| API 类型 | 翻译质量 | 稳定性 | 免费额度 |
+| --- | --- | --- | --- |
+| **DeepL** | ★★★★★ | ★★★★☆ | 每月 50 万字符 |
+| **Google Translate** | ★★★★☆ | ★★★★★ | 每月 50 万字符 |
+| **Azure Translate** | ★★★★☆ | ★★★★★ | 前 12 个月每月 200 万字符 |
+| **DeepLX（免费）** | ★★★★☆ | ★★★☆☆ | 自部署或公共免费节点 |
+| **Qwen-MT** | ★★★★☆ | ★★★★☆ | 阿里云百炼（DashScope）配额 |
+| **TranslateGemma** | ★★★★☆ | ★★★★☆ | 自部署（LM Studio / Ollama 等） |
+| **MiLMMT** | ★★★★☆ | ★★★★☆ | 自部署（LM Studio / llama.cpp / koboldcpp） |
+| **GTX API（免费）** | ★★★☆☆ | ★★★☆☆ | 免费（有频率限制） |
+| **Edge API（免费）** | ★★★★☆ | ★★★☆☆ | 免费（有频率限制） |
 
-- **适用场景**：文学作品、技术演讲、多语言对话
-- **可定制**：支持配置 system / user prompt，定制翻译风格
-- **温度控制**：调节 AI 创造性（0–1）
-- **思考模式**：对推理类模型，可按 provider 单独开关
+**大模型**：DeepSeek、OpenAI、Claude、Gemini、Qwen、Kimi（Moonshot）、Doubao 豆包（Volcengine）、Xiaomi MiMo、Zhipu GLM、MiniMax、StepFun 阶跃星辰、Baidu ERNIE 文心（千帆）、Mistral、xAI（Grok）、Cohere、YandexGPT、Volcengine Coding Plan、阿里云百炼 Token Plan。
 
-## 上下文关联翻译（仅 LLM）
+**网关**：OpenRouter、OpenCode Console、OpenCode Go、TokenHub（腾讯）、Groq、Cerebras、SiliconFlow、Nvidia NIM、Azure OpenAI，以及 **Custom（OpenAI 兼容）**——Ollama、LM Studio、llama.cpp、LiteLLM 或任何 OpenAI 形状的端点。
 
-LLM 模式可在每一批请求里携带前后文，提升对话连贯性和角色语气一致性。
+大模型模式另外提供可改的 system / user 提示词、温度调节和按 provider 单独的思考强度。上下文模式会给每批请求带上前后文：**并发行数**（默认 20）与**上下文行数**（默认 50），在限流和连贯性之间取舍。
 
-- **并发行数**：同时翻译的最大行数（默认 20）。过高可能触发速率限制。
-- **上下文行数**：每批携带的上下文行数（默认 50）。值越大连贯性越好，但 token 消耗也越多。
+**用哪个？** 机器翻译便宜甚至免费，但对白语感平庸。大模型按 token 计费，译文明显更自然——整季大批量首选 DeepSeek，口语化质量首选 Claude 与 GPT，超长字幕用 Gemini 的大上下文。
 
-⚠️ **提示**：70B 以下或本地小模型容易输出错位文本，上下文模式建议使用主流在线大模型（Claude、GPT、DeepSeek、Gemini 等）。
+**CORS**：被浏览器直连挡住的服务走内置中转；在 **API 设置 → 中转地址** 填你自己部署的中转 Worker，就改走那一份。
 
-## 字幕格式支持
+## 限制
 
-| 格式     | 自动识别 | 双语 | 备注                                                                |
-| -------- | -------- | ---- | ------------------------------------------------------------------- |
-| **.srt** | ✅       | ✅   | 1–3 位毫秒、100+ 小时时间戳                                         |
-| **.ass** | ✅       | ✅   | 行首位置标签（如 `\an8`）翻译后自动还原；复杂内联特效标签会被简化       |
-| **.vtt** | ✅       | ✅   | NOTE / STYLE / REGION 块正确跳过；VTT→SRT 自动处理 `<c.classname>` 与卡拉 OK 时间戳 |
-| **.lrc** | ✅       | ✅   | 正确处理多时间标签的卡拉 OK 行                                      |
-
-- **自动编码检测**：jschardet 自动识别 UTF-8 / UTF-16 / GBK / Shift-JIS，避免乱码（识别失败回退 UTF-8）。
-- **文件名保留**：导出文件继承原文件名，多语言输出额外追加语言代码后缀。
-- **格式转换**：翻译过程中即可完成 SRT ↔ VTT、SRT/VTT → ASS 互转，无需单独转换器（源语言与目标语言相同会被禁止，故转换需绑定一次实际翻译）。
-
-## 翻译模式
-
-- **批量模式**（默认）：一次性拖入上百文件（整季剧集），每个文件独立翻译并自动下载，结束时汇总成功 / 失败统计。
-- **单文件模式**：快速预览，新上传的文件替换当前文件。
-
-## 常见问题
-
-**支持哪些格式？** SRT、ASS、VTT、LRC。SRT/VTT 适配 YouTube、B 站、HTML5 播放器；ASS 适配 Aegisub 与动漫字幕组（行首位置标签如 `\an8` 自动还原）；LRC 适配音乐歌词。
-
-**用机器翻译还是 AI 大模型？** 机器翻译（Google、DeepL、Azure、Qwen-MT）便宜或免费但对白语感平庸；大模型按 token 计费但译文明显更自然——性价比首选 DeepSeek（整季大批量适用），口语化质量首选 Claude Sonnet / GPT，超长字幕用 Gemini 的大上下文。
-
-**人名、专有名词怎么保持一致？** 在任意大模型引擎的「系统提示词」里写一份术语保留表（如「保持原文：iPhone、OpenAI、John Smith」），整季共享同一上下文，全季译名一致。
-
-**要加「保留时间轴 / 序号」之类的提示词吗？** 不需要。时间轴、序号、头信息都在本地剥离、译完回填，模型从头到尾看不到，提示词只写翻译风格、术语表与语气即可。
-
-**隐私安全吗？** 安全。全程前端运行：字幕解析、翻译请求、缓存都在浏览器内完成；API Key 仅保存在本地浏览器，LLM 请求直接从浏览器发往你配置的端点。
-
-更多说明见 [官方文档完整 FAQ](https://docs.newzone.top/guide/translation/subtitle-translator/)。
+- 70B 以下的模型和本地小模型在上下文模式下容易丢行或错位；稳妥起见用主流在线大模型（Claude、GPT、DeepSeek、Gemini）。
+- 格式转换需要真的跑一次翻译——源语言与目标语言相同会被拒绝，所以 SRT → ASS 也等于翻一遍。
+- 挡住浏览器请求的服务只能走中转。
+- 「导出到文件夹」只在 Chromium 内核可用。
 
 ## 命令行
 
@@ -137,24 +120,25 @@ yarn cli -i movie.vtt -t de -m deepseek --api-key sk-xxx
 
 产物默认写在输入文件旁边（或 `-o <dir>`），命名为 `movie.zh.srt`。双语会在扩展名前追加 `.bilingual`；`.srt` / `.vtt` 源的双语默认导出为原文、译文分样式的 ASS（`movie.zh.bilingual.ass`），加 `--bilingual-format srt` 可保持 SRT。
 
-| 选项                                                          | 说明 |
-| ------------------------------------------------------------- | --- |
-| `-i, --input <file>`                                           | 输入文件，可重复 |
-| `-t, --to <lang>`                                              | 目标语言，可重复，默认 `zh` |
-| `-f, --from <lang>`                                            | 源语言，默认 `auto` |
-| `-m, --method <id>`                                            | 翻译服务，默认 `gtxFreeAPI`；`--list-methods` 列出全部 |
-| `-s, --settings <file>`                                        | 网页端导出的设置 JSON（密钥、提示词、术语表、重试参数等） |
-| `-o, --out-dir <dir>`                                          | 输出目录，默认与输入同目录 |
-| `--api-key` · `--url` · `--model`                              | 针对当前服务的临时覆盖 |
-| `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | 双语输出 |
-| `--ass-rebuild`                                                | 原生 ASS 双语改用 `--ass-style-preset` 指定的样式重新排版，而非沿用源样式（等同网页端「重新排版」） |
-| `--ass-style-preset <preset>`                                  | 生成双语 ASS 时使用的样式预设：`default`、`bilingual`、`cinematic`、`anime`、`streaming`、`boxed`、`large`。作用于 SRT/VTT→ASS，以及原生 ASS 配 `--ass-rebuild`。默认 `default` |
-| `--no-context`                                                 | 关闭上下文关联批处理（字幕默认开启） |
-| `--no-cache` · `--cache-file <file>`                           | 缓存控制，默认 `~/.translate-cli-cache.json` |
-| `--relay` · `--no-relay`                                       | 是否走 API 中转。默认关闭——Node 端没有 CORS 需要绕 |
-| `--format <fmt>`                                               | 强制指定格式，不按扩展名推断 |
+| 选项 | 说明 |
+| --- | --- |
+| `-i, --input <file>` | 输入文件，可重复 |
+| `-t, --to <lang>` | 目标语言，可重复，默认 `zh` |
+| `-f, --from <lang>` | 源语言，默认 `auto` |
+| `-m, --method <id>` | 翻译服务，默认 `gtxFreeAPI`；`--list-methods` 列出全部 |
+| `-s, --settings <file>` | 网页端导出的设置 JSON（密钥、提示词、术语表、重试参数等） |
+| `-o, --out-dir <dir>` | 输出目录，默认与输入同目录 |
+| `--api-key` · `--url` · `--model` | 针对当前服务的临时覆盖 |
+| `--bilingual` · `--original-first` · `--bilingual-format <ass\|srt>` | 双语输出与原文 / 译文顺序 |
+| `--ass-rebuild` | 原生 ASS 双语改用 `--ass-style-preset` 指定的样式重新排版，而非沿用源样式（等同网页端「重新排版」） |
+| `--ass-style-preset <preset>` | 生成双语 ASS 时使用的样式预设：`default`、`bilingual`、`cinematic`、`anime`、`streaming`、`boxed`、`large`。默认 `default` |
+| `--no-ass-auto-wrap` | 关闭双语 ASS 的按宽度折行（默认开启） |
+| `--no-context` | 关闭上下文关联批处理（字幕默认开启） |
+| `--no-cache` · `--cache-file <file>` | 缓存控制，默认 `~/.translate-cli-cache.json` |
+| `--relay` · `--no-relay` | 是否走 API 中转。默认关闭——Node 端没有 CORS 需要绕 |
+| `--format <fmt>` | 强制指定格式，不按扩展名推断 |
 
-不止字幕：同一条命令也处理 Markdown（`.md`、`.markdown`、`.mdx`，默认保护代码块、链接与 LaTeX）和 JSON 多语言文件（`.json`，只译值不动键）。`yarn cli --list-formats` 查看格式映射，`yarn cli --help` 查看完整选项（含 Markdown 专属开关）。
+不止字幕：同一条命令也处理 Markdown（`.md` 与 `.markdown`，默认保护代码块、链接与 LaTeX）和 JSON 多语言文件（`.json`，只译值不动键）。`yarn cli --list-formats` 查看格式映射，`yarn cli --help` 查看完整选项（含 Markdown 专属开关）。
 
 翻译可续跑：每一行译文都进缓存，`Ctrl-C` 中断、撞上限流、或只有少数几行失败后再跑一次，只会为还缺的那部分付费。
 
@@ -173,11 +157,11 @@ yarn dev        # http://localhost:3000
 yarn build      # 构建生产版本
 ```
 
-## 文档与部署
+要用容器的话，`docker build -t subtitle-translator .` 构建出的镜像在 3000 端口提供服务。
 
-详细配置、API 设置和自托管说明，请参阅 **[官方文档](https://docs.newzone.top/guide/translation/subtitle-translator/)**。
+## 文档
 
-**快速部署**：[部署指南](https://docs.newzone.top/guide/translation/subtitle-translator/deploy.html)
+配置、[API 设置](https://docs.newzone.top/guide/translation/api.html) 与自托管见[官方文档](https://docs.newzone.top/guide/translation/subtitle-translator/)，另有[部署指南](https://docs.newzone.top/guide/translation/subtitle-translator/deploy.html)与[常见问题](https://docs.newzone.top/guide/translation/faq.html)。
 
 ## 参与贡献
 
