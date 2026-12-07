@@ -22,6 +22,7 @@ const PAGE_SIZE = 50;
 const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const t = useTranslations("TranslationGlossary");
   const tCommon = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const { message } = App.useApp();
   const isMobile = useIsMobile();
   const exportFile = useFileExport();
@@ -264,7 +265,7 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
               <div className={styles.toolbarRow}>
                 <div className={styles.langGroup}>
                   <span id="glossary-lang-label" className={styles.langLabel}>
-                    {tCommon("targetLanguage")}
+                    {tTranslation("targetLanguage")}
                   </span>
                   <Select
                     aria-labelledby="glossary-lang-label"
@@ -300,7 +301,7 @@ const GlossaryDrawer = ({ open, onClose }: { open: boolean; onClose: () => void 
                       disabled={allTerms.length === 0}>
                       {/* The split button's toggle half has no text of its own, so without a
                           label its only accessible name was antd's English glyph name ("down"). */}
-                      <Button icon={<DownOutlined aria-hidden />} aria-label={tCommon("exportOptions")} />
+                      <Button icon={<DownOutlined aria-hidden />} aria-label={tTranslation("exportOptions")} />
                     </Dropdown>
                   </Space.Compact>
                 </div>

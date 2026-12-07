@@ -158,6 +158,10 @@ export const generateCacheKey = (text: string, cacheSuffix: string): string => {
   // 键不再唯一区分 "a\ud83db" 与 "a�b"(两者上游产出一致,碰撞无害)。
   const safe = text.isWellFormed() ? text : text.toWellFormed();
   const encoded = safe.length <= 32 ? encodeURIComponent(safe) : null;
-  const key = encoded && encoded.length <= 50 ? encoded : SparkMD5.hash(safe);
-  return `${CACHE_PREFIX}${key}_${cacheSuffix}`;
+  if (encoded && encoded.length <= 50) {
+    // Only a literal 32-digit digest could have shared its old key with a long source.
+    const prefix = /^[0-9a-f]{32}$/.test(encoded) ? "ts_" : CACHE_PREFIX;
+    return `${prefix}${encoded}_${cacheSuffix}`;
+  }
+  return `th_${SparkMD5.hash(safe)}_${cacheSuffix}`;
 };

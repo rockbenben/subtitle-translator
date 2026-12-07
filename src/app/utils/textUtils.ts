@@ -1,3 +1,5 @@
+import { inspectJsonNumbers } from "./jsonNumbers";
+
 // 统一换行符为 \n（将 Windows 的 \r\n 和旧 Mac 的 \r 规范为 \n），对已为 \n 的内容不做多余替换
 export const normalizeNewlines = (text: string): string => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
 
@@ -475,26 +477,8 @@ export const convertCase = (text: string, mode: CaseConvertMode): string => {
   }
 };
 
-/**
- * 粗扫原文中超出 Number 安全范围的整数字面量。
- * 住在 textUtils(纯字符串检查、零依赖)而非 jsonUtils:jsonUtils 带 json5
- * 依赖且只同步给 json-translate 子仓,而本函数被共享的 CLI 格式层
- * (lib/translation/cliFormat)使用 —— 必须住在所有子仓都收到的模块里。JSON5/JSON.parse 把所有数字解析成
- * IEEE double —— 雪花 ID(Discord/Twitter 的 int64)这类 >2^53 的整数被静默改值
- * (12345678901234567890 → …4567000),且损坏发生在用户没碰的字段上、re-stringify
- * 后无任何提示。解析层无法保真(lossless 化是结构性改动),调用方据此弹 warning,
- * 把静默损坏转为知情。字符串字面量先剥掉(JSON5 允许单引号),避免把字符串里的
- * 数字串误报;小数/十六进制/指数形式被前后 [\w.] 锚排除。
- */
-export const hasPrecisionLossRisk = (input: string): boolean => {
-  const stripped = String(input).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
-  const runs = stripped.match(/(?<![\w.])\d{16,}(?![\w.])/g);
-  // 整数无法逐字回环 ⇒ 在 double 里丢了精度(16 位但 ≤2^53 的精确值、以及 2^53 以上
-  // 恰好可表示的整数如 1e16 都【不】报)。先剥前导零再比——否则 "0000…"(全零/前导零
-  // 串)Number 后塌成小值,逐字比会把真值其实很小的串误报成丢精度。
-  return runs?.some((run) => String(Number(run)) !== (run.replace(/^0+/, "") || "0")) ?? false;
-};
-
+/** Warn when an integer or non-finite JSON number cannot survive a parse/stringify round trip. */
+export const hasPrecisionLossRisk = (input: string): boolean => Boolean(inspectJsonNumbers(input).unsafe);
 
 interface WindowWithScheduler {
   scheduler?: {

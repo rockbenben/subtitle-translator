@@ -16,13 +16,14 @@
 // 130 = cancelled.
 
 import { parseArgs } from "node:util";
-import { readFileSync, writeFileSync, mkdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, statSync, renameSync, rmSync, realpathSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 
 import { buildRuntimeConfig, translateLines, type PipelineCache, type PipelineRuntimeConfig, type PipelineOutcome, type TranslateBatchMeta } from "../src/app/lib/translation/pipeline";
-import { CliFileFormatError, CLI_FORMAT_HANDLERS, triState, type CliFormatContext } from "../src/app/lib/translation/cliFormat";
-import { appendBilingualSuffix } from "../src/app/lib/translation/formats/subtitle";
+import { CliFileFormatError, CLI_FORMAT_HANDLERS, parseAssStylePreset, triState, type CliFormatContext } from "../src/app/lib/translation/cliFormat";
+import { appendBilingualSuffix, ASS_STYLE_PRESET_KEYS } from "../src/app/lib/translation/formats/subtitle";
 import { getDefaultConfig, defaultConfigs, isUiHiddenMethod, findMethodLabel, LLM_MODELS } from "../src/app/lib/translation/registry";
 import { isValidLanguageValue } from "../src/app/lib/translation/utils";
 import { REQUIRES_EXPLICIT_SOURCE, isMethodSupportedForLanguage } from "../src/app/lib/translation/languages-data";
@@ -64,6 +65,14 @@ Subtitle files:
       --bilingual           Bilingual output (default: translated only).
       --original-first      Original above/before the translation in bilingual output.
       --bilingual-format <ass|srt>  Bilingual format for srt/vtt sources. Default: ass.
+      --ass-rebuild         Rebuild the ASS output using the selected style preset
+                            instead of keeping the source styles (the web UI's
+                            "re-layout" option). Native ASS sources, bilingual
+                            output only.
+      --ass-style-preset <preset>
+                            Style for bilingual SRT/VTT to ASS or native ASS/SSA
+                            with --ass-rebuild. Default: default.
+                            Presets: ${ASS_STYLE_PRESET_KEYS.join(", ")}.
       --no-ass-auto-wrap    Disable width-aware line wrapping in bilingual ASS output
                             (default: on — long lines get deterministic \N breaks at
                             punctuation, like the web tool).
@@ -98,6 +107,8 @@ const parseCliArgs = () =>
       bilingual: { type: "boolean" },
       "original-first": { type: "boolean" },
       "bilingual-format": { type: "string" },
+      "ass-rebuild": { type: "boolean" },
+      "ass-style-preset": { type: "string" },
       // 只注册非默认侧:assAutoWrap 默认开(SUBTITLE_DEFAULTS),--no-ass-auto-wrap 关闭。
       "no-ass-auto-wrap": { type: "boolean" },
       "md-raw": { type: "boolean" },
@@ -211,15 +222,19 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
       if (written.size === 0 && deleted.size === 0) return;
       const now = Date.now();
       if (!force && now - lastFlushMs < flushIntervalMs) return;
+      let lock: import("node:sqlite").DatabaseSync | undefined;
+      let temp: string | undefined;
       try {
         mkdirSync(dirname(file), { recursive: true });
-        // 落盘前【重读合并】,不是整份覆盖。两个终端同跑、共用默认缓存路径是
-        // 常规用法(`cli -i a.srt` / `cli -i b.srt`),整份覆盖等于后 flush 的
-        // 进程把对方刚付费译出的条目全删了 —— 下次运行发现键不在,再掏一次钱,
-        // 而 README 承诺的「从断点续」变成从头再来。
-        // ponytail: 读-合并-写不是原子的,仍有窄 TOCTOU 窗口(两个 flush 撞在
-        // 同一瞬间)。真要并发安全得上文件锁或 SQLite;本条修的是「整份存档被
-        // 覆盖」,不是「同一毫秒的两次写」。
+        let canonical = resolve(file);
+        try { canonical = realpathSync.native(canonical); } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+        // SQLite's OS lock covers the read/merge/rename and is released even on process death.
+        const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+        lock = new DatabaseSync(canonical + ".lock");
+        lock.exec("PRAGMA busy_timeout=10000");
+        lock.exec("BEGIN IMMEDIATE");
         const base = readStore();
         if (!base.ok) {
           // 基底读不出来 —— 可能是另一个进程正写到一半。此刻整份写出去会把
@@ -235,7 +250,10 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
         const merged = base.entries;
         for (const k of deleted) merged.delete(k);
         for (const [k, v] of written) merged.set(k, v);
-        writeFileSync(file, JSON.stringify(Object.fromEntries(merged)));
+        temp = canonical + "." + randomUUID() + ".tmp";
+        writeFileSync(temp, JSON.stringify(Object.fromEntries(merged)), { flag: "wx", mode: statSync(canonical, { throwIfNoEntry: false })?.mode ?? 0o600 });
+        renameSync(temp, canonical);
+        temp = undefined;
         // 合并结果回灌读视图:别的进程刚写进来的键,本轮后续的 get/getMany
         // 应该能命中,否则同一批文案会被两个进程各付一次费。
         for (const [k, v] of merged) if (!store.has(k)) store.set(k, v);
@@ -258,6 +276,10 @@ const makeFileCache = (file: string): PipelineCache & { flush: (force?: boolean)
         // 到点后照常再试。)
         lastFlushMs = now;
       } finally {
+        lock?.close();
+        if (temp) {
+          try { rmSync(temp, { force: true }); } catch { /* the next flush uses a fresh temporary file */ }
+        }
         // 三条路径(成功 / 基底读不出 / 写失败)都已经付过全量读或写的代价,
         // 都据此校准下一个窗口。节流命中的那次在 try 之前就 return 了,不进这里。
         flushIntervalMs = Math.max(FLUSH_MIN_INTERVAL_MS, 10 * (Date.now() - now));
@@ -423,6 +445,11 @@ const main = async (): Promise<number> => {
     console.error(`error: --bilingual-format must be "ass" or "srt" (got "${args["bilingual-format"]}").`);
     return 2;
   }
+  const assStyle = parseAssStylePreset(args["ass-style-preset"]);
+  if (!assStyle) {
+    console.error(`error: --ass-style-preset must be one of: ${ASS_STYLE_PRESET_KEYS.join(", ")} (got "${args["ass-style-preset"]}").`);
+    return 2;
+  }
 
   const baseConfig: TranslationConfig = {
     ...migrateConfig(settings.translationConfigs?.[method], getDefaultConfig(method)),
@@ -525,6 +552,16 @@ const main = async (): Promise<number> => {
     console.error(`warning: --context has no effect with MT method "${method}" — context batching is LLM-only; placeholder protection stays on.`);
   }
 
+  // --ass-rebuild 只改「原生 ASS + 双语」这一条装配路径(判据在 assembleSubtitleOutput
+  // 的分支条件里)。纯译文下整条参数无效 —— 与 --context 同一条纪律:静默无效会侵蚀
+  // 用户对其它 flag 的信任,明说。
+  if (args["ass-rebuild"] && !args.bilingual) {
+    console.error("warning: --ass-rebuild only applies to native ASS sources with --bilingual — ignoring it.");
+  }
+  if (args["ass-style-preset"] !== undefined && !args.bilingual) {
+    console.error("warning: --ass-style-preset only applies to bilingual ASS output — ignoring it.");
+  }
+
   // 缓存在所有快速出口之后才加载(--help/--list-* 不必付整份 JSON 的解析成本)。
   const protectedFiles = new Map<string, string>();
   for (const file of [...args.input, ...(args.settings ? [args.settings] : [])]) {
@@ -538,6 +575,14 @@ const main = async (): Promise<number> => {
       return 2;
     }
     for (const key of keys) protectedFiles.set(key, cacheFile);
+    const lockFile = cacheFile + ".lock";
+    for (const key of fileKeys(lockFile)) {
+      if (protectedFiles.has(key)) {
+        console.error(`error: cache lock file ${lockFile} is also an input or settings file.`);
+        return 2;
+      }
+      protectedFiles.set(key, lockFile);
+    }
   }
   const cache = cacheFile === undefined ? undefined : makeFileCache(cacheFile);
 
@@ -637,6 +682,7 @@ const main = async (): Promise<number> => {
     applyRemoveChars,
     removeChars,
     flags: args as Record<string, string | boolean | undefined>,
+    assStyle,
     isLlmMethod: LLM_MODELS.includes(method),
     sourceLanguage,
     targetLanguage: lang,
@@ -741,10 +787,6 @@ const main = async (): Promise<number> => {
     const stem = dotIdx > 0 ? fileName.slice(0, dotIdx) : fileName;
     const sourceExt = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : undefined;
     const outDir = args["out-dir"] ? resolve(args["out-dir"]) : dirname(inputPath);
-    // 预算一次:输入集在整轮里是冻结的,dirname/basename/pathKey 都是纯函数,
-    // 放在 lang 循环的 find 回调里等于把 N×L×N 次路径解析算给同一份数据。
-    const outDirKey = pathKey(outDir);
-    const inputsInOutDir = inputs.filter((p) => pathKey(dirname(p)) === outDirKey).map((p) => ({ base: pathKey(basename(p)), path: p }));
     // 与本循环里其它每一处 I/O 同一个错误契约:报 ✖ <file>、计入 hardFailures、
     // 继续下一个。裸 mkdirSync 会穿透整个文件循环直达顶层 catch —— `-o` 指到
     // 一个已存在的普通文件(或只读目录)时,用户只看到一行 `fatal: ENOTDIR`,
@@ -759,30 +801,22 @@ const main = async (): Promise<number> => {
 
     for (const lang of targets) {
       if (controller.signal.aborted) break;
-      // 【翻译前】拦住"输出会覆盖本轮某个输入"。精确文件名要等 handler 跑完才
-      // 知道(扩展名由内容决定),但输出形状只有两种,都以 `${stem}.${lang}` 打头:
-      //   普通  stem.lang.ext
-      //   双语  stem.lang.bilingual.ext   (appendBilingualSuffix 插在最后一个点前)
-      // 所以判到分隔符为止即可 —— 只比 `stem.lang` 会误伤 clip.zhh.srt。
-      // `_` 分支保留:目标目录里的输入文件可能还是旧命名 stem.lang_bilingual.ext。
-      // 放在翻译后的话,整份文件已经翻完(--no-cache / 换 provider 时是真实计费)
-      // 才被丢弃,用户还要等一轮翻译才看到这条错误。
-      // 前缀在回调【外】算一次:它对每个候选都一样,放进回调就是每扫一个元素
-      // 重做两次模板拼接 + 两次 toLowerCase —— 大输入下这一步就能盖过其余检查。
-      // 先折叠再拼接是安全的:`.` 与 `_` 无大小写,不会被 toLowerCase 移位。
-      const prefix = pathKey(`${stem}.${lang}`);
-      const collidingInput = inputsInOutDir.find(({ base }) => base.startsWith(`${prefix}.`) || base.startsWith(`${prefix}_`))?.path;
-      if (collidingInput) {
-        console.error(`✖ ${fileName} → ${lang}: would write over ${basename(collidingInput)}, which is one of this run's inputs — refusing. Use -o to write elsewhere, or narrow the input glob (e.g. exclude *.${lang}.*).`);
-        hardFailures++;
-        continue;
-      }
+      const checkedOutputPath = (ext: string, bilingualSuffix = false) => {
+        const base = `${stem}.${lang}.${ext}`;
+        const outName = bilingualSuffix ? appendBilingualSuffix(base) : base;
+        const outPath = join(outDir, outName);
+        const protectedKey = fileKeys(outPath).find((key) => protectedFiles.has(key));
+        if (protectedKey) throw new Error(`would overwrite ${protectedFiles.get(protectedKey)}; choose a different output directory`);
+        const firstWriter = writtenOutputs.get(pathKey(outPath));
+        if (firstWriter && firstWriter !== inputPath) {
+          throw new Error(`would overwrite ${outName}, already written from "${firstWriter}" this run — outputs collide after extension normalization. Use separate -o directories.`);
+        }
+        return outPath;
+      };
       process.stderr.write(`${fileName} → ${lang} (${handler.id}, ${method})\n`);
       try {
-        // 「本文件第一个【真正跑起来】的语言」,不是 targets[0] —— 上面的
-        // collidingInput 守卫会 continue 掉某些语言,拿 targets[0] 比会让那个文件
-        // 的文件级警告(精度损失/整数键重排)一次都不出。
-        const result = await handler.run(text, makeContext(lang, fileName, sourceExt, !fileWarned));
+        const ctx = makeContext(lang, fileName, sourceExt, !fileWarned);
+        const result = await handler.run(text, { ...ctx, checkOutput: checkedOutputPath });
         fileWarned = true;
         if (!result) {
           // 文件级判定(内容里没有可译文本),与目标语言无关 —— continue 会让
@@ -792,23 +826,15 @@ const main = async (): Promise<number> => {
           hardFailures++;
           break;
         }
-        const base = `${stem}.${lang}.${result.ext}`;
-        const outName = result.bilingualSuffix ? appendBilingualSuffix(base) : base;
-        const outPath = join(outDir, outName);
-        const protectedKey = fileKeys(outPath).find((key) => protectedFiles.has(key));
-        if (protectedKey) throw new Error(`would overwrite ${protectedFiles.get(protectedKey)}; choose a different output directory`);
-        const firstWriter = writtenOutputs.get(pathKey(outPath));
-        if (firstWriter && firstWriter !== fileName) {
-          console.error(`✖ ${fileName} → ${lang}: would overwrite ${outName}, already written from "${firstWriter}" this run — outputs collide after extension normalization. Use separate -o directories.`);
-          hardFailures++;
-          continue;
-        }
+        // 写出前再次检查，翻译期间目录内容可能改变。
+        const outPath = checkedOutputPath(result.ext, result.bilingualSuffix);
+        const outName = basename(outPath);
         // 【写成功之后】才登记。写失败(磁盘满 / 文件被编辑器锁 / 只读目标)时
         // 提前登记会让这个守卫拿一个根本不存在的产物去拒绝后面的输入:
         // 「would overwrite X, already written from "Y"」—— 用户去找 X 找不到,
         // 还会为一个幻影冲突去重排 -o 目录。守卫说"已写过",就得真写过。
         writeFileSync(outPath, result.content);
-        writtenOutputs.set(pathKey(outPath), fileName);
+        writtenOutputs.set(pathKey(outPath), inputPath);
         cache?.flush();
         console.error(`✔ ${outName}`);
       } catch (e) {

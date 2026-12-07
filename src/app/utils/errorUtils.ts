@@ -1,4 +1,4 @@
-// HTTP status → common 命名空间里的提示键。服务层(纯 TS,拿不到 locale)只
+// HTTP status → translation 命名空间里的提示键。服务层(纯 TS,拿不到 locale)只
 // 负责在错误上附着 .status(fetchJSON / gtxFreeAPI 已做);展示层经
 // describeError 把它翻成当前语言的可行动提示 —— 这是错误提示走 i18n 的
 // 关键分界:文案不在 throw 时烤进 message,而在显示时查表。
@@ -16,7 +16,7 @@ const STATUS_HINT_KEYS: Record<number, string> = {
 };
 
 /**
- * common 命名空间提示键。覆盖三类:HTTP status(按映射表 + 5xx 兜底)、
+ * translation 命名空间提示键。覆盖三类:HTTP status(按映射表 + 5xx 兜底)、
  * 浏览器网络错误(无 status 的 fetch TypeError → 复用既有 networkUnavailable
  * 键)、超时中止(AbortError → translationTimeout)。全部经同一张表维护,
  * 无映射 → null。
@@ -46,7 +46,7 @@ const HINT_REPLACES_MESSAGE = new Set(["networkUnavailable", "translationTimeout
 
 /**
  * 面向用户的错误描述:原始 message + 本地化的可行动提示(HTTP status 映射),
- * 或纯提示(网络/超时 —— 原文无信息量)。`t` 传 useTranslations("common")
+ * 或纯提示(网络/超时 —— 原文无信息量)。`t` 传 useTranslations("translation")
  * 的返回值。所有把错误写到界面的出口(失败面板 reason、工具 toast、Test
  * 按钮)统一走这里,提示文案只维护一份 i18n。
  */

@@ -265,6 +265,57 @@ function protectCodeBlocks(text: string, protect: (source: string) => string): s
   return output.join("\n");
 }
 
+// Match balanced link delimiters once per line. This also keeps an earlier
+// standalone [word] from being consumed as part of a later inline link.
+function protectLinks(
+  line: string, images: boolean, referenceIds: Set<string>,
+  replace: (prefix: string, label: string, suffix: string, implicitId: boolean) => string,
+): string {
+  const brackets: number[] = [];
+  const parentheses: number[] = [];
+  const end = new Map<number, number>();
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === "\\") { i++; continue; }
+    if (char === "[") brackets.push(i);
+    if (char === "(") parentheses.push(i);
+    if (char === "]" && brackets.length) end.set(brackets.pop()!, i);
+    if (char === ")" && parentheses.length) end.set(parentheses.pop()!, i);
+  }
+  let start = 0;
+  const parts: string[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") { i++; continue; }
+    const image = line.startsWith("![", i);
+    if (images !== image || (!image && line[i] !== "[")) continue;
+    const open = image ? i + 1 : i;
+    const close = end.get(open);
+    if (close === undefined) continue;
+    const tail = close + 1;
+    let last = close;
+    let implicit = false;
+    if (line[tail] === "(" && end.has(tail)) {
+      last = end.get(tail)!;
+    } else {
+      const idEnd = line[tail] === "[" ? end.get(tail) : undefined;
+      if (!referenceIds.size) continue;
+      implicit = idEnd === undefined || idEnd === tail + 1;
+      const idStart = implicit ? open + 1 : tail + 1;
+      const idStop = implicit ? close : idEnd!;
+      // CommonMark caps reference labels at 999 characters.
+      if (idStop - idStart > 999 || !referenceIds.has(normalizeReferenceId(line.slice(idStart, idStop)))) continue;
+      last = idEnd ?? close;
+    }
+    const label = line.slice(open + 1, close);
+    parts.push(line.slice(start, i), replace(image ? "![" : "[", label, line.slice(close, last + 1), implicit));
+    i = last;
+    start = last + 1;
+  }
+  return parts.length ? parts.join("") + line.slice(start) : line;
+}
+
+const normalizeReferenceId = (id: string) => id.trim().replace(/\s+/g, " ").toLowerCase();
+
 export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions) => {
   const contentLines: string[] = [];
   const contentIndices: number[] = [];
@@ -355,7 +406,30 @@ export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions)
   // 按行处理
   const processedLines = splitTextIntoLines(fullText);
 
+  const referenceIds = new Set<string>();
+  const definitionLines = new Set<number>();
+  const definition = /^ {0,3}\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(.*)$/;
+  const destination = /^(?:<[^<>\n]*>|[^\s<>]+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/;
+  const title = /^[ \t]*(?:"[^"]*"|'[^']*'|\([^)]*\))[ \t]*$/;
+  for (let i = 0; i < processedLines.length; i++) {
+    const match = definition.exec(processedLines[i]);
+    if (!match || match[1].length > 999 || match[1].startsWith("^")) continue;
+    const end = match[2] ? i : i + 1;
+    const target = match[2] || processedLines[end]?.trimStart();
+    if (!target || !destination.test(target)) continue;
+    referenceIds.add(normalizeReferenceId(match[1]));
+    definitionLines.add(i);
+    definitionLines.add(end);
+    if (title.test(processedLines[end + 1] ?? "")) definitionLines.add(end + 1);
+    i = end;
+  }
+  const implicitLinks: Record<string, { label: string; original: string }> = {};
   processedLines.forEach((line, index) => {
+    if (definitionLines.has(index)) {
+      contentLines.push(store(linkPlaceholders, "LINK", "link", line));
+      contentIndices.push(index);
+      return;
+    }
     let modifiedLine = line;
 
     // 内联代码(线性扫描,见 protectInlineCode 注释 —— 不能用嵌套量词正则)
@@ -408,38 +482,22 @@ export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions)
       return store(htmlPlaceholders, "HTML", "html", match);
     });
 
-    // 图片 - 始终翻译 alt 文本。URL 段允许一层嵌套括号(维基百科式
-    // /wiki/A_(b) 链接),旧的懒惰 .*? 会在 URL 内第一个 ")" 截断,把链接
-    // 剩余部分当可翻译文本送出去,链接结构被写坏。
-    modifiedLine = modifiedLine.replace(/(!\[)(.*?)(\]\((?:[^()\n]|\([^()\n]*\))*\))/g, (match, prefix, content, suffix) => {
-      // 如果 alt 为空，整个替换为占位符
-      if (!content.trim()) {
-        return store(linkPlaceholders, "LINK", "link", match);
+    const protect = (prefix: string, label: string, suffix: string, implicit: boolean) => {
+      const original = prefix + label + suffix;
+      if (!label.trim() || (prefix === "[" && !mdOptions.translateLinkText)) {
+        return store(linkPlaceholders, "LINK", "link", original);
       }
-
-      const prefixPlaceholder = `<<<LINK_PRE_${counters.link}>>>`;
-      const suffixPlaceholder = `<<<LINK_SUF_${counters.link}>>>`;
-      linkPlaceholders[prefixPlaceholder] = prefix;
-      linkPlaceholders[suffixPlaceholder] = suffix;
-      counters.link++;
-
-      return `${prefixPlaceholder}${content}${suffixPlaceholder}`;
-    });
-
-    // 链接（非图片）- 根据选项决定是否翻译链接文本(URL 嵌套括号同上)
-    modifiedLine = modifiedLine.replace(/(\[)(.*?)(\]\((?:[^()\n]|\([^()\n]*\))*\))/g, (match, prefix, content, suffix) => {
-      if (mdOptions.translateLinkText) {
-        const prefixPlaceholder = `<<<LINK_PRE_${counters.link}>>>`;
-        const suffixPlaceholder = `<<<LINK_SUF_${counters.link}>>>`;
-        linkPlaceholders[prefixPlaceholder] = prefix;
-        linkPlaceholders[suffixPlaceholder] = suffix;
-        counters.link++;
-
-        return `${prefixPlaceholder}${content}${suffixPlaceholder}`;
-      }
-
-      return store(linkPlaceholders, "LINK", "link", match);
-    });
+      const id = counters.link++;
+      const pre = `<<<LINK_PRE_${id}>>>`;
+      const post = `<<<LINK_SUF_${id}>>>`;
+      linkPlaceholders[pre] = prefix;
+      linkPlaceholders[post] = implicit ? `][${label}]` : suffix;
+      if (implicit) implicitLinks[pre] = { label, original };
+      return pre + label + post;
+    };
+    // Protect images first so an image can itself be an inline link's label.
+    if (modifiedLine.includes("![")) modifiedLine = protectLinks(modifiedLine, true, referenceIds, protect);
+    if (modifiedLine.includes("[")) modifiedLine = protectLinks(modifiedLine, false, referenceIds, protect);
 
     // 标题（保留标题内容，仅将前缀替换成占位符）
     modifiedLine = modifiedLine.replace(/^(#{1,6}\s)(.*)/, (_, prefix, content) => {
@@ -489,6 +547,7 @@ export const filterMarkdownLines = (lines: string[], mdOptions: MarkdownOptions)
   return {
     contentLines,
     contentIndices,
+    implicitLinks,
     sourceLineNumbers,
     frontmatterPlaceholders,
     codePlaceholders,
@@ -514,7 +573,7 @@ export type PlaceholderMaps = Pick<
   | "blockquotePlaceholders"
   | "latexInlinePlaceholders"
   | "htmlPlaceholders"
->;
+> & { implicitLinks?: Record<string, { label: string; original: string }> };
 
 /**
  * 把翻译后文本中的占位符还原成原始内容。单次正则扫描 + Map.get 查表,
@@ -536,7 +595,13 @@ export const restorePlaceholders = (text: string, maps: PlaceholderMaps): string
   // 迭代到不动点:占位符会嵌套 —— 行内代码先替换,HTML 标签/注释随后包住
   // 含占位符的文本,存储值里就带着内层占位符。单趟还原会把字面
   // <<<CODE_100>>> 留在最终输出里。passes 上限防御病态自引用。
-  let out = text;
+  let out = maps.implicitLinks && Object.keys(maps.implicitLinks).length
+    ? text.replace(/(<<<LINK_PRE_\d+>>>)((?:(?!<<<LINK_(?:PRE|SUF)_)[^\n])*)<<<LINK_SUF_\d+>>>/g,
+      (match, pre: string, label: string) => {
+        const ref = maps.implicitLinks?.[pre];
+        return ref?.label === label ? ref.original : match;
+      })
+    : text;
   for (let pass = 0; pass < 10; pass++) {
     const next = out.replace(PLACEHOLDER_REPLACE_REGEX, (match) => all.get(match) ?? match);
     if (next === out) break;

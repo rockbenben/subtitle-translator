@@ -17,17 +17,18 @@ import {
   detectSubtitleFormat,
   normalizeSrtVariantTimecodes,
   filterSubLines,
-  prepareAssForTranslation,
-  restoreAssAfterTranslation,
-  applyRemoveCharsToAssLines,
+  prepareSubtitleForTranslation,
+  finishSubtitleLines,
   assembleSubtitleOutput,
   getOutputFileExtension,
   ASS_STYLE_PRESETS,
   SUBTITLE_DEFAULTS,
+  type AssStyleConfig,
+  type AssStylePreset,
   type BilingualFormat,
 } from "./formats/subtitle";
 import { MARKDOWN_DEFAULTS, filterMarkdownLines, restorePlaceholders, splitMarkdownSegments, mergeMarkdownSegments, applyRemoveCharsToMarkdown, applyRemoveCharsToSegments } from "./formats/markdown";
-import { softFilledIndices, transformSkippingSoftFilled, mapSkippingSoftFilled, collectEmptiedSlots } from "./softFill";
+import { softFilledIndices, mapSkippingSoftFilled } from "./softFill";
 
 /** CLI 驱动提供给 handler 的能力(翻译、清理、命令行开关)。 */
 export interface CliFormatContext {
@@ -46,6 +47,7 @@ export interface CliFormatContext {
   removeChars: string;
   /** 原始命令行开关,handler 按需自取(如 --bilingual / --md-raw)。 */
   flags: Record<string, string | boolean | undefined>;
+  assStyle: AssStyleConfig;
   /** 所选服务是否 LLM(LLM_MODELS)——上下文批处理只对 LLM 生效,MT 无上下文路径。 */
   isLlmMethod: boolean;
   sourceLanguage: string;
@@ -65,6 +67,8 @@ export interface CliFormatContext {
   firstLangForFile: boolean;
   /** 源文件扩展名(小写,不含点)——SSA 之类需要按源回写的格式要用。 */
   sourceExt?: string;
+  /** 确定输出格式后、首次翻译请求前检查实际目标路径。 */
+  checkOutput?: (ext: string, bilingualSuffix?: boolean) => void;
 }
 
 /** handler 产出:文件内容 + 输出扩展名。返回 null = 该文件没有可翻译内容。 */
@@ -106,6 +110,12 @@ export class CliFileFormatError extends Error {}
  */
 export const triState = (on: unknown, off: unknown, dflt: boolean): boolean => (off === true ? false : on === true ? true : dflt);
 
+export const parseAssStylePreset = (value: unknown): AssStyleConfig | undefined => {
+  if (value === undefined) return ASS_STYLE_PRESETS.default;
+  if (typeof value !== "string" || !Object.hasOwn(ASS_STYLE_PRESETS, value)) return undefined;
+  return ASS_STYLE_PRESETS[value as AssStylePreset];
+};
+
 const subtitleHandler: CliFormatHandler = {
   id: "subtitle",
   extensions: [".srt", ".vtt", ".ass", ".ssa", ".lrc", ".sbv"],
@@ -118,16 +128,18 @@ const subtitleHandler: CliFormatHandler = {
     // 标准时间码,下游只看见规范 SRT;同一文件里规范/非规范 cue 混排也兼容。
     const lines = normalizeSrtVariantTimecodes(rawLines, fileType);
 
-    const { contentLines, contentIndices, assContentStartIndex } = filterSubLines(lines, fileType);
+    const bilingual = ctx.flags.bilingual === true;
+    const { contentLines, contentIndices, assContentStartIndex } = filterSubLines(lines, fileType, !bilingual);
     if (contentLines.length === 0) return null;
 
-    // ASS 覆盖标签在翻译前剥离、翻译后还原 —— 模型看不到 {\an8} 之类。
-    const isAss = fileType === "ass";
-    const { cleanLines, tagMaps } = isAss ? prepareAssForTranslation(contentLines) : { cleanLines: contentLines, tagMaps: [] };
+    // 网页和 CLI 共用 ASS 覆盖标签与原生 VTT 说话人标注的保护逻辑。
+    const { cleanLines, tagMaps } = prepareSubtitleForTranslation(contentLines, fileType);
 
-    const bilingual = ctx.flags.bilingual === true;
+    const assNativeRebuild = ctx.flags["ass-rebuild"] === true;
     // 值域由驱动在参数校验阶段保证(非 ass/srt 直接 exit 2)。
     const bilingualFormat = ((ctx.flags["bilingual-format"] as string | undefined) ?? "ass") as BilingualFormat;
+    const ext = getOutputFileExtension(fileType, bilingual, bilingualFormat, ctx.sourceExt, assNativeRebuild);
+    ctx.checkOutput?.(ext, bilingual);
 
     // 上下文批处理默认值来自 SUBTITLE_DEFAULTS(与网页端同一常量,不再手抄),
     // --no-context 显式关闭。contentIndices 把 cue 文本映射回物理行 ——
@@ -135,16 +147,10 @@ const subtitleHandler: CliFormatHandler = {
     const useContext = triState(ctx.flags.context, ctx.flags["no-context"], SUBTITLE_DEFAULTS.contextAware);
     const outcome = await ctx.translate(cleanLines, "subtitle", { contextAware: useContext, lineNumbers: contentIndices.map((i) => i + 1), fileName: ctx.fileName });
 
-    // removeChars 只作用于【原始译文】,且必须在 ASS 标签还原【之前】——
-    // 还原之后再清理会损坏 \N 硬换行、{\anX} 标签与绘图坐标行。
-    // ASS 用 token 感知版(跳过 ###n### 保护槽,与网页端同一份实现)。
-    // 软填槽位跳过 —— 规则与网页端共用同一份(lib/translation/softFill)。
     const softFilled = softFilledIndices(outcome);
-    const cleaned = transformSkippingSoftFilled(outcome.lines, softFilled, isAss ? (ls) => applyRemoveCharsToAssLines(ls, ctx.removeChars) : ctx.applyRemoveChars);
-    // removeChars 有意清空的槽位(整行 ♪ 被删光)不能回退原文 —— 与网页端同一份
-    // 判据,比较发生在 ASS restore 之前。
-    const emptied = collectEmptiedSlots(outcome.lines, cleaned, softFilled);
-    const translatedLines = isAss ? restoreAssAfterTranslation(cleaned, tagMaps) : cleaned;
+    const { translatedLines, emptiedSlots } = finishSubtitleLines(outcome.lines, {
+      fileType, tagMaps, softFilled, removeChars: ctx.removeChars, applyRemoveChars: ctx.applyRemoveChars,
+    });
 
     const content = assembleSubtitleOutput({
       lines,
@@ -157,23 +163,21 @@ const subtitleHandler: CliFormatHandler = {
       isBilingual: bilingual,
       isOriginalFirst: ctx.flags["original-first"] === true,
       bilingualFormat,
-      // 原生 ASS「重新排版」是网页端的样式化选项(需要整套 assStyle UI),
-      // CLI 保持源样式:in-place 替换永远不会改坏用户既有的 Style 定义。
-      assNativeRebuild: false,
-      assStyle: ASS_STYLE_PRESETS.default,
+      assNativeRebuild,
+      assStyle: ctx.assStyle,
       sourceLanguage: ctx.sourceLanguage,
       exportLang: ctx.targetLanguage,
       // 与网页端同一份规则:只有引擎标记为软填的槽位才只出一半。按"译文==原文"
       // 判会把专有名词/数字/♪ 这类合法译成自身的行吃掉一半(见 isSoftFilledHalf)。
       softFilledIndices: softFilled,
-      emptiedIndices: emptied,
+      emptiedIndices: emptiedSlots,
       // ASS 宽度自适应换行(#69):默认值来自 SUBTITLE_DEFAULTS(与网页端同一常量),
       // --no-ass-auto-wrap 显式关闭。只影响本工具生成头部的双语 ASS 路径
-      // (SRT/VTT→ass;原生 rebuild 网页专属,CLI 恒 false)。
+      // (SRT/VTT→ass;原生 ASS 源仅在 --ass-rebuild 时重建头部)。
       assAutoWrap: triState(undefined, ctx.flags["no-ass-auto-wrap"], SUBTITLE_DEFAULTS.assAutoWrap),
     });
 
-    return { content, ext: getOutputFileExtension(fileType, bilingual, bilingualFormat, ctx.sourceExt), bilingualSuffix: bilingual };
+    return { content, ext, bilingualSuffix: bilingual };
   },
 };
 
@@ -211,6 +215,7 @@ const markdownHandler: CliFormatHandler = {
     const useContext = triState(ctx.flags.context, ctx.flags["no-context"], MARKDOWN_DEFAULTS.contextAware) && ctx.isLlmMethod;
     // 输出沿用源扩展名:.markdown 硬写成 .md 会影响部分静态站对源扩展名的预期。
     const ext = ctx.sourceExt && ["md", "markdown"].includes(ctx.sourceExt) ? ctx.sourceExt : "md";
+    ctx.checkOutput?.(ext);
     if (ctx.flags["md-raw"] === true || useContext) {
       const outcome = await ctx.translate(lines, useContext ? "markdown" : undefined, { fileName: ctx.fileName });
       // raw 模式下 outcome.lines 与源行 1:1,软填槽位可以精确跳过(理由见
@@ -343,6 +348,7 @@ const jsonHandler: CliFormatHandler = {
     }
     const { unsafe, rounded } = inspectJsonNumbers(text);
     if (unsafe) throw new CliFileFormatError(`JSON number would change when exported at ${unsafe}`);
+    ctx.checkOutput?.("json");
 
     // Report file-level round-trip caveats once per input file.
     if (ctx.firstLangForFile) {

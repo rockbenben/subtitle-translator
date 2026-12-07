@@ -173,6 +173,23 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.providerAdvanced {
+  font-size: 12px;
+}
+
+.providerAdvanced > summary {
+  width: fit-content;
+  min-block-size: 24px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.modelOption {
+  padding-block: 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ── Mobile Provider Picker ─────────────────────────────────────────── */
 
 .mobilePicker {

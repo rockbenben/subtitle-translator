@@ -19,7 +19,7 @@ interface GlobalPromptsPanelProps {
  */
 const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
   const t = useTranslations("TranslationSettings");
-  const tCommon = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const isMobile = useIsMobile();
   const { systemPrompt, setSystemPrompt, userPrompt, setUserPrompt } = useTranslationContext();
 
@@ -34,7 +34,7 @@ const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
         </Form.Item>
         <Form.Item
           label={t("userPrompt")}
-          extra={`${t("userPromptExtra")}: \${sourceLanguage} ${t("for")} ${tCommon("sourceLanguage")}, \${targetLanguage} ${t("for")} ${tCommon("targetLanguage")}, \${content} ${t("for")} ${t("textToTranslate")}, \${fullText} ${t("for")} ${t("fullText")}`}
+          extra={`${t("userPromptExtra")}: \${sourceLanguage} ${t("for")} ${tTranslation("sourceLanguage")}, \${targetLanguage} ${t("for")} ${tTranslation("targetLanguage")}, \${content} ${t("for")} ${t("textToTranslate")}, \${fullText} ${t("for")} ${t("fullText")}`}
           style={{ marginBottom: 0 }}>
           <TextArea value={userPrompt} onChange={(e) => setUserPrompt(e.target.value)} autoSize={{ minRows: 3, maxRows: 16 }} aria-label={t("userPrompt")} />
         </Form.Item>

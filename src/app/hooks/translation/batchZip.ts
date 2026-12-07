@@ -50,6 +50,21 @@ export const estimateZipBytes = (sourceText: string, langCount: number, profile:
  */
 export const zipEntriesBytes = (entries: readonly ZipEntry[]): number => entries.reduce((sum, entry) => sum + new TextEncoder().encode(entry.content).length, 0);
 
+/** 检查预计或实际的未压缩体积。手动导出可静默回退到逐文件下载。 */
+export function checkZipSize(bytes: number, feedback?: {
+  message: Pick<MessageInstance, "warning">;
+  tTranslation: (key: "zipTooLarge", values: { size: number; limit: number }) => string;
+}): boolean {
+  if (bytes <= ZIP_MAX_ESTIMATED_BYTES) return true;
+  if (feedback) {
+    const mib = 1024 * 1024;
+    feedback.message.warning(feedback.tTranslation("zipTooLarge", {
+      size: Math.ceil(bytes / mib), limit: Math.ceil(ZIP_MAX_ESTIMATED_BYTES / mib),
+    }), 10);
+  }
+  return false;
+}
+
 export const buildBatchZip = async (entries: readonly ZipEntry[]): Promise<Blob> => {
   const JSZip = (await lazyImport(() => import("jszip"))).default;
   const zip = new JSZip();
@@ -82,6 +97,7 @@ export const finalizeBatchZip = async ({
   isRetry,
   hasFailures,
   t,
+  tTranslation,
   message,
 }: {
   entries: readonly ZipEntry[];
@@ -89,6 +105,7 @@ export const finalizeBatchZip = async ({
   isRetry: boolean;
   hasFailures: boolean;
   t: (key: string, values?: Record<string, string | number | Date>) => string;
+  tTranslation: (key: string, values?: Record<string, string | number | Date>) => string;
   message: MessageInstance;
 }): Promise<boolean> => {
   try {
@@ -98,13 +115,13 @@ export const finalizeBatchZip = async ({
     // 落进下载栏就报文件名。判据（哪条分支）只在 describeExport 里判一次。
     const text = describeExport(t, written, {
       browser: t("zipExported", { fileName: written.fileName, count: entries.length }),
-      folder: t("zipExportedToFolder", { dir: written.dir ?? "", fileName: written.fileName, count: entries.length }),
+      folder: tTranslation("zipExportedToFolder", { dir: written.dir ?? "", fileName: written.fileName, count: entries.length }),
     });
     if (hasFailures) message.warning(text, 10);
     else message.success(text, 10);
     return true;
   } catch (error: unknown) {
-    message.error(t("zipExportFailed", { error: describeError(error, t) }), 10);
+    message.error(t("zipExportFailed", { error: describeError(error, tTranslation) }), 10);
     return false;
   }
 };

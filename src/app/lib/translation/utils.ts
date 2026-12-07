@@ -78,6 +78,12 @@ export const splitTextIntoChunks = (text: string, maxLength: number, delimiter: 
   return chunks;
 };
 
+/** Keep custom instructions and guarantee an input slot; marked requests need the specific batch. */
+export const ensurePromptInput = (template: string, marked = false): string =>
+  template.includes("${content}") || (!marked && template.includes("${fullText}"))
+    ? template
+    : `${template}\n\n\${content}`;
+
 export type PromptParts = { prefix: string; suffix: string };
 
 /**
@@ -88,7 +94,7 @@ export type PromptParts = { prefix: string; suffix: string };
  * follows. Provider prefix caching keys on exactly this boundary
  * (subtitle-translator#53): Claude marks `prefix` with cache_control,
  * OpenAI-compat providers match the byte prefix automatically. A template
- * without ${content} renders entirely into `prefix`.
+ * with only ${fullText} renders entirely into `prefix`.
  * @param fullText - Optional: complete text for ${fullText} variable (only processed when prompt contains ${fullText})
  *
  * Two invariants here are load-bearing (both shipped corrupted output before):
@@ -107,7 +113,7 @@ export type PromptParts = { prefix: string; suffix: string };
  *    re-injects the match. `() => value` is inserted verbatim.
  */
 export const getAIModelPromptParts = (content: string, userPrompt: string, targetLanguage: string, sourceLanguage: string, fullText?: string): PromptParts => {
-  let prompt = userPrompt;
+  let prompt = ensurePromptInput(userPrompt);
   if (sourceLanguage === "auto") {
     prompt = prompt.replace(/from \${sourceLanguage} (to|into)/g, "into");
   }

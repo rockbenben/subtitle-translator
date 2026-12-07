@@ -26,16 +26,16 @@ import { useRevealResult } from "@/app/hooks/useRevealResult";
 import { buildReviewPairs, formatSubtitleDuration, inspectSubtitleSource } from "./subtitleCues";
 import { deriveBilingualControlsVisibility, type DetectedSubtitleFormat } from "./bilingualControls";
 
-import { splitTextIntoLines, downloadFile, applyRemoveCharsToLines, describeError, describeExport, getFileTypePresetConfig, joinLanguageCount } from "@/app/utils";
+import { splitTextIntoLines, downloadFile, describeError, describeExport, getFileTypePresetConfig, joinLanguageCount } from "@/app/utils";
 import {
   detectSubtitleFormat,
   normalizeSrtVariantTimecodes,
   getOutputFileExtension,
   filterSubLines,
   ASS_STYLE_PRESETS,
-  prepareAssForTranslation,
-  restoreAssAfterTranslation,
-  applyRemoveCharsToAssLines,
+  prepareSubtitleForTranslation,
+  restoreSubtitleTags,
+  finishSubtitleLines,
   appendBilingualSuffix,
   assembleSubtitleOutput,
   SUBTITLE_DEFAULTS,
@@ -44,7 +44,6 @@ import {
   type AssStylePreset,
 } from "@/app/lib/translation/formats/subtitle";
 import { LLM_MODELS } from "@/app/lib/translation";
-import { transformSkippingSoftFilled, collectEmptiedSlots } from "@/app/lib/translation/softFill";
 import { delay } from "@/app/lib/translation/retry";
 import LanguageSelector from "@/app/components/LanguageSelector";
 import { useLanguageOptions } from "@/app/components/languages";
@@ -56,7 +55,7 @@ import { useTranslationContext } from "@/app/components/TranslationContext";
 import StatsFooter from "@/app/components/StatsFooter";
 import ToggleRow from "@/app/components/styled/ToggleRow";
 import AdvancedTranslationSettings from "@/app/components/AdvancedTranslationSettings";
-import { estimateZipBytes, finalizeBatchZip, ZIP_MAX_ESTIMATED_BYTES, type ZipEntry } from "@/app/hooks/translation/batchZip";
+import { estimateZipBytes, finalizeBatchZip, checkZipSize, type ZipEntry } from "@/app/hooks/translation/batchZip";
 import TranslateFailurePanel from "@/app/components/TranslateFailurePanel";
 
 import UploadSourceCard from "@/app/components/UploadSourceCard";
@@ -68,7 +67,7 @@ import { useLockExportFolder } from "@/app/components/ExportFolder";
 const AssStyleDrawer = dynamic(() => import("./AssStyleDrawer"), { ssr: false });
 // Deferred panels: only mounted behind interaction gates (isTranslating /
 // review-conditions / multiLangModalOpen), so their chunks stay off first load.
-const LiveTranslationResults = dynamic(() => import("./LiveTranslationResults"), { ssr: false });
+const LiveTranslationResults = dynamic(() => import("@/app/components/LiveTranslationResults"), { ssr: false });
 const BilingualReviewPanel = dynamic(() => import("./BilingualReviewPanel"), { ssr: false });
 const MultiLanguageSettingsModal = dynamic(() => import("@/app/components/MultiLanguageSettingsModal"), {
   ssr: false,
@@ -88,6 +87,7 @@ type OutputView = "review" | "raw" | "extracted";
 const SubtitleTranslator = () => {
   const tSubtitle = useTranslations("SubtitleTranslator");
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
 
   const { copyToClipboard } = useCopyToClipboard();
   const upload = useFileUpload("subtitle-translator");
@@ -169,6 +169,11 @@ const SubtitleTranslator = () => {
   // 就 clearFailures()，重试卡在校验时会把上一轮的失败语种“洗白”，于是页面会
   // 宣称全部导出、而那个语言的稿子从没写出来。
   const [exportedLangs, setExportedLangs] = useState<string[]>([]);
+  const [seenSourceLanguage, setSeenSourceLanguage] = useState(sourceLanguage);
+  if (seenSourceLanguage !== sourceLanguage) {
+    setSeenSourceLanguage(sourceLanguage);
+    setExportedLangs([]);
+  }
   const hasVisibleResult = Boolean(translatedText && !(multiLanguageMode && targetLanguages.length > 1));
   // 多语言 >1 时不显示单语结果卡（避免把一种语言冒充全部），但产物已自动下载。
   // 没有这行汇总，页面上只剩「对照校对 - 某一种语言」，用户不知道另一种去了哪。
@@ -317,7 +322,7 @@ const SubtitleTranslator = () => {
     const lines = normalizeSrtVariantTimecodes(rawLines, fileType);
 
     // Get content lines and assContentStartIndex from filterSubLines (eliminates duplicate calculation)
-    const { contentLines, contentIndices, assContentStartIndex } = filterSubLines(lines, fileType);
+    const { contentLines, contentIndices, assContentStartIndex } = filterSubLines(lines, fileType, exportMode !== "bilingual");
 
     // Early return if no content to translate
     if (contentLines.length === 0) {
@@ -329,7 +334,7 @@ const SubtitleTranslator = () => {
     const targetLangs = getActiveTargetLangs();
 
     if (multiLanguageMode && targetLangs.length === 0) {
-      message.error(t("noTargetLanguage"));
+      message.error(tTranslation("noTargetLanguage"));
       noteFileFailure(fileNameSet);
       return;
     }
@@ -339,20 +344,10 @@ const SubtitleTranslator = () => {
     // 装不下，缓存也救不回那段等待。
     const zipWanted = zipMultiLanguage && multiLanguageMode && targetLangs.length > 1;
     const zipProfile = exportMode === "both" ? "subtitle-both" : exportMode === "bilingual" ? "subtitle-bilingual" : "subtitle-translatedOnly";
-    const estimatedZipBytes = zipWanted ? estimateZipBytes(sourceText, targetLangs.length, zipProfile) : 0;
-    const zipActive = zipWanted && estimatedZipBytes <= ZIP_MAX_ESTIMATED_BYTES;
+    const zipActive = zipWanted && checkZipSize(estimateZipBytes(sourceText, targetLangs.length, zipProfile), { message, tTranslation });
     const zipEntries: ZipEntry[] = [];
     // 收进 ZIP 的语种:记账等 ZIP 真的落盘后再补（见下方 finalizeBatchZip）。
     const zipLangs: string[] = [];
-    if (zipWanted && !zipActive) {
-      message.warning(
-        t("zipTooLarge", {
-          size: Math.ceil(estimatedZipBytes / (1024 * 1024)),
-          limit: Math.ceil(ZIP_MAX_ESTIMATED_BYTES / (1024 * 1024)),
-        }),
-        10,
-      );
-    }
 
     // 预览语言:常规跑 = 本轮第一个语言(旧行为);多语言 scoped 重试 = 保持
     // 当前预览的语言 —— 仅当它也在重试范围内时刷新,否则不动预览。不加这条,
@@ -375,9 +370,8 @@ const SubtitleTranslator = () => {
     const generateSubtitle = (isBilingual: boolean, translatedLines: string[], exportLang: string, softFilledIndices?: ReadonlySet<number>, emptiedIndices?: ReadonlySet<number>): string =>
       assembleSubtitleOutput({ lines, contentIndices, contentLines, translatedLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, assAutoWrap, softFilledIndices, emptiedIndices });
 
-    // ASS 标签保护：翻译前剥离覆盖标签和 \N，翻译后还原
-    const isAss = fileType === "ass";
-    const { cleanLines, tagMaps } = isAss ? prepareAssForTranslation(contentLines) : { cleanLines: contentLines, tagMaps: [] };
+    // ASS 覆盖标签、硬换行和原生 VTT 说话人标注在本地还原。
+    const { cleanLines, tagMaps } = prepareSubtitleForTranslation(contentLines, fileType);
 
     // contentIndices 把每条 cue 文本行映射回源文件物理行 —— 失败面板要报的是
     // 用户在文件里能找到的行号,不是"第 N 条可译行"的序数。
@@ -408,31 +402,22 @@ const SubtitleTranslator = () => {
           collectSoftFilled: softFilled,
           onTiming: history.onTiming,
           // 实时逐行流:仅单文件模式启用。引擎每定稿一行就推一个事件，立即上屏。
-          // ⚠ ASS 必须在这里还原成人能读的形态(prepareAssForTranslation 换成了 ###n###)。
+          // 实时预览与导出共用标签还原，避免显示分段占位符。
           onLineTranslated: enableLiveStream
             ? (result) => {
                 recordLiveLine(
-                  isAss
+                  tagMaps[result.index]
                     ? {
                         ...result,
                         original: contentLines[result.index] ?? result.original,
-                        translation: restoreAssAfterTranslation([result.translation], [tagMaps[result.index]])[0],
+                        translation: restoreSubtitleTags([result.translation], [tagMaps[result.index]], fileType)[0],
                       }
                     : result,
                 );
               }
             : undefined,
         });
-        // removeChars 只清理【原始译文】,且必须在 ASS 标签/verbatim 还原【之前】
-        // 应用 —— restore 之后应用会损坏 \N 硬换行、{\anX} 标签和绘图坐标行。
-        // ASS 用 token 感知版(跳过 ###n### 保护槽),其余格式用通用版;
-        // 实现与 CLI 共用同一份(formats/subtitle + textUtils)。
-        const cleanedTranslated = transformSkippingSoftFilled(rawTranslatedLines, softFilled, (ls) => (isAss ? applyRemoveCharsToAssLines(ls, removeChars) : applyRemoveCharsToLines(ls, removeChars)));
-        // 被 removeChars 有意清空的槽位(整行 ♪ 被删光):装配不能回退原文,
-        // 否则用户要求删除的字符原样回来(报过的「移除字符不生效」)。判据与 CLI
-        // 共用 collectEmptiedSlots;比较发生在 ASS restore 之前(两份数组同形)。
-        const emptiedSlots = collectEmptiedSlots(rawTranslatedLines, cleanedTranslated, softFilled);
-        const translatedLines = isAss ? restoreAssAfterTranslation(cleanedTranslated, tagMaps) : cleanedTranslated;
+        const { translatedLines, emptiedSlots } = finishSubtitleLines(rawTranslatedLines, { fileType, tagMaps, softFilled, removeChars });
 
         // Generate file name base
         const langLabel = currentTargetLang;
@@ -444,8 +429,7 @@ const SubtitleTranslator = () => {
           const bilingualSubtitle = generateSubtitle(true, translatedLines, currentTargetLang, softFilled, emptiedSlots);
           history.enqueue(translatedOnlySubtitle);
           const translatedOnlyExt = getOutputFileExtension(fileType, false, bilingualFormat, sourceExt);
-          // 原生 ASS 重新排版产出 v4.00+,即使源是 .ssa 也回写 .ass(仅双语版被重排)。
-          const bilingualExt = fileType === "ass" && assNativeRebuild ? "ass" : getOutputFileExtension(fileType, true, bilingualFormat, sourceExt);
+          const bilingualExt = getOutputFileExtension(fileType, true, bilingualFormat, sourceExt, assNativeRebuild);
 
           const translatedOnlyFileName = generateFileName(fileName, langLabel, translatedOnlyExt, multiLanguageMode);
           // bilingual 文件在扩展名前插 .bilingual 后缀,避免跟 translatedOnly 文件同名冲突
@@ -484,8 +468,7 @@ const SubtitleTranslator = () => {
           // Generate single version based on mode
           const finalSubtitle = generateSubtitle(needsBilingual, translatedLines, currentTargetLang, softFilled, emptiedSlots);
           history.enqueue(finalSubtitle);
-          // 原生 ASS 重新排版(双语)产出 v4.00+ → .ass,即使源是 .ssa。
-          const fileExt = fileType === "ass" && needsBilingual && assNativeRebuild ? "ass" : getOutputFileExtension(fileType, needsBilingual, bilingualFormat, sourceExt);
+          const fileExt = getOutputFileExtension(fileType, needsBilingual, bilingualFormat, sourceExt, assNativeRebuild);
           const downloadFileName = generateFileName(fileName, langLabel, fileExt, multiLanguageMode);
 
           // Always download in multi-language mode
@@ -514,7 +497,7 @@ const SubtitleTranslator = () => {
       } catch (error: unknown) {
         // 双语产物失败时正文换成双语提示;级联中止不算失败(reportLangFailure 返回 false)。
         // 带上 fileName:整语言失败也要进重试的文件维范围,否则那个文件会被判成"没失败"而跳过。
-        if (reportLangFailure(error, currentTargetLang, needsBilingual ? `${describeError(error, t)} ${tSubtitle("bilingualError")}` : undefined, fileName)) hasFailedLang = true;
+        if (reportLangFailure(error, currentTargetLang, needsBilingual ? `${describeError(error, tTranslation)} ${tSubtitle("bilingualError")}` : undefined, fileName)) hasFailedLang = true;
       }
     }
 
@@ -527,6 +510,7 @@ const SubtitleTranslator = () => {
         isRetry: isScopedRetry(),
         hasFailures: isCancelRequested() || hasFailedLang || hadRunFailures(),
         t,
+        tTranslation,
         message,
       });
       if (!zipWritten) {
@@ -556,7 +540,7 @@ const SubtitleTranslator = () => {
       const fileCount = exportMode === "both" ? targetLangs.length * 2 : targetLangs.length;
       // 计数不能直接拼在「已导出」前面：zh 会读成「2 已导出」。用语言无关的
       // ×N 后缀说明多份产物；只有 1 份时不显示（那时括号里的数字没有信息量）。
-      message.success(fileCount > 1 ? `${t("translationExported")} × ${fileCount}` : t("translationExported"));
+      message.success(fileCount > 1 ? `${tTranslation("translationExported")} × ${fileCount}` : tTranslation("translationExported"));
     }
   };
 
@@ -636,12 +620,12 @@ const SubtitleTranslator = () => {
   const viewOptions: { label: string; value: OutputView }[] = [];
   if (canReview) viewOptions.push({ label: tSubtitle("reviewTitle"), value: "review" });
   if (hasVisibleResult) viewOptions.push({ label: tSubtitle("viewRawSubtitle"), value: "raw" });
-  if (extractedText) viewOptions.push({ label: t("extractedText"), value: "extracted" });
+  if (extractedText) viewOptions.push({ label: tTranslation("extractedText"), value: "extracted" });
 
   const hasOutputCard = hasVisibleResult || canReview || Boolean(extractedText);
 
   const singleViewTitle =
-    effectiveView === "extracted" ? t("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : t("translationResult");
+    effectiveView === "extracted" ? tTranslation("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : tTranslation("translationResult");
 
   const handleStartTranslate = () => {
     setExportedLangs([]);
@@ -687,7 +671,7 @@ const SubtitleTranslator = () => {
                       onClick={handleExtractText}
                       icon={<FormatPainterOutlined aria-hidden />}
                       className={styles.extractBtn}>
-                      {t("extractText")}
+                      {tTranslation("extractText")}
                     </Button>
                   </div>
                 ) : null
@@ -703,7 +687,7 @@ const SubtitleTranslator = () => {
                   icon={<GlobalOutlined aria-hidden />}
                   className={styles.translateBtn}
                   onClick={handleStartTranslate}>
-                  {multiLanguageMode ? `${t("translate")} | ${joinLanguageCount(t("totalLanguages"), targetLanguages.length || 0)}` : t("translate")}
+                  {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
                 </Button>
               </div>
             )}
@@ -725,7 +709,15 @@ const SubtitleTranslator = () => {
               runContext={runContext}
               currentLangLabel={currentLangLabel}
               batchSummary={uploadMode === "multiple" ? batchSummary : null}>
-              {isTranslating && uploadMode === "single" && <LiveTranslationResults embedded store={liveLinesStore} processedCount={progressInfo.current} />}
+              {isTranslating && uploadMode === "single" && (
+                <LiveTranslationResults
+                  storageKey="subtitle-translator-liveExpanded"
+                  waitingLabel={tSubtitle("liveWaiting")}
+                  noneSucceededLabel={tSubtitle("liveNoneSucceeded")}
+                  store={liveLinesStore}
+                  processedCount={progressInfo.current}
+                />
+              )}
             </TranslationProgressStrip>
           </div>
 
@@ -736,7 +728,7 @@ const SubtitleTranslator = () => {
               extra={
                 <Space size={4}>
                   <TranslationSettingsExport disabled={isTranslating} onExport={exportSettings} />
-                  <Tooltip title={t("importSettingTooltip")}>
+                  <Tooltip title={tTranslation("importSettingTooltip")}>
                     <Button
                       type="text"
                       icon={<ImportOutlined aria-hidden />}
@@ -745,7 +737,7 @@ const SubtitleTranslator = () => {
                       onClick={async () => {
                         await importSettings();
                       }}
-                      aria-label={t("importSettingTooltip")}
+                      aria-label={tTranslation("importSettingTooltip")}
                     />
                   </Tooltip>
                 </Space>
@@ -886,8 +878,8 @@ const SubtitleTranslator = () => {
 
                 {multiLanguageMode && (
                   <div className={styles.zipRow}>
-                    <ToggleRow label={t("zipMultiLanguage")} tooltip={t("zipMultiLanguageTooltip")}>
-                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={t("zipMultiLanguage")} />
+                    <ToggleRow label={tTranslation("zipMultiLanguage")} tooltip={tTranslation("zipMultiLanguageTooltip")}>
+                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={tTranslation("zipMultiLanguage")} />
                     </ToggleRow>
                   </div>
                 )}
@@ -1031,7 +1023,7 @@ const SubtitleTranslator = () => {
                         dir="auto"
                         rows={10}
                         readOnly
-                        aria-label={t("translationResult")}
+                        aria-label={tTranslation("translationResult")}
                         className={styles.rawTextarea}
                       />
                       <StatsFooter charCount={resultStats.charCount} lineCount={resultStats.lineCount} isReadOnly={resultStats.isTooLong} />
@@ -1044,7 +1036,7 @@ const SubtitleTranslator = () => {
                       dir="auto"
                       rows={10}
                       readOnly
-                      aria-label={t("extractedText")}
+                      aria-label={tTranslation("extractedText")}
                       className={styles.rawTextarea}
                     />
                   )}

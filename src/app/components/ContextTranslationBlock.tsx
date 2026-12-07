@@ -14,7 +14,7 @@ interface ContextTranslationBlockProps {
 }
 
 const ContextTranslationBlock = ({ enabled, onEnabledChange, disabled = false, compact = false }: ContextTranslationBlockProps) => {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const tSettings = useTranslations("TranslationSettings");
   const { token } = theme.useToken();
   const { translationMethod, getSelectedConfig, handleConfigChange } = useTranslationContext();

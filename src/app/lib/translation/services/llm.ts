@@ -577,10 +577,10 @@ export const CLAUDE_DIRECT_ENDPOINT = getProviderEndpoints("claude")![0].url;
 
 /**
  * Gemini 的 generationConfig 构造（具名导出供 provider catalog 同步）。
- * 档位表在 registry 的 gemini.models[].thinkingLevels，关闭态映射到最低档。
+ * 档位表由 registry 提供，关闭态映射到最低档（Gemma 4 的 minimal 会关闭思考）。
  */
 export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDirective | undefined): Record<string, unknown> => {
-  // thinkingLevel 是 Gemini 3.x 起的字段，2.x/1.x 旧世代或手填模型不发思考参数。
+  // Gemini 2.x/1.x 不支持 thinkingLevel。
   if (/^gemini-[12]\./.test(model)) return {};
   const out: Record<string, unknown> = {};
   const level = (want?: ReasoningEffort) => pickThinkingLevel("gemini", model, want);

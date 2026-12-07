@@ -80,6 +80,7 @@ interface ServiceSettingsFormProps {
 
 const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) => {
   const tCommon = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const t = useTranslations("TranslationSettings");
   const { message } = App.useApp();
   const { token } = theme.useToken();
@@ -112,6 +113,18 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 
   const defaultConfig = getDefaultConfig(service);
   const config = migrateConfig(translationConfigs?.[service], defaultConfig);
+  const endpoints = getProviderEndpoints(service);
+  const endpointClass = classifyEndpointUrl(service, config?.url);
+  // Azure OpenAI uses a resource-specific hostname supplied by the user.
+  const showProviderResources = endpointClass.kind !== "custom" || service === "azureopenai";
+  const endpointDocs = endpoints?.find((endpoint) => endpoint.url === endpointClass.url)?.docs;
+  const docs = endpointDocs ?? (showProviderResources ? currentService?.docs : undefined);
+  const apiKeyUrl = showProviderResources ? currentService?.apiKeyUrl : undefined;
+  const docsLink = docs && (
+    <Link underline href={docs} target="_blank" rel="noreferrer">
+      {`API ${t("docs")}`}
+    </Link>
+  );
   const relayWouldRoute = relayWouldServe(service, { url: config?.url as string | undefined, relayBase });
   const relayExtra = relayWouldRoute ? t("useRelayTooltip") : isPrivateRelayTarget(service, config?.url as string | undefined) ? t("useRelayLocalOnly") : t("useRelayCustomUrl");
   const relayBaseInvalid = relayBase.trim() !== "" && !isValidRelayBase(relayBase);
@@ -130,7 +143,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
   const thinkingSelectValue = resolveThinkingSelectValue(service, currentModel, currentModelEffort);
 
   const llmPresetIsEmpty = llmPresets.length === 0;
-  const apiKeyLabel = `${currentService?.label} ${tCommon("apiKey")}`;
+  const apiKeyLabel = `${currentService?.label} ${tTranslation("apiKey")}`;
   const llmPresetPlaceholder = llmPresetIsEmpty ? t("presetEmptyHint") : tCommon("selectPreset");
 
   const handleSavePreset = () => {
@@ -157,14 +170,14 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
     }
 
     if (config.apiKey !== undefined && !isApiKeyOptional(service) && !`${config.apiKey}`.trim()) {
-      message.error(tCommon("enterApiKey"));
+      message.error(tTranslation("enterApiKey"));
       return;
     }
 
     if (config.url !== undefined) {
       const urlValue = `${config.url ?? ""}`.trim();
       if (!urlValue && (URL_IS_PRIMARY_CRED.has(service) || service === "azureopenai")) {
-        message.error(tCommon("enterApiUrl"));
+        message.error(tTranslation("enterApiUrl"));
         return;
       }
     }
@@ -181,7 +194,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       if (!testError) {
         message.success(`${currentService?.label || service} - ${t("testConfigSuccess")}`);
       } else {
-        message.error(`${t("testConfigFail")}: ${timedOut ? tCommon("translationTimeout") : describeError(testError, tCommon)}`, 10);
+        message.error(`${t("testConfigFail")}: ${timedOut ? tTranslation("translationTimeout") : describeError(testError, tTranslation)}`, 10);
       }
     } catch (error) {
       console.error("Test config failed", error);
@@ -305,11 +318,6 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       <div className={styles.detailTopBar}>
         {topBarLeft}
         <div className={styles.detailTopActions}>
-          {currentService?.docs && (
-            <Link type="secondary" href={currentService.docs} target="_blank" style={{ fontSize: 13 }}>
-              {`API ${t("docs")}`}
-            </Link>
-          )}
           <Button size="small" type="text" onClick={handleResetToDefault}>
             {tCommon("resetDefaults")}
           </Button>
@@ -329,6 +337,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       <div className={styles.detailBody}>
         <div className={styles.serviceBanner}>
           <span className={styles.serviceTitle}>{currentService?.label}</span>
+          {docsLink}
         </div>
 
         {service === "llm" && (
@@ -378,14 +387,11 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   required={URL_IS_PRIMARY_CRED.has(service) || service === "azureopenai"}>
                   <Flex vertical gap={8} style={{ width: "100%" }}>
                     {(() => {
-                      const endpoints = getProviderEndpoints(service);
                       if (!endpoints || (endpoints.length < 2 && !URL_IS_PRIMARY_CRED.has(service))) return null;
-                      const activeEndpoint = classifyEndpointUrl(service, config?.url as string | undefined).url;
-                      const activeDocs = endpoints.find((ep) => ep.url === activeEndpoint)?.docs;
                       return (
                         <Space wrap size={[4, 8]}>
                           {endpoints.map((ep) => {
-                            const isActive = activeEndpoint === ep.url;
+                            const isActive = endpointClass.url === ep.url;
                             const nextUrl = !URL_IS_PRIMARY_CRED.has(service) && classifyEndpointUrl(service, ep.url).kind === "default" ? "" : ep.url;
                             return (
                               <Tag
@@ -416,11 +422,6 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                               </Tag>
                             );
                           })}
-                          {activeDocs && (
-                            <Link type="secondary" href={activeDocs} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>
-                              {t("endpointDocs")}
-                            </Link>
-                          )}
                         </Space>
                       );
                     })()}
@@ -439,7 +440,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                           }
                         }
                       }}
-                      aria-label={`API ${t("url")}`}
+                      aria-label={t("url")}
                       spellCheck={false}
                     />
                   </Flex>
@@ -449,25 +450,21 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               {config?.apiKey !== undefined && (
                 <Form.Item
                   label={
-                    <Flex wrap align="center" gap={8}>
+                    <Flex wrap align="baseline" gap={8}>
                       <span>{apiKeyLabel}</span>
-                      {currentService?.apiKeyUrl && (
-                        <Link href={currentService.apiKeyUrl} target="_blank">
-                          {tCommon("getApiKey")}
-                        </Link>
-                      )}
+                      {apiKeyUrl && <Link underline href={apiKeyUrl} target="_blank" rel="noreferrer">{tTranslation("getApiKey")}</Link>}
                     </Flex>
                   }
                   required={!isApiKeyOptional(service)}
                   extra={
                     <span style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
                       <LockOutlined aria-hidden style={{ marginTop: "0.25em", flexShrink: 0 }} />
-                      <span>{tCommon("apiKeyPrivacy")}</span>
+                      <span>{tTranslation("apiKeyPrivacy")}</span>
                     </span>
                   }>
                   <Input.Password
                     autoComplete="off"
-                    placeholder={`${tCommon("enter")} ${apiKeyLabel}`}
+                    placeholder={`${tTranslation("enter")} ${apiKeyLabel}`}
                     value={config.apiKey as string | undefined}
                     onChange={(e) => handleConfigChange(service, "apiKey", e.target.value)}
                     aria-label={apiKeyLabel}
@@ -478,7 +475,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               {config?.region !== undefined && (
                 <Form.Item label="Azure Region" required>
                   <Input
-                    placeholder={`${tCommon("enter")} Azure API Region`}
+                    placeholder={`${tTranslation("enter")} Azure API Region`}
                     value={config?.region as string | undefined}
                     onChange={(e) => handleConfigChange(service, "region", e.target.value)}
                     aria-label="Azure Region"
@@ -490,7 +487,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               {config?.folderId !== undefined && (
                 <Form.Item label="Yandex Folder ID" required extra={`${tCommon("example")}: b1g8a2b3c4d5e6f7g8h9`}>
                   <Input
-                    placeholder={`${tCommon("enter")} Yandex Cloud Folder ID`}
+                    placeholder={`${tTranslation("enter")} Yandex Cloud Folder ID`}
                     value={config?.folderId as string | undefined}
                     onChange={(e) => handleConfigChange(service, "folderId", e.target.value)}
                     aria-label="Yandex Folder ID"
@@ -536,26 +533,24 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 
         {hasModelSection && (
           <section className={styles.formSection}>
-            <span className={styles.sectionTitle}>{tCommon("model")}</span>
+            <span className={styles.sectionTitle}>{tTranslation("model")}</span>
             <Form layout="vertical">
               {config?.model !== undefined &&
                 (() => {
                   const models = getProviderModels(service) as Array<{ label: string; value: string }>;
-                  const knownValues = new Set(models.map((m) => m.value));
+                  const knownValues = new Set(models.map((m) => m.value.toLowerCase()));
                   const defaultModel = (getDefaultConfig(service)?.model as string | undefined) ?? "";
                   return (
-                    <Form.Item label={`LLM ${tCommon("model")}`} extra={t("modelExtra")} style={!hasModelParamsGrid && config?.domains === undefined && config?.sendSystemPrompt === undefined ? { marginBottom: 0 } : undefined}>
+                    <Form.Item label={`LLM ${tTranslation("model")}`} extra={t("modelExtra")} style={!hasModelParamsGrid && config?.domains === undefined && config?.sendSystemPrompt === undefined ? { marginBottom: 0 } : undefined}>
                       <AutoComplete
                         options={models}
                         value={config.model as string | undefined}
                         onChange={(value) => handleConfigChange(service, "model", value ?? "")}
-                        allowClear
-                        placeholder={service === "llm" ? `${tCommon("example")}: llama3.2, gpt-3.5-turbo, meta-llama/Llama-3.3-70B-Instruct-Turbo` : undefined}
+                        defaultActiveFirstOption={false}
                         showSearch={{
                           filterOption: (input, option) => {
-                            if (!input) return true;
-                            if (knownValues.has(input)) return true;
-                            const i = input.toLowerCase();
+                            const i = input.trim().toLowerCase();
+                            if (!i || knownValues.has(i)) return true;
                             return String(option?.value ?? "").toLowerCase().includes(i) || String(option?.label ?? "").toLowerCase().includes(i);
                           },
                         }}
@@ -564,8 +559,8 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                           const label = String(oriOption.label ?? value);
                           const isDefault = value === defaultModel;
                           return (
-                            <div style={{ paddingBlock: 2 }}>
-                              <Flex align="center" gap={6}>
+                            <div className={styles.modelOption}>
+                              <Flex wrap align="center" gap={6}>
                                 <span style={{ fontWeight: isDefault ? 600 : 400 }}>{label}</span>
                                 {isDefault && (
                                   <Tag
@@ -586,8 +581,14 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                             </div>
                           );
                         }}
-                        aria-label={`LLM ${tCommon("model")}`}
-                      />
+                        aria-label={`LLM ${tTranslation("model")}`}
+                      >
+                        <Input
+                          allowClear
+                          placeholder={service === "llm" ? `${tCommon("example")}: llama3.2, gpt-3.5-turbo, meta-llama/Llama-3.3-70B-Instruct-Turbo` : undefined}
+                          spellCheck={false}
+                        />
+                      </AutoComplete>
                     </Form.Item>
                   );
                 })()}
@@ -848,18 +849,16 @@ const TranslationSettings = () => {
   };
 
   const codingPlansToggle = (
-    <Space size="small" wrap>
-      {/* info 图标留在 label 外：它是说明入口，不是开关 */}
-      <Flex component="label" className="cursor-pointer" align="center" gap="small">
-        <Switch size="small" checked={showHiddenProviders} onChange={setShowHiddenProviders} aria-label={t("showCodingPlans")} />
-        <Text type="secondary" style={{ fontSize: 12 }}>
-          {t("showCodingPlans")}
-        </Text>
+    <details className={styles.providerAdvanced}>
+      <summary>{showHiddenProviders ? t("showCodingPlans") : tCommon("advancedSettings")}</summary>
+      <Flex vertical gap={6}>
+        <Flex component="label" className="cursor-pointer" align="center" gap="small">
+          <Switch size="small" checked={showHiddenProviders} onChange={setShowHiddenProviders} aria-label={t("showCodingPlans")} />
+          <span>{t("showCodingPlans")}</span>
+        </Flex>
+        <Text type="secondary">{t("showCodingPlansHelp")}</Text>
       </Flex>
-      <Tooltip title={t("showCodingPlansHelp")}>
-        <InfoCircleOutlined />
-      </Tooltip>
-    </Space>
+    </details>
   );
 
   const tabSwitcher = (
@@ -888,7 +887,8 @@ const TranslationSettings = () => {
               </Text>
               <Select
                 style={{ width: "100%" }}
-                showSearch={{ optionFilterProp: "label" }}
+                showSearch={{ optionFilterProp: ["label", "value"] }}
+                notFoundContent={t("noMatchingProviders")}
                 value={translationMethod}
                 onChange={(v) => {
                   setTranslationMethod(v);

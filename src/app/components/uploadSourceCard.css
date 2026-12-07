@@ -1,0 +1,61 @@
+@import "./textEditorCard.css";
+
+.upload-source-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.upload-source-card:has(.upload-source-editor:focus-within) {
+  border-color: var(--accent);
+}
+.upload-source-card.upload-source-card-dragging,
+.upload-drop-surface-dragging.ant-card {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: var(--accent-soft);
+}
+.upload-source-card > .ant-card-body {
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.upload-source-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-default);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.upload-source-files-empty {
+  height: 0;
+  overflow: hidden;
+}
+.upload-source-files {
+  padding: 10px 16px;
+}
+.upload-source-files .ant-upload-list-item-container:first-child .ant-upload-list-item {
+  margin-top: 0;
+}
+.upload-source-editor {
+  padding: 12px 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.upload-source-files + .upload-source-editor {
+  border-top: 1px solid var(--border-subtle);
+}
+.upload-source-editor:has(+ .upload-source-extra) {
+  padding-bottom: 0;
+}
+.upload-source-extra {
+  padding: 0 16px 14px;
+}
+.upload-source-multi-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}

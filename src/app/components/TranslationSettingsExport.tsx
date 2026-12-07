@@ -8,7 +8,7 @@ export default function TranslationSettingsExport({ disabled, onExport }: {
   disabled: boolean;
   onExport: (includeCredentials?: boolean) => Promise<void>;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const { modal } = App.useApp();
 
   return (

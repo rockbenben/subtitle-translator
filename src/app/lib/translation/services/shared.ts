@@ -394,7 +394,7 @@ export const RELAY_HINT_MARKER = "enable 'API Relay'";
 // Browser-direct calls to a relay-capable provider hit the CORS wall as a raw
 // `TypeError` (no status). withNetworkHint (services/index.ts) rewrites it into
 // this message AND attaches `errorHintKey: "errorHintRelay"` — the display layer
-// (describeError) swaps the message for the localized common.errorHintRelay
+// (describeError) swaps the message for the localized translation.errorHintRelay
 // text, so this English form only reaches console logs / non-UI consumers.
 export const RELAY_HINT_MESSAGE = `Network error (possibly CORS). Please ${RELAY_HINT_MARKER} in API Settings.`;
 
@@ -442,7 +442,7 @@ export const requireUrl = (serviceName: string, url: string | undefined): string
 
 // 注意:这里【不再】拼接用户提示文案。每个状态码代表的可行动问题由展示层
 // 的 describeError(utils/errorUtils.ts)按错误对象的 .status 查 i18n 键
-// (common.errorHint*)生成 —— 纯 TS 的 service 层拿不到 locale,文案烤进
+// (translation.errorHint*)生成 —— 纯 TS 的 service 层拿不到 locale,文案烤进
 // message 只能双语硬编码,搬到显示侧后由 i18n 覆盖全部 locale。本函数只负责把
 // 响应体里的真实错误信息提炼成 `[status] message` 形态。
 export const formatHttpError = (data: unknown, status: number): string => {
@@ -551,12 +551,10 @@ export const getClaudeContent = (data: unknown): string => {
   if (response?.stop_reason === "max_tokens") {
     throw new Error("Claude response truncated — max_tokens reached. Split input into smaller chunks.");
   }
-  // Always locate the text block by type rather than by position: thinking
-  // responses lead with thinking blocks, and adaptive-thinking models don't
-  // guarantee block order — positional [0] is only safe on plain responses.
-  const textBlock = contentArray.find((block) => block.type === "text");
-  if (!textBlock || typeof textBlock.text !== "string") {
-    throw new InvalidTranslationResponseError("Invalid response format from Claude API (no text block found)");
+  const blocks = contentArray.filter((block) => block?.type === "text");
+  if (!blocks.length) throw new InvalidTranslationResponseError("Invalid response format from Claude API (no text block found)");
+  if (blocks.some((block) => typeof block.text !== "string")) {
+    throw new InvalidTranslationResponseError("Invalid response format from Claude API (invalid text block)");
   }
-  return textBlock.text.trim();
+  return blocks.map((block) => block.text).join("").trim();
 };

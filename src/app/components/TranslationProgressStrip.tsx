@@ -97,6 +97,7 @@ const TranslationProgressStrip = ({
   children,
 }: TranslationProgressStripProps) => {
   const t = useTranslations("common");
+  const tTranslation = useTranslations("translation");
   const { token } = theme.useToken();
   const [elapsedTick, setElapsedTick] = useState<{ startedAt: number; sec: number } | null>(null);
 
@@ -122,7 +123,7 @@ const TranslationProgressStrip = ({
       defaultActiveKey={[]}
       items={[{
         key: "timings",
-        label: t("translationTimings"),
+        label: tTranslation("translationTimings"),
         children: (
           <ul className={styles.timingList} role="list">
             {timings.map(({ fileName, targetLanguage, provider, model, elapsedMs, status }, index) => (
@@ -130,13 +131,13 @@ const TranslationProgressStrip = ({
                 <div className={styles.timingMeta}>
                   {fileName && <bdi className="font-medium">{fileName}</bdi>}
                   <Text type="secondary" className={styles.timingLanguage}><bdi>{targetLanguage}</bdi></Text>
-                  <Text type="secondary"><bdi>{provider}</bdi>{model !== undefined && <> / <bdi>{model ?? t("serverSelectedModel")}</bdi></>}</Text>
+                  <Text type="secondary"><bdi>{provider}</bdi>{model !== undefined && <> / <bdi>{model ?? tTranslation("serverSelectedModel")}</bdi></>}</Text>
                 </div>
                 <div className={styles.timingResult}>
-                  <Text strong className="tabular-nums">{t("translationElapsed", { seconds: Math.round(elapsedMs / 10) / 100 })}</Text>
+                  <Text strong className="tabular-nums">{tTranslation("translationElapsed", { seconds: Math.round(elapsedMs / 10) / 100 })}</Text>
                   {status !== "completed" && (
                     <Text type={status === "failed" ? "danger" : "warning"}>
-                      {t(status === "cancelled" ? "translationStopped" : status === "failed" ? "translationError" : "translateDoneIncomplete")}
+                      {tTranslation(status === "cancelled" ? "translationStopped" : status === "failed" ? "translationError" : "translateDoneIncomplete")}
                     </Text>
                   )}
                 </div>
@@ -163,17 +164,17 @@ const TranslationProgressStrip = ({
 
   const headline = doneWithFailures
     ? lineFailures
-      ? t("translateDonePartial")
-      : t("translateDoneIncomplete")
+      ? tTranslation("translateDonePartial")
+      : tTranslation("translateDoneIncomplete")
     : done
-      ? t("translateDone")
+      ? tTranslation("translateDone")
       : stopped
-        ? t("translationStopped")
+        ? tTranslation("translationStopped")
         : isProbing
-          ? t("progressProbing")
+          ? tTranslation("progressProbing")
           : isRateLimited
-            ? t("progressRateLimited")
-            : t("translating");
+            ? tTranslation("progressRateLimited")
+            : tTranslation("translating");
 
   const hasFileContext = Boolean(runContext?.fileName && runContext.totalFiles && runContext.totalFiles > 1);
   const hasMultiLangIndex = Boolean(currentLangLabel && runContext?.targetCount && runContext.targetCount > 1);
@@ -224,24 +225,24 @@ const TranslationProgressStrip = ({
                 </span>
               )}
               {batchSummary && batchSummary.totalFiles > 1 && (
-                <span className={styles.contextPill}>{t("batchFilesExported", { count: batchSummary.succeededFiles })}</span>
+                <span className={styles.contextPill}>{tTranslation("batchFilesExported", { count: batchSummary.succeededFiles })}</span>
               )}
             </span>
           )}
         </span>
-        {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={t("dismiss")} style={{ flexShrink: 0 }} />}
+        {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} style={{ flexShrink: 0 }} />}
       </div>
       {timingDetails}
     </>);
   }
 
   const hintText = isRateLimited
-    ? t("rateLimitCooldown")
+    ? tTranslation("rateLimitCooldown")
     : !resumable
       ? null
       : stopped
-        ? t("resumeFromCache")
-        : t("cancelKeepsProgress");
+        ? tTranslation("resumeFromCache")
+        : tTranslation("cancelKeepsProgress");
 
   return (<>
     <div
@@ -298,7 +299,7 @@ const TranslationProgressStrip = ({
                 )}
                 {showLangFallback && (
                   <span className={styles.contextPill}>
-                    <span>{t("multiTranslating")}</span>
+                    <span>{tTranslation("multiTranslating")}</span>
                     <span dir="ltr" className={styles.pillCount}>
                       {targetLanguageCount}
                     </span>
@@ -358,10 +359,10 @@ const TranslationProgressStrip = ({
                 <>
                   {onResume && (
                     <Button type="primary" size="small" icon={<PlayCircleOutlined aria-hidden />} onClick={onResume}>
-                      {resumable ? t("resumeTranslation") : t("retranslate")}
+                      {resumable ? tTranslation("resumeTranslation") : tTranslation("retranslate")}
                     </Button>
                   )}
-                  {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={t("dismiss")} />}
+                  {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} />}
                 </>
               )}
             </span>

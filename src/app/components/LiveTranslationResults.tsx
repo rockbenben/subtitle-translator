@@ -6,7 +6,7 @@ import { ArrowDownOutlined, DownOutlined, UpOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import type { LiveLine, LiveLinesStore } from "@/app/hooks/useTranslationProgress";
-import styles from "./subtitleTranslator.module.css";
+import styles from "./liveTranslationResults.module.css";
 
 const { Text } = Typography;
 
@@ -22,8 +22,9 @@ interface LiveTranslationResultsProps {
    * 一行都没处理过 = 还在等第一行;处理过却一行都没成功 = 整轮都在失败。
    */
   processedCount: number;
-  /** Render seamlessly inside TranslationProgressStrip without an outer card border */
-  embedded?: boolean;
+  storageKey: string;
+  waitingLabel: string;
+  noneSucceededLabel: string;
 }
 
 /** 单行 —— memo 化:LiveLine 对象在 Map 里身份稳定(只有重发/标失败才换新), */
@@ -73,13 +74,13 @@ const LiveStreamExpanded = ({
   store,
   processedCount,
   onCollapse,
-}: {
-  store: LiveLinesStore;
-  processedCount: number;
+  waitingLabel,
+  noneSucceededLabel,
+}: Pick<LiveTranslationResultsProps, "store" | "processedCount" | "waitingLabel" | "noneSucceededLabel"> & {
   onCollapse: () => void;
 }) => {
   const lines = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const t = useTranslations("SubtitleTranslator");
+  const tLive = useTranslations("translation");
   const { token } = theme.useToken();
   const containerRef = useRef<HTMLDivElement>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -125,14 +126,14 @@ const LiveStreamExpanded = ({
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines]);
 
-  const emptyHint = lines.length > 0 ? null : processedCount > 0 ? t("liveNoneSucceeded") : t("liveWaiting");
+  const emptyHint = lines.length > 0 ? null : processedCount > 0 ? noneSucceededLabel : waitingLabel;
 
   return (
     <>
       <div className={styles.liveHeader}>
         <span className={styles.liveHeaderLeft}>
           <Text strong style={{ fontSize: 12.5 }}>
-            {t("liveResults")}
+            {tLive("liveResults")}
           </Text>
           {lines.length > 0 && (
             <span dir="ltr" className={`${styles.liveCountBadge} font-mono`}>
@@ -147,7 +148,7 @@ const LiveStreamExpanded = ({
           aria-expanded={true}
           onClick={onCollapse}
           style={{ fontSize: 12, color: token.colorTextSecondary }}>
-          {t("liveCollapse")}
+          {tLive("liveCollapse")}
         </Button>
       </div>
 
@@ -156,7 +157,7 @@ const LiveStreamExpanded = ({
           ref={containerRef}
           onScroll={handleScroll}
           role="region"
-          aria-label={t("liveResults")}
+          aria-label={tLive("liveResults")}
           className={styles.liveViewport}>
           {emptyHint ? (
             <div
@@ -168,7 +169,7 @@ const LiveStreamExpanded = ({
           ) : (
             <div className={styles.liveList}>
               {lines.map((line) => (
-                <LiveRow key={line.index} line={line} notTranslatedLabel={t("liveNotTranslated")} />
+                <LiveRow key={line.index} line={line} notTranslatedLabel={tLive("liveNotTranslated")} />
               ))}
             </div>
           )}
@@ -182,7 +183,7 @@ const LiveStreamExpanded = ({
               icon={<ArrowDownOutlined aria-hidden />}
               onClick={jumpToLatest}
               className={styles.liveJumpPill}>
-              {t("liveJumpLatest")}
+              {tLive("liveJumpLatest")}
             </Button>
           </div>
         )}
@@ -195,22 +196,20 @@ const LiveStreamExpanded = ({
  * 实时翻译结果流 —— 与进度条并行的第二通道:每一行定稿立即出现在这里,
  * 不等整批结束。只读对照面板(行号 | 原文 | 译文),支持折叠收起与上滚冻结。
  */
-const LiveTranslationResults = ({ store, processedCount, embedded = false }: LiveTranslationResultsProps) => {
-  const t = useTranslations("SubtitleTranslator");
+const LiveTranslationResults = ({ storageKey, ...streamProps }: LiveTranslationResultsProps) => {
+  const tLive = useTranslations("translation");
   const { token } = theme.useToken();
-  const [expanded, setExpanded] = useLocalStorage<boolean>("subtitle-translator-liveExpanded", true);
+  const [expanded, setExpanded] = useLocalStorage<boolean>(storageKey, true);
 
   return (
-    <div
-      className={embedded ? undefined : styles.liveStandaloneCard}
-      style={embedded ? undefined : { marginTop: 12 }}>
+    <div>
       {expanded ? (
-        <LiveStreamExpanded store={store} processedCount={processedCount} onCollapse={() => setExpanded(false)} />
+        <LiveStreamExpanded {...streamProps} onCollapse={() => setExpanded(false)} />
       ) : (
         <div className={styles.liveHeader}>
           <span className={styles.liveHeaderLeft}>
             <Text strong style={{ fontSize: 12.5 }}>
-              {t("liveResults")}
+              {tLive("liveResults")}
             </Text>
           </span>
           <Button
@@ -220,7 +219,7 @@ const LiveTranslationResults = ({ store, processedCount, embedded = false }: Liv
             aria-expanded={false}
             onClick={() => setExpanded(true)}
             style={{ fontSize: 12, color: token.colorTextSecondary }}>
-            {t("liveExpand")}
+            {tLive("liveExpand")}
           </Button>
         </div>
       )}

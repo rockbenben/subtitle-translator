@@ -106,6 +106,18 @@
   flex-shrink: 0;
 }
 
+@keyframes loading-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
 .statusDotPulse {
   animation: loading-pulse 1.5s ease-in-out infinite;
 }

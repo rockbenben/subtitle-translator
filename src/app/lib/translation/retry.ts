@@ -249,7 +249,12 @@ export const rateLimitGate = {
   trip(method: string, retryAfterMs?: number): boolean {
     const now = Date.now();
     const prev = gateStates.get(method);
-    if (prev && now < prev.until) return false;
+    if (prev && now < prev.until) {
+      if (retryAfterMs !== undefined && now + retryAfterMs > prev.until) {
+        gateStates.set(method, { until: now + retryAfterMs, cooldownMs: Math.max(prev.cooldownMs, retryAfterMs) });
+      }
+      return false;
+    }
     // 升级【不得缩短】上一次的冷却。RATE_LIMIT_MAX_COOLDOWN_MS 是我们自己
     // 递增阶梯的天花板(1s→2s→…→60s),不是给服务器指令封顶用的:上一次冷却
     // 若来自 `Retry-After: 120`,裸 Math.min 会把「升级后」算成 60s —— 客户端

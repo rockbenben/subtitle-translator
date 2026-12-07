@@ -11,8 +11,9 @@ name: 🐳 Build and Push Docker Image
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -23,13 +24,23 @@ env:
 
 jobs:
   push_to_registry:
-    if: github.repository_owner == 'rockbenben' # fork 无对应 secrets，跳过以免 CI 报错
+    # Forks lack publishing credentials. Manual runs also require a release tag.
+    if: github.repository_owner == 'rockbenben' && github.ref_type == 'tag' && !github.event.deleted
     name: Push Docker image to Docker Hub and GHCR
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: 🚚 Check out the repo
         uses: actions/checkout@v7
+
+      - name: Sync version from tag
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable release tag vX.Y.Z, got '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+          npm pkg set version="${GITHUB_REF_NAME#v}"
 
       # builder 阶段已固定在 $BUILDPLATFORM，QEMU 现在只用于 runner 阶段的
       # arm64 adduser / COPY，开销几秒钟。
@@ -58,13 +69,6 @@ jobs:
         env:
           OWNER: "${{ github.repository_owner }}"
 
-      - name: 📦 Read package.json version
-        id: pkg
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "Read version: ${VERSION}"
-
       - name: 🏷️ Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v6
@@ -72,14 +76,10 @@ jobs:
           images: |
             ${{ vars.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
             ghcr.io/${{ env.GH_OWNER_LC }}/${{ env.IMAGE_NAME }}
-          # value= 让 semver tag 取 package.json 的版本号而不是 git tag：
-          # 手动触发（workflow_dispatch，没有 tag）时也能打出 3.2.1 / 3.2 / 3，
-          # 否则那种情况下只会得到一个 latest。
           tags: |
-            type=semver,pattern={{version}},value=${{ steps.pkg.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.pkg.outputs.version }}
-            type=semver,pattern={{major}},value=${{ steps.pkg.outputs.version }}
-            type=raw,value=latest
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v7

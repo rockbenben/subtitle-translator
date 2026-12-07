@@ -29,6 +29,13 @@ const isComplete = (term: GlossaryTerm): boolean => Boolean(term.source.trim() &
 // All consumers must compile with the `v` flag (class subtraction + \p escapes).
 const WORD_EDGE_CLASS = "[[\\p{L}\\p{N}_]--[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}]]";
 
+const startsWithWord = new RegExp(`^${WORD_EDGE_CLASS}`, "v");
+const endsWithWord = new RegExp(`${WORD_EDGE_CLASS}$`, "v");
+const targetPattern = (target: string): RegExp => new RegExp(
+  (startsWithWord.test(target) ? `(?<!${WORD_EDGE_CLASS})` : "") + escapeRegExp(target) +
+  (endsWithWord.test(target) ? `(?!${WORD_EDGE_CLASS})` : ""), "iv",
+);
+
 const termPattern = (source: string): string => {
   const escaped = escapeRegExp(source);
   return `(?<!${WORD_EDGE_CLASS})${escaped}(?!${WORD_EDGE_CLASS})`;
@@ -75,7 +82,7 @@ const compileTerm = (term: GlossaryTerm) => {
 type CompiledGlossary = {
   // Complete terms (original refs, input order) with a boundary-guarded
   // presence regex each — shared by the prompt filter and violation check.
-  complete: Array<{ term: GlossaryTerm; presence: RegExp }>;
+  complete: Array<{ term: GlossaryTerm; presence: RegExp; targetPresence: RegExp }>;
   // Replace-safe subset compiled for the leak-through pass (longest-first).
   replaceCompiled: Array<ReturnType<typeof compileTerm>>;
   combined: RegExp | null;
@@ -102,7 +109,11 @@ const compileGlossary = (terms: GlossaryTerm[]): CompiledGlossary => {
     .sort((a, b) => b.source.trim().length - a.source.trim().length) // longest first: alternation prefers it at a given position
     .map(compileTerm);
   const built: CompiledGlossary = {
-    complete: completeTerms.map((term) => ({ term, presence: new RegExp(termPattern(term.source.trim()), "iv") })),
+    complete: completeTerms.map((term) => ({
+      term,
+      presence: new RegExp(termPattern(term.source.trim()), "iv"),
+      targetPresence: targetPattern(term.target.trim()),
+    })),
     replaceCompiled,
     combined: replaceCompiled.length ? new RegExp(replaceCompiled.map((c) => c.pattern).join("|"), "giv") : null,
     // replace-unsafe 词条的精确大小写集合:匹配文本恰好等于某个【被过滤掉的】
@@ -133,15 +144,14 @@ export const filterTermsMatchingText = (terms: GlossaryTerm[], text: string): Gl
  * absent from `translatedText` — i.e. the model translated the term to
  * something else (the one failure mode leak-through can't fix; run AFTER
  * applyGlossaryToText so verbatim leftovers don't count). Target presence is
- * a case-insensitive substring check: CJK has no case, and demanding exact
+ * case-insensitive: CJK has no case, and demanding exact
  * case on Latin targets would burn retries on cosmetic mismatches the
- * leak-through already normalizes where it matters.
+ * leak-through already normalizes. Only word-delimited target edges require a boundary.
  */
 export const findGlossaryViolations = (sourceText: string, translatedText: string, terms: GlossaryTerm[]): GlossaryTerm[] => {
   if (!sourceText || terms.length === 0) return [];
-  const haystack = (translatedText || "").toLowerCase();
   return compileGlossary(terms)
-    .complete.filter(({ term, presence }) => presence.test(sourceText) && !haystack.includes(term.target.trim().toLowerCase()))
+    .complete.filter(({ presence, targetPresence }) => presence.test(sourceText) && !targetPresence.test(translatedText))
     .map(({ term }) => term);
 };
 

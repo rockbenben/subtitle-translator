@@ -30,7 +30,7 @@ const GlossaryDrawer = dynamic(() => import("@/app/components/glossaryManager/Gl
  * hasOpened* gates avoid requesting heavy drawer chunks on initial page load.
  */
 const ApiSettingsDrawer = () => {
-  const t = useTranslations("common");
+  const t = useTranslations("translation");
   const isMobile = useIsMobile();
   const { apiSettingsOpen, setApiSettingsOpen, glossaryOpen, setGlossaryOpen } = useTranslationContext();
   const [hasOpenedApi, setHasOpenedApi] = useState(false);
