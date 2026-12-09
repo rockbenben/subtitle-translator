@@ -152,3 +152,9 @@ const HTML_ENTITY_RE = /&#39;|&quot;|&apos;|&amp;|&lt;|&gt;/g;
 export const cleanTranslatedText = (text: string): string => {
   return text.replace(HTML_ENTITY_RE, (match) => HTML_ENTITY_MAP[match]);
 };
+
+/** A scoped retry should only refresh the language already being previewed. */
+export function selectPreviewLanguage(targets: readonly string[], current: string | null | undefined, keepCurrent: boolean) {
+  if (keepCurrent && current) return targets.includes(current) ? current : null;
+  return targets[0];
+}

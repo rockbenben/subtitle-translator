@@ -55,6 +55,7 @@ import { useTranslationContext } from "@/app/components/TranslationContext";
 import StatsFooter from "@/app/components/StatsFooter";
 import ToggleRow from "@/app/components/styled/ToggleRow";
 import AdvancedTranslationSettings from "@/app/components/AdvancedTranslationSettings";
+import { selectPreviewLanguage } from "@/app/lib/translation/utils";
 import { estimateZipBytes, finalizeBatchZip, checkZipSize, type ZipEntry } from "@/app/hooks/translation/batchZip";
 import TranslateFailurePanel from "@/app/components/TranslateFailurePanel";
 
@@ -354,7 +355,7 @@ const SubtitleTranslator = () => {
     // 重试会把用户正在校对的 targetLangs[0](现在是第一个【失败】语言)静默
     // 换掉;重试再失败时预览也不会被清空(runTranslation 在 scoped 重试下不清
     // translatedText)。单语言模式恒取 targetLangs[0]:预览是唯一输出。
-    const previewLang = multiLanguageMode && isScopedRetry() && translatedTextLang ? (targetLangs.includes(translatedTextLang) ? translatedTextLang : null) : targetLangs[0];
+    const previewLang = selectPreviewLanguage(targetLangs, translatedTextLang, multiLanguageMode && isScopedRetry());
 
     const fileName = fileNameSet || multipleFiles[0]?.name || "subtitle";
     const captureHistory = createTranslationHistoryRecorder("subtitle", sourceText);

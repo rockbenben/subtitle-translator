@@ -34,14 +34,14 @@
  * 判定,那是功能不是判据;这里不猜、不拿启发式凑,边界摆在这条注释里。
  */
 
-/** 语言码比较:大小写不敏感 —— 与 CLI 的 sameLang 同一口径(手写的设置文件里 "EN" 与 "en" 是同一个语言)。 */
-const sameLang = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+/** 语言码比较:大小写不敏感 —— 与 CLI 共用(手写的设置文件里 "EN" 与 "en" 是同一个语言)。 */
+export const sameLanguageCode = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 /** 源语言为空或为 "auto"(自动识别)时,不算撞上 —— "auto" 不是某个具体语种。 */
 const isConcreteSource = (source: string): boolean => Boolean(source) && source.toLowerCase() !== "auto";
 
 /** 目标列表:把源语言剔掉(其余原样保留)。 */
-export const withoutSourceLanguage = (langs: string[], source: string): string[] => (isConcreteSource(source) ? langs.filter((lang) => !sameLang(lang, source)) : langs);
+export const withoutSourceLanguage = (langs: string[], source: string): string[] => (isConcreteSource(source) ? langs.filter((lang) => !sameLanguageCode(lang, source)) : langs);
 
 /** 单个目标:撞上源语言没有? */
-export const collidesWithSource = (target: string, source: string): boolean => isConcreteSource(source) && sameLang(target, source);
+export const collidesWithSource = (target: string, source: string): boolean => isConcreteSource(source) && sameLanguageCode(target, source);
