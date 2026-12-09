@@ -215,7 +215,7 @@ export const buildDeepseekExtraBody: EffortShape = (e) => (e ? { thinking: { typ
 
 // MiniMax：M3.1 Flash 强制思考（adaptive + reasoning_effort，不收 disabled）；M3 支持 disabled 关闭。
 const minimaxThinking: EffortShape = (e, model) =>
-  model === "MiniMax-M3.1-Flash"
+  model === "MiniMax-M4" || model === "MiniMax-M3.1-Flash"
     ? { thinking: { type: "adaptive" }, reasoning_effort: pickThinkingLevel("minimax", model, e) }
     : adaptiveThinking(e);
 

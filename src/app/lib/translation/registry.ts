@@ -911,6 +911,7 @@ export const PROVIDERS = {
     // 模型清单：M2.x 已退役自动路由，在售收录 M3.1 Flash（半价且 1M 上下文）与 M3。
     models: [
       { label: "MiniMax M3.1 Flash", value: "MiniMax-M3.1-Flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "MiniMax M4", value: "MiniMax-M4", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "MiniMax M3", value: "MiniMax-M3", thinking: true },
     ],
   },
