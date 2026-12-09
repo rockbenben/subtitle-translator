@@ -123,7 +123,9 @@ jobs:
           # with no tagName the action skips every upload (its README's "just build"
           # mode), so testing the pipeline cannot touch a real release.
           tagName: ${{ github.event_name == 'push' && 'v__VERSION__' || '' }}
-          releaseName: ${{ github.event_name == 'push' && 'Subtitle Translator v__VERSION__' || '' }}
+          # Title is the tag alone: this repo ships one app, so an app-name prefix
+          # only repeats the repo name. Matches every release before 3.3.1.
+          releaseName: ${{ github.event_name == 'push' && 'v__VERSION__' || '' }}
           # Prepended to GitHub's generated changelog (releaseName still wins for the title).
           releaseBody: "See the assets to download and install."
           generateReleaseNotes: true
