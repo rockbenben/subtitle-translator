@@ -466,7 +466,7 @@ export default function TranslationHistoryDrawer({
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [transfer, setTransfer] = useState<"import" | "export" | "clear" | null>(null);
   const [outputs, setOutputs] = useState<Map<TranslationHistoryOutputId, string | null>>(() => new Map());
-  const pendingOutputIdsRef = useRef<Set<TranslationHistoryOutputId>>(new Set());
+  const pendingOutputsRef = useRef(new Map<TranslationHistoryOutputId, Promise<string | undefined>>());
   const importInputRef = useRef<HTMLInputElement>(null);
 
   const saveStatus = useSyncExternalStore(
@@ -602,32 +602,21 @@ export default function TranslationHistoryDrawer({
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
+    const pendingOutputs = pendingOutputsRef.current;
     for (const id of visibleOutputIds) {
-      if (outputs.has(id) || pendingOutputIdsRef.current.has(id)) continue;
-      pendingOutputIdsRef.current.add(id);
-      void readTranslationHistoryOutput(id).then(
-        (content) => {
-          pendingOutputIdsRef.current.delete(id);
-          if (!active) return;
-          setOutputs((prev) => {
-            const next = new Map(prev);
-            next.set(id, content ?? null);
-            return next;
-          });
-        },
-        () => {
-          pendingOutputIdsRef.current.delete(id);
-          if (!active) return;
-          setOutputs((prev) => {
-            const next = new Map(prev);
-            next.set(id, null);
-            return next;
-          });
-        },
-      );
+      if (outputs.has(id) || pendingOutputs.has(id)) continue;
+      const request = readTranslationHistoryOutput(id).catch(() => undefined);
+      pendingOutputs.set(id, request);
+      void request.then((content) => {
+        if (pendingOutputs.get(id) !== request) return;
+        pendingOutputs.delete(id);
+        setOutputs((prev) => {
+          const next = new Map(prev);
+          next.set(id, content ?? null);
+          return next;
+        });
+      });
     }
-    return () => { active = false; };
   }, [open, visibleOutputIds, outputs]);
 
   async function handleRemove(id: number) {
@@ -647,6 +636,7 @@ export default function TranslationHistoryDrawer({
     try {
       await clearTranslationHistory(tool);
       setEntries([]);
+      pendingOutputsRef.current.clear();
       setOutputs(new Map());
       setSelectedGroupId(undefined);
       setMobileShowDetail(false);
