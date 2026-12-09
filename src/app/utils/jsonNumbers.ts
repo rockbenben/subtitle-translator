@@ -1,6 +1,6 @@
 // Call after the entry point has validated its dialect (JSON or JSON5).
 // Read complete tokens so numeric-looking keys, strings and comments are skipped.
-const tokens = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|[{}\[\],:]|[^\s{}\[\],:'"/]+/g;
+export const jsonTokens = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/|[{}\[\],:]|[^\s{}\[\],:'"/]+/g;
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const hexadecimal = /^[+-]?0[xX][0-9a-fA-F]+$/;
 const nonFinite = /^[+-]?(?:Infinity|NaN)$/;
@@ -39,7 +39,7 @@ export function maskInexactRecordIds(source: string, isEscapedIdKey: (key: strin
   let isIdValue = false;
   let cursor = 0;
   const parts: string[] = [];
-  for (const { 0: token, index } of source.matchAll(tokens)) {
+  for (const { 0: token, index } of source.matchAll(jsonTokens)) {
     if (token.startsWith("/")) continue;
     if (isIdValue && classifyNumber(token)) {
       parts.push(source.slice(cursor, index), "null");
@@ -59,33 +59,35 @@ function formatLocation(source: string, index: number, token: string): string {
   return lines.length + ":" + (lines[lines.length - 1].length + 1) + ": " + token;
 }
 
-export function inspectJsonNumbers(source: string): { unsafe?: string; rounded?: string } {
-  let pending: { kind: "unsafe" | "rounded"; match: RegExpMatchArray } | undefined;
-  let rounded: string | undefined;
-
-  for (const match of source.matchAll(tokens)) {
+function* inexactNumberTokens(source: string) {
+  let pending: { kind: "unsafe" | "rounded"; index: number; token: string } | undefined;
+  for (const match of source.matchAll(jsonTokens)) {
     const token = match[0];
     if (token.startsWith("/")) continue; // JSON5 comment.
     // JSON5 also allows an identifier like NaN as an unquoted object key.
-    if (pending) {
-      if (token !== ":") {
-        if (pending.kind === "unsafe") {
-          return { unsafe: formatLocation(source, pending.match.index!, pending.match[0]), rounded };
-        }
-        rounded ??= formatLocation(source, pending.match.index!, pending.match[0]);
-      }
-      pending = undefined;
-    }
+    if (pending && token !== ":") yield pending;
     const kind = classifyNumber(token);
-    if (kind === "unsafe" || (kind === "rounded" && !rounded)) pending = { kind, match };
+    pending = kind ? { kind, index: match.index, token } : undefined;
   }
+  if (pending) yield pending;
+}
 
-  if (pending) {
-    if (pending.kind === "unsafe") {
-      return { unsafe: formatLocation(source, pending.match.index!, pending.match[0]), rounded };
-    }
-    rounded ??= formatLocation(source, pending.match.index!, pending.match[0]);
+export function inspectJsonNumbers(source: string): { unsafe?: string; rounded?: string } {
+  let rounded: string | undefined;
+  for (const { kind, index, token } of inexactNumberTokens(source)) {
+    if (kind === "unsafe") return { unsafe: formatLocation(source, index, token), rounded };
+    rounded ??= formatLocation(source, index, token);
   }
-
   return rounded ? { rounded } : {};
+}
+
+export function maskInexactJsonNumbers(source: string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const { index, token } of inexactNumberTokens(source)) {
+    parts.push(source.slice(cursor, index), "null");
+    cursor = index + token.length;
+  }
+  parts.push(source.slice(cursor));
+  return parts.join("");
 }
