@@ -161,7 +161,7 @@ type BaseProvider = {
  * 厂商逐型号表里的【合法档位】。比 `ReasoningEffort`(low|medium|high) 多一档 minimal ——
  * 官方表里真的有它 (gemini-3.5-flash-lite 的 thinkingLevels 就是
  * ["minimal","low","medium","high"])，但【我们界面发不出】minimal(存档的
- * ThinkingDirective 只有 low/medium/high/auto)。
+ * ThinkingDirective 只有 low/medium/high/off/auto)。
  *
  * ⚠ 两个集合必须分开命名，否则就会出现「用 `as ReasoningEffort` 把 minimal 硬说成
  * 我们的档位」那种空口断言：线上发 minimal 合法 (厂商表里有)，但界面那个下拉
@@ -876,15 +876,16 @@ export const PROVIDERS = {
       { label: "Mainland (CN)", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions" },
       { label: "International (Z.ai)", url: "https://api.z.ai/api/paas/v4/chat/completions" },
     ],
-    // 思考控制：GLM-5.3 全系始终启用思考不可关闭。
-    // 官方枚举仅 low/high/max，关闭态发最低档 thinking:{type:"enabled"} + reasoning_effort:"low"
-    // （省略则服务端默认 max 白耗 token；不接受 disabled 与 medium，发错即 400）。
+    // 思考控制（2026-12-10 复核 docs.bigmodel.cn/cn/guide/models/glm-5.4）：GLM-5.4 与 5.3 同形态，
+    // 仅接受 thinking:{type:"enabled"}，用 reasoning_effort 调档；官方枚举仅 low/high/max，
+    // 关闭态发最低档 low（省略则服务端默认 max 白耗 token；不接受 disabled 与 medium，发错即 400）。
     // UI 最低落到 Low，反映其不可真正关闭。
     unlistedEffortLevels: ["low", "high"],
-    // 模型清单（docs.bigmodel.cn/cn/guide/start/model-overview）：
-    //   收录最新 5.3 世代文本推荐款（旗舰 5.3、经济档 Flash、FlashX；4.x/5.2 等旧代移出）。
+    // 模型清单（docs.bigmodel.cn/cn/guide/start/model-overview，2026-12-10 复核）：
+    //   GLM-5.4（12-02 上线，旗舰）接替 GLM-5.3，两者同价 ¥8/¥28、同 1M 上下文/128K 输出；
+    //   经济档仍是 5.3-Flash / 5.3-FlashX（官方暂无 5.4 Flash 线）。
     models: [
-      { label: "GLM-5.3", value: "glm-5.3", thinking: true, thinkingLevels: ["low", "high"] },
+      { label: "GLM-5.4", value: "glm-5.4", thinking: true, thinkingLevels: ["low", "high"] },
       { label: "GLM-5.3 Flash", value: "glm-5.3-flash", thinking: true, thinkingLevels: ["low", "high"] },
       { label: "GLM-5.3 FlashX", value: "glm-5.3-flashx", thinking: true, thinkingLevels: ["low", "high"] },
     ],
@@ -904,15 +905,14 @@ export const PROVIDERS = {
       { label: "Mainland (CN, legacy)", url: "https://api.minimaxi.com/v1/chat/completions" },
       { label: "International", url: "https://api.minimax.io/v1/chat/completions" },
     ],
-    // 思考形态逐 SKU 不同：
-    //   - M3.1 Flash（默认）：强制思考不可关，只收 adaptive（传 disabled 报 400），
-    //     通过 reasoning_effort 调节，关闭态发 adaptive + low（thinkingLevels: ["low", "medium", "high"]）。
-    //   - M3：支持真关闭，开启走 adaptive，关闭态发 thinking:{type:"disabled"}。
-    // 模型清单：M2.x 已退役自动路由，在售收录 M3.1 Flash（半价且 1M 上下文）与 M3。
+    // 思考形态（2026-12-10 复核 MiniMax 官方 models-intro / text-openai-api / pricing-paygo）：
+    //   - M3.1 Flash（默认）与 M4（2026-12-03 发布）：强制思考不可关，只收 adaptive（传 disabled/none 报 400 / 2013），
+    //     通过 reasoning_effort 调节（low/medium/high/xhigh/max，省略默认 max），关闭态发 adaptive + low。
+    //   - M3 已折叠至官网历史模型并从在售清单移除；M2.x 已退役自动路由。
+    // 定价比对（同用量 1M 输入 + 1M 输出，不含思考 token）：M3.1 Flash CN ¥1/¥4（IO $0.15/$0.60），M4 CN ¥5/¥20（IO $0.80/$3.10，5 倍），故默认维持 M3.1 Flash。
     models: [
       { label: "MiniMax M3.1 Flash", value: "MiniMax-M3.1-Flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
       { label: "MiniMax M4", value: "MiniMax-M4", thinking: true, thinkingLevels: ["low", "medium", "high"] },
-      { label: "MiniMax M3", value: "MiniMax-M3", thinking: true },
     ],
   },
   stepfun: {
@@ -928,13 +928,15 @@ export const PROVIDERS = {
     defaultUseRelay: false,
     // 手填型号的兜底档位表（官方 2603 等仅收 low/high，收窄避免发 medium 导致 400）。
     unlistedEffortLevels: ["low", "high"],
-    // 默认选用 step-3.5-flash（纯语言推理，性价比较高）；step-3.7-flash 为多模态推理旗舰。
-    // step-3.7-flash 支持 low/medium/high 三档推理，官方全篇无 none/disabled，关闭态发 low。
-    // step-3.5-flash 官方无 reasoning_effort 说明，保持不打标（省略思考参数最安全）。
+    // 默认选用 step-3.5-flash（纯语言推理，¥0.7/¥2.1，性价比较高）；step-3.7-flash 为多模态推理档。
+    // 2026-12-10 复核 platform.stepfun.com 模型列表：Step 5 已 GA（1M 上下文、¥7/¥20、支持
+    // low/medium/high/xhigh/max 推理档），收旗舰 step-5；三支可调档模型关闭态均发最低档 low
+    //（官方全篇无 none/disabled）。step-3.5-flash 无 reasoning_effort 说明，保持不打标。
     // step-5-preview（滚动 preview）与语音/视觉模型（StepAudio、Step-1o Turbo Vision）不收录。
     models: [
       { label: "Step 3.5 Flash", value: "step-3.5-flash" },
       { label: "Step 3.7 Flash", value: "step-3.7-flash", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      { label: "Step 5", value: "step-5", thinking: true, thinkingLevels: ["low", "medium", "high"] },
     ],
   },
   qianfan: {
@@ -1072,6 +1074,11 @@ export const PROVIDERS = {
       { label: "Kimi K3.1 Pro", value: "moonshotai/kimi-k3.1-pro", thinking: true, effortLevels: ["low", "high"] },
       { label: "Nemotron 3.5 Lightning (free)", value: "nvidia/nemotron-3.5-lightning:free" },
       { label: "MiniMax M3", value: "minimax/minimax-m3", thinking: true },
+      // 2026-12-10 复核 openrouter.ai/api/v1/models：M4（12-03 上线）mandatory=true、
+      // supported_efforts [max,xhigh,high,medium,low]、default max ⇒ 收窄到三档，关闭态发 low。
+      { label: "MiniMax M4", value: "minimax/minimax-m4", thinking: true, thinkingLevels: ["low", "medium", "high"] },
+      // GLM-5.4（12-02 上线）mandatory=true、[max,high,low]，与 5.3 同表。
+      { label: "GLM-5.4", value: "z-ai/glm-5.4", thinking: true, thinkingLevels: ["low", "high"] },
     ],
   },
   opencodeZen: {
@@ -1111,6 +1118,11 @@ export const PROVIDERS = {
       { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro" },
       { label: "Kimi K3", value: "kimi-k3" },
       { label: "Gemini 4 Hydrogen", value: "gemini-4-hydrogen" },
+      // 2026-12-10 复核官方协议表（opencode.ai/docs/console/models）：kimi-k3.1-pro、
+      // qwen3.8-max 均映射 openai/v1/chat/completions，收；gemini-4-argon 走
+      // generate-content/interactions，不属本通路，不收。
+      { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro" },
+      { label: "Qwen3.8 Max", value: "qwen3.8-max" },
     ],
   },
   opencodeGo: {
@@ -1140,20 +1152,25 @@ export const PROVIDERS = {
     // 2026-11-23 复核：Console 退役表列「LongCat-2.0 | November 22, 2026」，
     // Go 官方 /inference/go/v1/models 也已移除 longcat-2.0，撤下该档。
     // 2026-12-01 复核：Go 的免 Key 目录已移除 hy4-flash-free，Console 目录仍列该 ID。
+    // 2026-12-10 复核 /inference/go/v1/models：hy3 已从目录移除；minimax-m3 的 catalog 协议
+    // 只剩 anthropic/messages（本通路是 chat/completions），两者撤下（M3.1 Flash 仍是 chat）。
+    // 同批补入 hy4-flash（0.07/0.281）、minimax-m4（0.8/3.1）、step-5（1/2.7）与 glm-5.4
+    //（1.4/4.4，与 glm-5.3 同价换代）。
     models: [
       { label: "Muse Spark 1.3 Contributor", value: "muse-spark-1.3-contributor" },
       { label: "MiMo V2.6 Flash", value: "mimo-v2.6-flash" },
-      { label: "Hy3", value: "hy3" },
+      { label: "Hy4 Flash", value: "hy4-flash" },
       { label: "Hy4", value: "hy4" },
       { label: "Qwen3.8 Flash", value: "qwen3.8-flash" },
       { label: "GLM 5.3 Flash", value: "glm-5.3-flash" },
       { label: "DeepSeek V4.1 Flash", value: "deepseek-v4.1-flash" },
       { label: "MiniMax M3.1 Flash", value: "minimax-m3.1-flash" },
-      { label: "MiniMax M3", value: "minimax-m3" },
+      { label: "MiniMax M4", value: "minimax-m4" },
       { label: "Qwen3.7 Plus", value: "qwen3.7-plus" },
       { label: "MiMo V2.6 Pro", value: "mimo-v2.6-pro" },
+      { label: "Step 5", value: "step-5" },
       { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro" },
-      { label: "GLM 5.3", value: "glm-5.3" },
+      { label: "GLM 5.4", value: "glm-5.4" },
       { label: "Qwen3.8 Max", value: "qwen3.8-max" },
       { label: "Kimi K3", value: "kimi-k3" },
       { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro" },
@@ -1188,8 +1205,8 @@ export const PROVIDERS = {
     // - hy3 / hy4 / hy4-flash / deepseek-v4-pro: 支持 thinking: {type: "enabled"|"disabled"}
     //   （1823/131208 逐字：「开启深度思考 thinking:{type:"enabled"} / 关闭 thinking:{type:"disabled"}」，
     //   支持模型表里 hy4-flash / hy4 / hy3 均标 enabled）；
-    // - glm-5.3 / kimi-k3 / kimi-k3.1-pro: 官方不支持关闭，声明 thinkingLevels: ["low", "high"]，关闭态发最低档 low；
-    // - minimax-m3: 仅收 adaptive / disabled；
+    // - glm-5.4 / kimi-k3 / kimi-k3.1-pro: 官方不支持关闭，声明 thinkingLevels: ["low", "high"]，关闭态发最低档 low；
+    // - minimax-m4 / step-5: 官方未在逐型号表说明开关，不打标以走服务端默认。
     // - deepseek-v4.1-flash / mimo-v2.6-pro: 官方未说明开关，不打标以走服务端默认。
     models: [
       { label: "Hunyuan hy4 Flash", value: "hy4-flash", thinking: true },
@@ -1197,10 +1214,11 @@ export const PROVIDERS = {
       { label: "Hunyuan hy3", value: "hy3", thinking: true },
       { label: "DeepSeek V4.1 Flash", value: "deepseek-v4.1-flash" },
       { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: true },
-      { label: "GLM-5.3", value: "glm-5.3", thinking: true, thinkingLevels: ["low", "high"] },
+      { label: "GLM-5.4", value: "glm-5.4", thinking: true, thinkingLevels: ["low", "high"] },
       { label: "Kimi K3", value: "kimi-k3", thinking: true, thinkingLevels: ["low", "high"] },
       { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: true, thinkingLevels: ["low", "high"] },
-      { label: "MiniMax M3", value: "minimax-m3", thinking: true },
+      { label: "MiniMax M4", value: "minimax-m4" },
+      { label: "Step 5", value: "step-5" },
       { label: "MiMo V2.6 Pro", value: "mimo-v2.6-pro" },
     ],
   },
@@ -1385,7 +1403,8 @@ export const PROVIDERS = {
     // 2026-11-16 复核：Token Plan 页已列 qwen4-max（官方逐型号页 qwen4-max 能力表「深度思考 支持」），
     // 与 Qwen 3.8 同走 enable_thinking 开关（deep-thinking 页：Qwen4 系列混合思考、默认开启）。
     // Qwen 3.8 系列与 DeepSeek 系列支持 enable_thinking 开关。
-    // GLM-5.3 为仅思考模型且无法关闭，提供 low/high/max 推理强度，声明 thinkingLevels: ["low", "high"]，关闭态发 low。
+    // GLM-5.4（2026-12-02 上线，接替 5.3，同价）为仅思考模型且无法关闭，提供 low/high/max 推理强度，
+    // 声明 thinkingLevels: ["low", "high"]，关闭态发 low。
     models: [
       { label: "Qwen4 Max", value: "qwen4-max", thinking: true },
       { label: "Qwen 3.8 Max", value: "qwen3.8-max", thinking: true },
@@ -1394,7 +1413,7 @@ export const PROVIDERS = {
       { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: true },
       { label: "DeepSeek V4 Pro 0813", value: "deepseek-v4-pro-0813", thinking: true },
       { label: "DeepSeek V4 Flash 0731", value: "deepseek-v4-flash-0731", thinking: true },
-      { label: "GLM-5.3", value: "glm-5.3", thinking: true, thinkingLevels: ["low", "high"] },
+      { label: "GLM-5.4", value: "glm-5.4", thinking: true, thinkingLevels: ["low", "high"] },
     ],
   },
 } as const satisfies Record<string, ProviderSpec>;
@@ -1742,15 +1761,13 @@ export const BETWEEN_TOOLS_OFF_CLAUDE_RE = /claude-sonnet-5-5/;
 export const isBetweenToolsOffClaude = (model: string): boolean => BETWEEN_TOOLS_OFF_CLAUDE_RE.test(model);
 
 /**
- * 「关不掉思考」的两族 (官方标 enabled(不支持关闭)):GLM-5.3 系与 Kimi K3 ——
+ * 「关不掉思考」的两族 (官方标 enabled(不支持关闭)):GLM-5.x 系（5.3 / 5.4）与 Kimi K3 ——
  * 关闭态只能发官方最低档 reasoning_effort，发 thinking.type:"disabled" 是不收的值。
  * 原文与通道见 tokenhub / alibaba 条目注释。⚠ 正则与 THINKING_SHAPE_RULES 共用同一份，
  * 别在 builder 里另抄一份 —— 抄一份就是两份真相，目录与运行时各判各的正是本仓要消灭的漂移。
  */
-export const GLM_5_3_ALWAYS_THINKING_RE = /glm-5\.3/;
-export const TOKENHUB_ALWAYS_THINKING_RE = /glm-5\.3|kimi-k3/;
-/** TokenHub 的 minimax-m3 族：官方只接受 adaptive / disabled(发 enabled 直接 400)。 */
-export const TOKENHUB_ADAPTIVE_RE = /minimax-m3/;
+export const GLM_5_3_ALWAYS_THINKING_RE = /glm-5\.[34]/;
+export const TOKENHUB_ALWAYS_THINKING_RE = /glm-5\.[34]|kimi-k3/;
 
 /**
  * 【思考形态按名字分代】的有序规则。手填的快照 id（`claude-sonnet-5-5-20261101` 这种）不在
@@ -1785,19 +1802,17 @@ export const THINKING_SHAPE_RULES: ReadonlyArray<{ provider: string; pattern: Re
   // reasoningEffortOrNone 发 none ⇒ gpt-oss 不收 none = 每请求 400。
   // tableModel 让它按族名归到 gpt-oss-120b 的表 (low/medium/high)⇒ 关闭态发最低档 low。
   { provider: "cerebras", pattern: /gpt-oss/, sentinel: "gpt-oss-120b-__unlisted__", tableModel: "gpt-oss-120b" },
-  // alibaba:glm-5.3 系是「仅思考模式」(关不掉)⇒ 关闭态发官方最低档 reasoning_effort,
+  // alibaba:glm-5.x 系是「仅思考模式」(关不掉)⇒ 关闭态发官方最低档 reasoning_effort,
   // 绝不发 enable_thinking:false(官方两页对 false 的后果口径不一，见 alibaba 条目注释)。
-  // tableModel 让手填的 glm-5.3-xxx 快照按族名归到在册 glm-5.3 的那张表 (low/high)。
-  { provider: "alibaba", pattern: GLM_5_3_ALWAYS_THINKING_RE, sentinel: "glm-5.3-__unlisted__", tableModel: "glm-5.3" },
-  // TokenHub 两条 (官方逐型号表，2026-10-21):
-  //   · minimax-m3 族：只收 adaptive / disabled(发 enabled 直接 400)⇒ 形态自适应。
-  //   · glm-5.3 / kimi-k3 族：官方「enabled(不支持关闭)」⇒ 关闭态发最低档 effort,
-  //     不发 thinking 参数。两族档位表相同 (官方 low/high/max)⇒ 共用 glm-5.3 那张表。
+  // tableModel 让手填的 glm-5.x 快照按族名归到在册 glm-5.4 的那张表 (low/high)。
+  { provider: "alibaba", pattern: GLM_5_3_ALWAYS_THINKING_RE, sentinel: "glm-5.4-__unlisted__", tableModel: "glm-5.4" },
+  // TokenHub 一条 (官方逐型号表，2026-10-21):
+  //   · glm-5.x / kimi-k3 族：官方「enabled(不支持关闭)」⇒ 关闭态发最低档 effort,
+  //     不发 thinking 参数。两族档位表相同 (官方 low/high/max)⇒ 共用 glm-5.4 那张表。
   // tableModel 给的是「这一族的手填快照 id 该用哪张档位表」—— 族名不是 id:手填的
-  // glm-5.3-2026xxxx 不在清单里，按族名归到代表型号的表，否则会掉进通用回落集合
+  // glm-5.x-2026xxxx 不在清单里，按族名归到代表型号的表，否则会掉进通用回落集合
   // (含 medium) 发出这两族不收的档。
-  { provider: "tokenhub", pattern: TOKENHUB_ADAPTIVE_RE, sentinel: "minimax-m3-__unlisted__" },
-  { provider: "tokenhub", pattern: TOKENHUB_ALWAYS_THINKING_RE, sentinel: "glm-5.3-__unlisted__", tableModel: "glm-5.3" },
+  { provider: "tokenhub", pattern: TOKENHUB_ALWAYS_THINKING_RE, sentinel: "glm-5.4-__unlisted__", tableModel: "glm-5.4" },
 ];
 
 /** 按【顺序取首个匹配】解出该 id 命中的那条规则；不匹配 = undefined（走 provider 级兜底）。 */
@@ -1965,52 +1980,64 @@ export const canDisableThinking = (service: string): boolean => !getProviderMode
  *   (官方逐字「The API rejects requests that set reasoning effort to none」)。
  *   按 provider 级一刀切会给 luna 也贴上「关不掉」——反过来撒谎;而继续一律发
  *   none 则给 astra 每请求 400(见 services/llm.ts 的 openaiEffort)。
- * 用户手填的 SKU(不在册) 回落 provider 级 —— 整家都没有关闭值的那几家
- * (gemini / grok / groq),一支没登记的 SKU 不该被判成「关得掉」。
+ * 用户手填的 SKU(不在册) 先按 THINKING_SHAPE_RULES(`tableModel`) 匹配族代表表，
+ * 再回落 `ALWAYS_THINKING_FALLBACK_VENDORS` —— 兜底发最低档或强制思考的几家
+ * (gemini / grok / groq / zhipu / stepfun / minimax),一支没登记的 SKU 不该被判成「关得掉」。
  */
+// 手填模型在显式切到 Off/Min 时，线格式真正发「最低档（仍在思考）」而非关闭值的 provider。
+// 与 services/llm.ts 中各自 builder 的无表兜底分支严格对齐（thinking.test.ts 机械校验）：
+//   - gemini / grok / groq / stepfun / minimax: 兜底走 lowestTierOnly / thinkingLevels[0]
+//   - zhipu: 兜底发 thinking:{type:"enabled"} + reasoning_effort:low
+// 其余（含 openai / azureopenai / moonshot / tokenhub / cerebras / alibaba / openrouter）的
+// provider 级兜底均发显式关闭值（none / disabled / enabled:false），除非命中 THINKING_SHAPE_RULES 强制思考族。
+const ALWAYS_THINKING_FALLBACK_VENDORS: ReadonlySet<string> = new Set([
+  "gemini",
+  "grok",
+  "groq",
+  "zhipu",
+  "stepfun",
+  "minimax",
+]);
+
 export const canDisableThinkingForModel = (service: string, model: string): boolean => {
+  if (service === "claude" && isAlwaysThinkingClaude(model)) return false;
   const declared = getProviderModels(service).find((m) => m.value === model);
-  // Adding an always-thinking Flash quick pick must not relabel custom models'
-  // existing Off/On/Auto controls as Lowest/On/Auto.
-  const skusCanDisable = declared ? !declared.thinkingLevels?.length : service === "minimax" || service === "openrouter" || canDisableThinking(service);
-  return skusCanDisable && !(service === "claude" && isAlwaysThinkingClaude(model));
+  if (declared) return !declared.thinkingLevels?.length;
+  const rule = resolveThinkingShapeRule(service, model);
+  if (rule?.tableModel) {
+    const rep = getProviderModels(service).find((m) => m.value === rule.tableModel);
+    if (rep) return !rep.thinkingLevels?.length;
+  }
+  return !ALWAYS_THINKING_FALLBACK_VENDORS.has(service);
 };
 
 /**
  * Derive the per-call `reasoningEffort` from a TranslationConfig's per-model
  * thinking record. Single source of truth for the gate:
  *   1. config.model exists
- *   2. user has an entry in config.thinkingEffort[model] (= picked an effort)
- *   3. EITHER the model is tagged `thinking: true` in registry,
- *      OR it's a custom (unlisted) SKU on a thinking-capable provider — the user
- *      opting into thinking on an unknown model (wire layer sends ENABLE only,
- *      never a disable, so plain translations stay 400-safe; a 422/400 on an
- *      unsupported SKU is the user's call — "选了 custom 就自己搞").
+ *   2. For a listed `thinking: true` model: 2-state (Off/On). Absence, `"off"`, or
+ *      stale `"auto"` normalizes to `undefined` (Off → disable or lowest tier);
+ *      an effort (`low`/`medium`/`high`) passes through.
+ *   3. For a custom (unlisted) SKU on a thinking-capable provider: 3-state
+ *      (Auto/Off/On), defaulting to `"auto"` (omit thinking params and follow
+ *      the server default) when no entry is stored. Explicit `"off"` or an effort
+ *      passes through so the wire layer sends disable/min or enable.
  *
- * A listed-but-untagged model (mistral-large-latest, ministral) returns `undefined` —
- * we KNOW it doesn't think. Returns `undefined` (= thinking off) unless (1)+(2)+(3)
- * hold. Used by the orchestrator (per-translate-call), the cache-key generator
- * (per-cache-lookup), and the Test button (per-test-config) — keep them in lockstep
- * via this helper, not parallel logic.
+ * A listed-but-untagged model (ministral-14b-2512) returns `undefined` —
+ * we KNOW it doesn't think. Used by the orchestrator (per-translate-call),
+ * the cache-key generator (per-cache-lookup), and the Test button
+ * (per-test-config) — keep them in lockstep via this helper.
  */
 export const deriveThinkingParams = (method: string, config: TranslationConfig | undefined): ThinkingDirective | undefined => {
   const model = config?.model;
   if (!model) return undefined;
-  const effort = config?.thinkingEffort?.[model];
-  if (!effort) return undefined;
-  // Tagged model: 2-state — "auto" is a CUSTOM-model-only sentinel, but it can
-  // survive in storage when a model the user once hand-typed (and set to Auto)
-  // later joins the curated list (e.g. claude-sonnet-5 added 2026-07). Normalize
-  // it to undefined (= Off) here, at the single source, so no wire layer ever
-  // sees "auto" on a listed model — otherwise a server-default-ON model (Sonnet 5
-  // adaptive) would silently keep thinking with no UI state showing why.
-  if (isThinkingModel(method, model)) return effort === "auto" ? undefined : effort;
-  // Custom model: pass the directive through verbatim — an effort (enable) or the
-  // "auto" sentinel (omit). Absence (handled above → undefined) is the DEFAULT "Off":
-  // the wire layer turns undefined into each provider's disable payload for a custom
-  // model, while "auto" means omit. Listed-but-untagged models fall through to
-  // undefined here and the wire OMITS for them (they're known non-thinking).
-  if (isThinkingCapableProvider(method) && isCustomModel(method, model)) return effort;
+  const stored = config?.thinkingEffort?.[model];
+  if (isThinkingModel(method, model)) {
+    return !stored || stored === "auto" || stored === "off" ? undefined : stored;
+  }
+  if (isThinkingCapableProvider(method) && isCustomModel(method, model)) {
+    return stored ?? "auto";
+  }
   return undefined;
 };
 
@@ -2044,15 +2071,15 @@ export const deriveThinkingParams = (method: string, config: TranslationConfig |
 // ⚠ zhipu 已移出：GLM-5.3 系官方有档位表（low/high/max），打标后 wire 是分级形态
 // （low/medium/high 三挡里 medium 由 pickThinkingLevel 降到 low），与"二元"声明矛盾;
 // 同 moonshot 的处置——给三档，折叠掉的那一档无害，反过来会把官方有的档位锁死。
-// MiniMax now includes Flash with graded effort; M3 still folds levels to on/off.
+// MiniMax 现已移除 M3，在售全系（M3.1 Flash / M4）均有档位表、走分级，移出二元集合。
 // ⚠ doubao 已移出（2026-10-20）：三档现在真分开了 —— 官方 Chat API 的顶层
 // reasoning_effort，low/medium/high 发出去是三个不同值。二元声明会让界面只给
 // Off/On，那是把官方真有的档位锁死（同 qwen —— 它本来就分级，没在二元集合里）。
 //
 // ⚠ 2026-10-21：集合的【语义】改窄了一层 —— 它现在说的是「这一家【没有档位表的
 // 型号】只有开/关」，不再是「整家折叠成开/关」。因为同一个 provider 里可以有两种
-// 形态（moonshot：k3 有表 ⇒ 分级 / K2.x 没表 ⇒ 二元；minimax：M3.1-Flash 有表 ⇒
-// 分级 / M3 没表 ⇒ 二元；nvidia：chat_template_kwargs 形态表达不了档位 ⇒ 二元），
+// 形态（moonshot：k3 有表 ⇒ 分级 / K2.x 没表 ⇒ 二元；nvidia：chat_template_kwargs
+// 形态表达不了档位 ⇒ 二元），
 // 而「整家二元」这个说法对它们不成立。**有档位表的型号一律分级**（表优先）。
 // ⇒ 集合 = 「没表 ⇒ 二元」的 provider 名单；不在集合里的 provider，没表的型号走
 //   通用三档（openrouter 的 claude-sonnet-5/openai 的 gpt-6-luna 等就是这一类）。
@@ -2070,10 +2097,8 @@ export const BINARY_EFFORT_VENDORS: ReadonlySet<string> = new Set([
   "volcengine",
   "alibaba",
   // 同一 provider 内两种形态的：没表的那支是二元的。
-  "minimax",
   "moonshot",
-  // TokenHub：hy3 / deepseek-v4-pro 有逐型号档位表 (分级)，kimi-k2.6 / minimax-m3
-  // 没有 (官方推理深度表里没列)⇒ 二元。同一家两种形态，表优先。
+  // TokenHub：glm-5.3 / kimi-k3 系有逐型号档位表（分级），hy4 / hy3 / deepseek-v4-pro 等无表 ⇒ 二元。同一家两种形态，表优先。
   "tokenhub",
   // NIM 的思考形态只表达开关（chat_template_kwargs 里没有档位那个字段）。
   "nvidia",
@@ -2101,8 +2126,8 @@ export const hasOwnLevelsTable = (service: string, model: string): boolean => {
  *   ② 没有 ⇒ 看 provider：BINARY_EFFORT_VENDORS 里的 ⇒ 二元；其余 ⇒ 通用三档。
  *
  * ⚠ 为什么要有这个：界面的档位下拉本来是 provider 级的，而同一个 provider 里
- *   可以有两种形态（moonshot：k3 分级 / K2.x 二元；minimax：M3.1-Flash 分级 / M3 二元；
- *   nvidia：形态只表达开关）。二元的那支摆出 Low/Medium/High 三档是【摆设】——
+ *   可以有两种形态（moonshot：k3 分级 / K2.x 二元；nvidia：形态只表达开关）。
+ *   二元的那支摆出 Low/Medium/High 三档是【摆设】——
  *   线上三档发出去的 body 完全相同（档位被丢掉），用户拨 Low 以为省了 token，
  *   实际拿到模型的默认思考（比 Low 多）。
  */
@@ -2116,7 +2141,7 @@ export const isBinaryThinking = (service: string, model: string): boolean => (ha
  *   档位也受限）—— 少看一个就是让用户在 glm-5.3 / kimi-k3 上拨出一个官方不收的
  *   Medium（那支只收 low/high）。
  * ⚠ minimal 不在里面：厂商表里有（gemini-3.5-flash-lite），但【我们发不出】——
- *   存档的 ThinkingDirective 只有 low/medium/high/auto，界面存不下它。
+ *   存档的 ThinkingDirective 只有 low/medium/high/off/auto，界面存不下它。
  * ⚠ 二元 provider（BINARY_EFFORT_VENDORS）不在这里渲染：厂商层面就是把三档折叠成
  *   开/关，界面给 [On] 才不谎报粒度。
  */
@@ -2143,7 +2168,7 @@ export const resolveThinkingSelectValue = (service: string, model: string, store
   // 线上真正会用的指令 = deriveThinkingParams 的判据（唯一真相源）。造一份只带
   // 这两个字段的 config：那个函数只读 model 与 thinkingEffort。
   const effective = deriveThinkingParams(service, { model, thinkingEffort: stored ? { [model]: stored } : undefined });
-  if (effective === undefined) return "off";
+  if (effective === undefined || effective === "off") return "off";
   if (effective === "auto") return "auto";
   // 二元形态（厂商把档位折叠成开/关，线上不带走 effort）：界面只给 On/Off ——
   // 低/中/高在这里没有意义，界面给三档就是摆设（用户拨 Low 以为省了 token）。

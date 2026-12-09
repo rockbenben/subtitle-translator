@@ -41,12 +41,11 @@ export interface TranslateTextParams extends Omit<TranslationConfig, "chunkSize"
    */
   sessionId?: string;
   // Thinking directive. An effort (low/medium/high) = thinking ON at that level;
-  // the "auto" sentinel = OMIT the param and follow the server default; undefined =
-  // the DEFAULT (no user entry) = thinking OFF, i.e. send the provider's explicit
-  // DISABLE payload (for tagged + custom models) or omit (for non-thinking models
-  // that can't be disabled). Set by the orchestrator from deriveThinkingParams.
-  // The "auto" escape exists for custom models whose disable param a STRICT provider
-  // would 422 (the user picks Auto to omit instead).
+  // "auto" = OMIT the param and follow the server default; "off" = send the
+  // provider's explicit DISABLE (or lowest-tier) payload for custom models.
+  // For listed thinking models, absence / "off" / stale "auto" all resolve to
+  // undefined (thinking OFF → explicit disable/lowest tier). For custom (unlisted)
+  // models on thinking-capable providers, absence defaults to "auto" (omit).
   reasoningEffort?: ThinkingDirective;
   // Active glossary terms in the provider's native wire shape —— 消费方是服务实现，
   // 逐 SKU 的线格式见 services/traditional.ts 的 qwenMt（translation_options.terms，
@@ -67,14 +66,14 @@ export type ReasoningEffort = "low" | "medium" | "high";
 
 /**
  * What the user picked for thinking on a model. An effort (low/medium/high) =
- * enable thinking at that level; the `"auto"` sentinel = OMIT the param and follow
- * the server default. Absence of any entry (undefined) is the DEFAULT, "Off":
- * thinking off, sent as the provider's explicit DISABLE payload (or omitted for
- * models that default off / can't be disabled). The `"auto"` sentinel only
- * originates from the custom-model 3-state control (Off/On/Auto) — tagged models
- * stay 2-state (Off/On) where absence already means disable.
+ * enable thinking at that level; `"auto"` = OMIT the param and follow the
+ * server default; `"off"` = explicitly send the provider's DISABLE (or lowest
+ * tier) payload for custom models. Listed thinking models are 2-state (Off/On)
+ * where absence means Off; custom models are 3-state (Auto/Off/On) where
+ * absence defaults to `"auto"` (omit) and `"off"` records an explicit opt-in to
+ * disable/lowest-tier.
  */
-export type ThinkingDirective = ReasoningEffort | "auto";
+export type ThinkingDirective = ReasoningEffort | "off" | "auto";
 
 export type TranslationService = (params: TranslateTextParams) => Promise<string>;
 

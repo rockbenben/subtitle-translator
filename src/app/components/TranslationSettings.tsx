@@ -629,16 +629,18 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                         value={thinkingSelectValue}
                         onChange={(value) => {
                           const next = { ...thinkingEffortRecord };
-                          if (value === "off") delete next[currentModel];
-                          else if (value === "auto") next[currentModel] = "auto";
-                          else if (value === "on") next[currentModel] = "medium";
+                          if (value === "auto") delete next[currentModel];
+                          else if (value === "off") {
+                            if (customThinking) next[currentModel] = "off";
+                            else delete next[currentModel];
+                          } else if (value === "on") next[currentModel] = "medium";
                           else next[currentModel] = value;
                           handleConfigChange(service, "thinkingEffort", next);
                         }}
                         options={[
+                          ...(customThinking ? [{ value: "auto" as const, label: "Auto" }] : []),
                           { value: "off" as const, label: canOffThisModel ? "Off" : "Min" },
                           ...effortOptions,
-                          ...(customThinking ? [{ value: "auto" as const, label: "Auto" }] : []),
                         ]}
                         aria-label={t("reasoningEffort")}
                       />

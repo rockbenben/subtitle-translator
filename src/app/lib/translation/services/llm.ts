@@ -17,7 +17,6 @@ import {
   resolveEffortForModel,
   relayHintWouldHelp,
   resolveWireEndpoint,
-  TOKENHUB_ADAPTIVE_RE,
   TOKENHUB_ALWAYS_THINKING_RE,
   OPENAI_COMPAT_KEYS,
   OPENAI_COMPAT_PROVIDERS,
@@ -136,34 +135,29 @@ type EffortShape = (effort: ReasoningEffort | undefined, model?: string) => Reco
 // unrelated model). Factors the per-vendor `isThinkingModel(...) ? shape : {}`
 // boilerplate into one place so each provider only declares its wire shape.
 //
-// Custom (untagged) models on a thinking-capable provider get the 3-state
-// Off/On/Auto control (default Off):
-//   - Off(默认)→ 发【显式 disable】:server-default-ON 的 custom SKU(mimo-v2-omni
-//     这类)只有显式关才真的关,省略会静默烧推理 token(DeepSeek「10M tokens」事故)。
-//   - effort → ENABLE shape;Auto → 完全省略(逃生口)。
-// ⚠ 这个默认对「拒绝 thinking 参数」的新旗舰是已知代价:手填 kimi-k3(只收顶层
-// reasoning_effort)在没碰过任何开关的默认态就会收到 thinking:{type:"disabled"}
-// 而 4xx —— 逃生口是把思考档切到 Auto。这不是漏洞是取舍:未知 SKU 无从判断
-// 「省略安全」还是「显式关才安全」,两边都有真实事故,选了防静默计费的那边。
-// Listed-but-untagged models (mistral-large-latest) never reach here with an
-// effort — deriveThinkingParams returns undefined for them. Tagged models keep
-// full control (disable when off).
+// Tagged model: 2-state Off/On (absence / "off" / stale "auto" → disable/min, effort → enable).
+// Custom (unlisted) model: 3-state Auto/Off/On (default Auto):
+//   - Auto（默认，undefined 或 "auto"）→ 完全省略思考参数，跟随服务端默认，避免未知新旗舰（如强制思考型号）首请求 400。
+//   - Off（显式 "off"）→ 发【显式 disable 或最低档】，用户可手动覆盖。
+//   - effort → ENABLE shape。
+// Listed-but-untagged models (ministral-14b-2512) never reach here with an
+// effort — deriveThinkingParams returns undefined for them.
 const gated =
   (service: OpenAICompatProviderKey, shape: EffortShape): ExtraBodyBuilder =>
   (p) => {
     const model = p.model || OPENAI_COMPAT_PROVIDERS[service].defaultModel;
-    const effort = p.reasoningEffort;
-    // Tagged model: 2-state (absence → disable, effort → enable).
-    if (isThinkingModel(service, model)) return shape(effort === "auto" ? undefined : effort, model);
-    // Custom model: 3-state Off/On/Auto. DEFAULT (absence → undefined) is Off → send
-    // the explicit disable; "auto" → omit (the escape for SKUs a STRICT provider would
-    // 422 on the disable); effort → enable. The disable/enable are the user's call —
-    // a 422 from an unsupported SKU surfaces as a translation error.
+    const directive = p.reasoningEffort;
+    const effort: ReasoningEffort | undefined =
+      directive === "low" || directive === "medium" || directive === "high" ? directive : undefined;
+    // Tagged model: 2-state (absence / "off" / stale "auto" → disable/min, effort → enable).
+    if (isThinkingModel(service, model)) return shape(effort, model);
+    // Custom model: 3-state Auto / Off(or Min) / On (default Auto).
+    // undefined / "auto" → omit (follow server default); "off" → explicit disable/min; effort → enable.
     if (isCustomModel(service, model)) {
-      if (effort === "auto") return {};
-      return shape(effort, model); // undefined (default Off) → disable; effort → enable
+      if (directive === undefined || directive === "auto") return {};
+      return shape(effort, model);
     }
-    // Listed-but-untagged model (e.g. mistral-large-latest): known non-thinking → OMIT.
+    // Listed-but-untagged model (e.g. ministral-14b-2512): known non-thinking → OMIT.
     return {};
   };
 
@@ -182,9 +176,6 @@ const enableThinking: EffortShape = (e) => ({ enable_thinking: !!e });
 const lowestTierOnly =
   (service: OpenAICompatProviderKey): EffortShape =>
   (e, model) => ({ reasoning_effort: pickThinkingLevel(service, model ?? OPENAI_COMPAT_PROVIDERS[service].defaultModel, e) });
-
-// 「thinking: { type: "adaptive" }」族：MiniMax M3 / TokenHub minimax-m3。
-const adaptiveThinking: EffortShape = (e) => ({ thinking: { type: e ? "adaptive" : "disabled" } });
 
 // 支持显式 "none" 关闭的型号（如 Qwen 3.8 / Cerebras qwen）。
 const reasoningEffortOrNone: EffortShape = (e) => ({ reasoning_effort: e ?? "none" });
@@ -213,19 +204,18 @@ const doubaoThinking: EffortShape = (e) => (e ? { reasoning_effort: e } : { thin
 // Exported for the "10M tokens" regression test.
 export const buildDeepseekExtraBody: EffortShape = (e) => (e ? { thinking: { type: "enabled" }, reasoning_effort: "high" } : { thinking: { type: "disabled" } });
 
-// MiniMax：M3.1 Flash 强制思考（adaptive + reasoning_effort，不收 disabled）；M3 支持 disabled 关闭。
-const minimaxThinking: EffortShape = (e, model) =>
-  model === "MiniMax-M4" || model === "MiniMax-M3.1-Flash"
-    ? { thinking: { type: "adaptive" }, reasoning_effort: pickThinkingLevel("minimax", model, e) }
-    : adaptiveThinking(e);
+// MiniMax（M3.1 Flash / M4）：全系强制思考不可关（传 disabled 回 HTTP 400），
+// 关闭态发 adaptive + 最低档 reasoning_effort，开启态按选定档位发送。
+const minimaxThinking: EffortShape = (e, model) => ({
+  thinking: { type: "adaptive" },
+  reasoning_effort: pickThinkingLevel("minimax", model ?? OPENAI_COMPAT_PROVIDERS.minimax.defaultModel, e),
+});
 
 // TokenHub（腾讯）：分流规则与 registry 保持一致。
-// ① minimax-m3 族：仅接受 adaptive/disabled；
-// ② 官方不支持关闭族（glm-5.3 / kimi-k3）：发官方最低档 reasoning_effort；
-// ③ 其它可开关型号：发 thinking: { type: "enabled" | "disabled" }。
+// ① 官方不支持关闭族（glm-5.3 / kimi-k3）：发官方最低档 reasoning_effort；
+// ② 其它可开关型号：发 thinking: { type: "enabled" | "disabled" }。
 const tokenhubThinking: EffortShape = (e, model) => {
   const id = model ?? OPENAI_COMPAT_PROVIDERS.tokenhub.defaultModel;
-  if (TOKENHUB_ADAPTIVE_RE.test(id)) return adaptiveThinking(e);
   if (TOKENHUB_ALWAYS_THINKING_RE.test(id)) return lowestTierOnly("tokenhub")(e, id);
   return thinkingType(e);
 };
@@ -474,7 +464,7 @@ export const yandex: TranslationService = async (params) => {
 // 仅对打标且非空的 DeepSeek 思考模型发送 chat_template_kwargs: { thinking: true }。
 export const buildNvidiaThinkingParams = (reasoningEffort: ThinkingDirective | undefined, model: string): Record<string, unknown> => {
   if (!isThinkingModel("nvidia", model)) return {};
-  if (!reasoningEffort || reasoningEffort === "auto") return {};
+  if (!reasoningEffort || reasoningEffort === "auto" || reasoningEffort === "off") return {};
   return { chat_template_kwargs: { thinking: true } };
 };
 
@@ -583,13 +573,15 @@ export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDire
   // Gemini 2.x/1.x 不支持 thinkingLevel。
   if (/^gemini-[12]\./.test(model)) return {};
   const out: Record<string, unknown> = {};
+  const effort: ReasoningEffort | undefined =
+    directive === "low" || directive === "medium" || directive === "high" ? directive : undefined;
   const level = (want?: ReasoningEffort) => pickThinkingLevel("gemini", model, want);
   if (isThinkingModel("gemini", model)) {
-    out.thinkingConfig = { thinkingLevel: level(directive && directive !== "auto" ? directive : undefined) };
-  } else if (isCustomModel("gemini", model) && directive !== "auto") {
-    // Custom model 3-state: default Off (undefined) → lowest accepted level;
-    // effort → that level; "auto" → omit (skip thinkingConfig, follow server default).
-    out.thinkingConfig = { thinkingLevel: level(directive || undefined) };
+    out.thinkingConfig = { thinkingLevel: level(effort) };
+  } else if (isCustomModel("gemini", model) && directive !== undefined && directive !== "auto") {
+    // Custom model 3-state (default Auto): undefined/"auto" → omit;
+    // "off" → lowest accepted level; effort → that level.
+    out.thinkingConfig = { thinkingLevel: level(effort) };
   }
   return out;
 };
@@ -601,8 +593,12 @@ export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDire
 export const buildClaudeThinkingBody = (model: string, directive: ThinkingDirective | undefined): { maxTokens: number; body: Record<string, unknown> } => {
   const adaptive = isAdaptiveThinkingClaude(model);
   const alwaysOn = isAlwaysThinkingClaude(model);
-  const autoDirective = directive === "auto";
-  const effort: ReasoningEffort | undefined = autoDirective ? undefined : directive;
+  const isCustom = isCustomModel("claude", model);
+  // Custom models default to Auto (omit) on undefined or "auto"; explicit "off" sends generation's off shape.
+  // Listed models normalize undefined / "off" / stale "auto" to Off.
+  const autoDirective = isCustom ? (directive === undefined || directive === "auto") : false;
+  const effort: ReasoningEffort | undefined =
+    directive === "low" || directive === "medium" || directive === "high" ? directive : undefined;
   const betweenToolsOff = adaptive && !effort && !autoDirective && !alwaysOn && isBetweenToolsOffClaude(model);
   // Anthropic requires budget_tokens < max_tokens. When thinking may engage, raise max_tokens to 16384.
   const mayThink = !!effort || (adaptive && (autoDirective || alwaysOn || betweenToolsOff));

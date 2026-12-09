@@ -81,10 +81,10 @@ export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translatio
       systemPrompt: normalizePrompt(systemPrompt, DEFAULT_SYSTEM_PROMPT),
       userPrompt: normalizePrompt(userPrompt, DEFAULT_USER_PROMPT),
       fullText,
-      // Effort goes into the hash only when deriveThinkingParams says it'll
-      // actually be sent (tagged model + user picked an effort). Stale entries
-      // for untagged SKUs don't bloat the cache key. JSON.stringify drops the
-      // key when value is undefined, so cache-on vs cache-off shapes diverge.
+      // Effort goes into the hash only when deriveThinkingParams says it matters:
+      // listed models normalize off/auto to undefined, while custom models on
+      // thinking-capable providers distinguish "auto" (default), "off", and
+      // effort levels. JSON.stringify drops undefined, so off vs on diverge.
       reasoningEffort: deriveThinkingParams(translationMethod, config),
       // maxTokens: truncated output is a different translation than uncapped;
       // hash it when set. undefined and 0 hash identically (both = no cap)

@@ -505,7 +505,7 @@ const translateSingle = async (
 
   // Build translate params - pick defined optional fields from config.
   // reasoningEffort is derived per-call from the thinkingEffort record
-  // (presence of entry for current model = effort, absence = thinking off).
+  // (listed models default to Off; custom models on thinking-capable providers default to Auto).
   // satisfies:每个名字必须真是 TranslateTextParams 的键,改名/删字段时这里编译失败,不再是第三份手抄清单。
   const optionalFields = ["useCache", "apiKey", "region", "url", "model", "folderId", "temperature", "maxTokens", "systemPrompt", "userPrompt", "sendSystemPrompt", "useRelay", "relayBase", "domains"] as const satisfies readonly (keyof TranslateTextParams)[];
   const extras: Record<string, unknown> = {};
@@ -516,11 +516,10 @@ const translateSingle = async (
     }
   }
   if (taggedSubtitle) extras.userPrompt = buildTaggedSubtitlePrompt(config.userPrompt ?? DEFAULT_USER_PROMPT);
-  // Single-point gate: deriveThinkingParams checks (a) thinkingEffort entry
-  // exists AND (b) model is tagged in registry. Services key off
-  // params.reasoningEffort presence (Moonshot K2.6 + Gemini also re-check
-  // isThinkingModel internally — they're server-default-ON and need to send
-  // explicit "disabled" / "minimal" when tagged-but-effort-undefined).
+  // Single-point gate: deriveThinkingParams normalizes listed models (2-state:
+  // Off/effort, so absence/"off"/"auto" → undefined) and passes through
+  // custom models on thinking-capable providers (3-state: default "auto",
+  // explicit "off", or effort). Services handle wire disable/omit accordingly.
   const effort = deriveThinkingParams(config.translationMethod, config);
   if (effort) extras.reasoningEffort = effort;
   if (fullText !== undefined) extras.fullText = fullText;
