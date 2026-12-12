@@ -1799,6 +1799,9 @@ export const runReachabilityProbe = async (translationMethod: TranslationMethod,
     translationMethod,
     useCache: false,
     ...config,
+    // 单发可达性探测本身就是一次独立会话：缺 sessionId 会让声明了 sessionHeader 的
+    // provider（如 opencodeGo 的 x-opencode-session）在「测试连接」和预检直接 400。
+    sessionId: config?.sessionId?.trim() || newSessionId(),
     ...(systemPrompt && { systemPrompt }),
     ...(userPrompt && { userPrompt }),
     ...(signal && { signal }),

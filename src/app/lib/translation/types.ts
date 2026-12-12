@@ -31,7 +31,8 @@ export interface TranslateTextParams extends Omit<TranslationConfig, "chunkSize"
   relayBase?: string;
   /**
    * 本轮翻译的会话 id（**每轮一个、轮内稳定**）。流水线在 `runTranslateLines` 里生成一次，
-   * 之后本轮的每个请求都带同一个值。只有声明了 `sessionHeader` 的 provider 会用到它
+   * 之后本轮的每个请求都带同一个值；`runReachabilityProbe` 也会为每次独立的测试连接/预检
+   * 请求生成一个会话 id。只有声明了 `sessionHeader` 的 provider 会用到它
    * （哪些 provider 声明了，以 registry 为准）。
    *
    * ⚠ 为什么必须是「每轮」而不是常量或每请求随机：
