@@ -43,14 +43,20 @@ const preparePrompts = (params: { text: string; targetLanguage: string; sourceLa
   return { effectiveSystemPrompt, prompt: promptPrefix + promptSuffix, promptPrefix, promptSuffix };
 };
 
-// OpenAI-compatible channels: keep the byte-stable prompt prefix in its own
-// message so the static instructions never share a message boundary with the
-// per-batch content. Empty parts are skipped — some servers reject them.
-const buildOpenAICompatMessages = (system: string, prefix: string, suffix: string) => [
-  { role: "system", content: system },
-  ...(prefix ? [{ role: "user", content: prefix }] : []),
-  ...(suffix ? [{ role: "user", content: suffix }] : []),
-];
+// OpenAI-compatible channels: fold the byte-stable prompt prefix into the
+// system message so the static instructions never share a message boundary
+// with the per-batch content, and no strict chat template ever sees two
+// consecutive user turns. Empty parts are skipped — some servers reject them.
+const buildOpenAICompatMessages = (system: string, prefix: string, suffix: string) => {
+  // No dynamic tail (a ${fullText}-only template): nothing to separate, keep
+  // the rendered prompt in the user message instead of moving a whole document
+  // into system.
+  if (!suffix) return [{ role: "system", content: system }, ...(prefix ? [{ role: "user", content: prefix }] : [])];
+  return [
+    { role: "system", content: prefix ? `${system}\n\n${prefix}` : system },
+    { role: "user", content: suffix },
+  ];
+};
 
 // Common OpenAI-compatible request helper (named-parameter config object)
 type OpenAICompatRequestConfig = {
@@ -513,7 +519,7 @@ export const nvidia: TranslationService = async (params) => {
 
 export const llm: TranslationService = async (params) => {
   const { apiKey, url, model, temperature, sendSystemPrompt, maxTokens, useRelay, relayBase } = params;
-  const { effectiveSystemPrompt, promptPrefix, promptSuffix } = preparePrompts(params);
+  const { effectiveSystemPrompt, prompt, promptPrefix, promptSuffix } = preparePrompts(params);
 
   const serviceName = "Custom (OpenAI-compatible)";
   // Custom 无默认端点，requireUrl 为必经校验（防空地址回退到 allowlist[0]）。
@@ -528,16 +534,15 @@ export const llm: TranslationService = async (params) => {
 
   // sendSystemPrompt=false: omit the system ROLE for chat templates that
   // reject it (Gemma family) — but the system prompt's CONTENT must survive,
-  // prepended to the static user message: dropping the message entirely once
+  // prepended to the user message: dropping the message entirely once
   // silently disabled the glossary (then composed into system) for the exact
   // audience the toggle exists for. undefined defaults to include (pre-toggle
-  // configs). The content keeps its own message either way.
+  // configs). Without a system message the static/dynamic split cannot be
+  // expressed, so this path keeps the original single merged user message;
+  // local inference stacks cache rendered token prefixes anyway.
   const messages =
     sendSystemPrompt === false
-      ? [
-          { role: "user", content: promptPrefix ? `${effectiveSystemPrompt}\n\n${promptPrefix}` : effectiveSystemPrompt },
-          ...(promptSuffix ? [{ role: "user", content: promptSuffix }] : []),
-        ]
+      ? [{ role: "user", content: `${effectiveSystemPrompt}\n\n${prompt}` }]
       : buildOpenAICompatMessages(effectiveSystemPrompt, promptPrefix, promptSuffix);
 
   // Model optional: single-model endpoints (vLLM / llama.cpp) ignore or reject
