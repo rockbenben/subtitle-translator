@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBodyCapped } from "../readBodyCapped";
 
 interface NvidiaRequest {
   apiKey?: string;
@@ -44,114 +45,6 @@ function normalizeUpstreamError(body: Record<string, unknown>, status: number): 
   return { ...body, error: { message, code: status } };
 }
 
-// Request-body ceiling, enforced while reading (see readBodyCapped).
-// Legitimate callers (services/llm.ts `nvidia`, reached via
-// PROXY_ENDPOINTS.nvidia when no direct URL is configured) send
-// {apiKey?, messages[system, user], model, temperature?, top_p?,
-// chat_template_kwargs?} where the user message is the prompt template
-// plus one batch of lines (~contextWindow lines; nvidia default 50) —
-// normally a few KB. The one legitimate way it grows large is a user
-// template containing ${fullText} (utils.ts getAIModelPromptParts), which
-// splices the WHOLE loaded document into every request: a whole-episode
-// subtitle is on the order of 100-200KB of text (several times that in
-// UTF-8 bytes for CJK source), so 2 MiB leaves an order-of-magnitude
-// headroom for feature-length / ${fullText} documents while still
-// bounding a hostile POST to a couple of MiB per request instead of
-// unbounded buffering (prompts far beyond this would exceed upstream
-// context windows anyway). 413 is the right rejection: non-retryable
-// client-side (retry.ts isRetryableError retries only 5xx/429/408/425)
-// and covered by a localized hint (errorUtils STATUS_HINT_KEYS ->
-// errorHint413), so an oversize request fails fast instead of storming.
-const MAX_REQUEST_BODY_BYTES = 2_097_152;
-
-type CappedBody = { kind: "ok"; text: string } | { kind: "too-large" } | { kind: "read-error" };
-
-/**
- * Read the request body under a hard byte ceiling instead of `req.json()`,
- * which buffers the whole body before parsing. A declared Content-Length
- * over the limit is rejected without reading anything; otherwise the body
- * stream is consumed chunk by chunk. While the running total is within the
- * limit chunks are stored; once it crosses the limit chunks are discarded
- * (nothing further is stored, so memory stays bounded by `limit` plus one
- * in-flight chunk) but the stream is KEPT DRAINING to end-of-body instead
- * of being cancelled on the spot, and too-large is returned only after the
- * drain completes. Cancelling while the client is still sending leaves
- * unread bytes in the socket receive buffer, and the framework closing
- * that socket with unread data sends an RST that can clobber the 413
- * response before the client reads it (observed live on chunked uploads:
- * ECONNRESET after ~6s instead of a clean 413); draining first lets the
- * oversize body finish arriving so the 413 flushes cleanly. The drain is
- * bounded to an 8 MiB allowance past the limit: past `limit + 8 MiB` the
- * reader is cancelled and too-large is returned immediately, so a client
- * that never stops sending cannot keep this handler reading past
- * limit + 8 MiB (plus at most the one chunk that crossed the ceiling). A
- * read failure during the drain still reports too-large — the request was
- * already oversize before the failure, so 413 is the truthful verdict;
- * read-error is reserved for failures before the limit was crossed.
- */
-async function readBodyCapped(req: NextRequest, limit: number): Promise<CappedBody> {
-  const declared = Number(req.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > limit) return { kind: "too-large" };
-
-  if (!req.body) {
-    // No readable stream (hand-built request doubles): fall back to text().
-    // Real Request/NextRequest POSTs always carry a stream, so this path
-    // never buffers an unbounded wire body in production.
-    const text = await req.text().catch(() => undefined);
-    if (text === undefined) return { kind: "read-error" };
-    return new TextEncoder().encode(text).byteLength > limit ? { kind: "too-large" } : { kind: "ok", text };
-  }
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  // Set once the running total crosses `limit`; from then on chunks are
-  // drained-and-discarded (see the docblock) rather than stored, and
-  // too-large is reported only once the drain ends or its budget runs out.
-  let tooLarge = false;
-  // Drain budget ceiling: limit + 8 MiB allowance past the limit.
-  const drainCeiling = limit + 8 * 1024 * 1024;
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  try {
-    reader = req.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      total += value.byteLength;
-      if (tooLarge || total > limit) {
-        tooLarge = true;
-        if (total > drainCeiling) {
-          await reader.cancel().catch(() => undefined);
-          return { kind: "too-large" };
-        }
-        continue;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    // A failure after the limit was crossed (e.g. the client aborts inside
-    // the drain) still reports too-large: the request was already oversize
-    // before the failure. read-error is only for pre-crossing failures.
-    return tooLarge ? { kind: "too-large" } : { kind: "read-error" };
-  } finally {
-    // Only the reader this call acquired: if getReader() itself threw
-    // (already-locked body), reader stays undefined and another holder's
-    // lock is left untouched. Runs on ok / too-large (post-drain or
-    // post-budget-cancel) / read-error exits alike.
-    reader?.releaseLock();
-  }
-
-  if (tooLarge) return { kind: "too-large" };
-
-  const buf = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    buf.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", text: new TextDecoder().decode(buf) };
-}
-
 /**
  * Parse an upstream body, trusting it only when it is a JSON *object*.
  * Returns undefined on a parse failure (NIM serves a bare "404 page not found"
@@ -167,6 +60,9 @@ function parseJsonObject(raw: string): ChatCompletion | undefined {
   }
   return undefined;
 }
+
+// Hard ceiling on incoming proxy payload (2 MiB, leaving headroom for ${fullText} prompts).
+const MAX_REQUEST_BODY_BYTES = 2_097_152;
 
 export async function POST(req: NextRequest) {
   const capped = await readBodyCapped(req, MAX_REQUEST_BODY_BYTES);

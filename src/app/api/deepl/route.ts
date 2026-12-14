@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as deepl from "deepl-node";
+import { readBodyCapped } from "../readBodyCapped";
 
 interface TranslationRequest {
   text: string;
@@ -15,123 +16,14 @@ const TARGET_LANG_MAPPING: Record<string, string> = {
   pt: "pt-BR",
 };
 
-// No SDK-level retries. deepl-node's HttpClient treats `maxRetries` as
-// retries AFTER the first attempt, for transient faults only (429/5xx/
-// network), and `minTimeout` as a per-attempt timeout FLOOR
-// (dist/client.js: timeout = max(minTimeout, backoff); dist/types.d.ts
-// HttpClientOptions, default 10000ms). The previous {maxRetries: 5,
-// minTimeout: 60000} stacked up to 6 attempts of >=60s each UNDER the
-// browser client's own pRetry (retry.ts getRetryConfig, default 3 retries
-// plus the shared rateLimitGate) — i.e. up to ~24 upstream calls and tens
-// of minutes per chunk before a failure surfaced. The browser client owns
-// retry policy (it sees per-line state and 429/Retry-After; the SDK does
-// not), so the route makes a single attempt with the library-default 10s
-// timeout floor. The fault-class -> status mapping below still applies
-// per attempt.
+// No SDK-level retries: deepl-node's maxRetries adds up to N retries AFTER the
+// first attempt and minTimeout acts as a per-attempt timeout floor (6×60s under
+// the client's pRetry would amplify to ~24 upstream calls and mask 429s from
+// rateLimitGate). Keep a single attempt with the 10s SDK default timeout floor.
 const options = { maxRetries: 0, minTimeout: 10000 };
 
-// Request-body ceiling, enforced while reading (see readBodyCapped).
-// Legitimate callers (services/traditional.ts `deepl`, reached only via
-// PROXY_ENDPOINTS.deepl) send one `text` chunk: the pipeline's chunk path
-// caps chunks at the registry-default chunkSize of 5000 chars and the
-// line-by-line path sends a single line, and the service ignores
-// prompts/${fullText} entirely. 1 MiB is >100x the default chunk even
-// counting multi-byte UTF-8 and JSON escaping — ample room for a user who
-// raises chunkSize far above default — while a hostile POST can no longer
-// force unbounded request buffering. 413 is the right rejection: it is
-// non-retryable client-side (retry.ts isRetryableError retries only
-// 5xx/429/408/425) and has a localized hint (errorUtils
-// STATUS_HINT_KEYS -> errorHint413), so an oversize chunk fails fast
-// instead of re-sending identically.
+// Hard ceiling on incoming proxy payload (1 MiB, >100× default 5000-char chunk).
 const MAX_REQUEST_BODY_BYTES = 1_048_576;
-
-type CappedBody = { kind: "ok"; text: string } | { kind: "too-large" } | { kind: "read-error" };
-
-/**
- * Read the request body under a hard byte ceiling instead of `req.json()`,
- * which buffers the whole body before parsing. A declared Content-Length
- * over the limit is rejected without reading anything; otherwise the body
- * stream is consumed chunk by chunk. While the running total is within the
- * limit chunks are stored; once it crosses the limit chunks are discarded
- * (nothing further is stored, so memory stays bounded by `limit` plus one
- * in-flight chunk) but the stream is KEPT DRAINING to end-of-body instead
- * of being cancelled on the spot, and too-large is returned only after the
- * drain completes. Cancelling while the client is still sending leaves
- * unread bytes in the socket receive buffer, and the framework closing
- * that socket with unread data sends an RST that can clobber the 413
- * response before the client reads it (observed live on chunked uploads:
- * ECONNRESET after ~6s instead of a clean 413); draining first lets the
- * oversize body finish arriving so the 413 flushes cleanly. The drain is
- * bounded to an 8 MiB allowance past the limit: past `limit + 8 MiB` the
- * reader is cancelled and too-large is returned immediately, so a client
- * that never stops sending cannot keep this handler reading past
- * limit + 8 MiB (plus at most the one chunk that crossed the ceiling). A
- * read failure during the drain still reports too-large — the request was
- * already oversize before the failure, so 413 is the truthful verdict;
- * read-error is reserved for failures before the limit was crossed.
- */
-async function readBodyCapped(req: NextRequest, limit: number): Promise<CappedBody> {
-  const declared = Number(req.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > limit) return { kind: "too-large" };
-
-  if (!req.body) {
-    // No readable stream (hand-built request doubles): fall back to text().
-    // Real Request/NextRequest POSTs always carry a stream, so this path
-    // never buffers an unbounded wire body in production.
-    const text = await req.text().catch(() => undefined);
-    if (text === undefined) return { kind: "read-error" };
-    return new TextEncoder().encode(text).byteLength > limit ? { kind: "too-large" } : { kind: "ok", text };
-  }
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  // Set once the running total crosses `limit`; from then on chunks are
-  // drained-and-discarded (see the docblock) rather than stored, and
-  // too-large is reported only once the drain ends or its budget runs out.
-  let tooLarge = false;
-  // Drain budget ceiling: limit + 8 MiB allowance past the limit.
-  const drainCeiling = limit + 8 * 1024 * 1024;
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  try {
-    reader = req.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      total += value.byteLength;
-      if (tooLarge || total > limit) {
-        tooLarge = true;
-        if (total > drainCeiling) {
-          await reader.cancel().catch(() => undefined);
-          return { kind: "too-large" };
-        }
-        continue;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    // A failure after the limit was crossed (e.g. the client aborts inside
-    // the drain) still reports too-large: the request was already oversize
-    // before the failure. read-error is only for pre-crossing failures.
-    return tooLarge ? { kind: "too-large" } : { kind: "read-error" };
-  } finally {
-    // Only the reader this call acquired: if getReader() itself threw
-    // (already-locked body), reader stays undefined and another holder's
-    // lock is left untouched. Runs on ok / too-large (post-drain or
-    // post-budget-cancel) / read-error exits alike.
-    reader?.releaseLock();
-  }
-
-  if (tooLarge) return { kind: "too-large" };
-
-  const buf = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    buf.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", text: new TextDecoder().decode(buf) };
-}
 
 export async function POST(req: NextRequest) {
   const capped = await readBodyCapped(req, MAX_REQUEST_BODY_BYTES);
@@ -171,15 +63,7 @@ export async function POST(req: NextRequest) {
     }
 
     const target_lang = TARGET_LANG_MAPPING[rawTargetLang] || rawTargetLang;
-    // No AbortSignal wiring: deepl-node exposes no per-call signal or
-    // timeout override (TranslatorOptions/HttpClientOptions and
-    // TranslateTextOptions have no signal field, and the SDK's axios
-    // config never sets one — verified in the installed dist/types.d.ts
-    // and dist/client.js), so a browser-side cancel cannot interrupt an
-    // in-flight DeepL call from here; wrapper hacks (e.g. proxying via a
-    // local relay just to gain a signal) are not worth it. Exposure is
-    // bounded instead by the single-attempt, 10s-floor options above:
-    // worst case an abandoned call runs to its timeout.
+    // deepl-node exposes no per-call AbortSignal; single-attempt 10s floor bounds abandoned calls.
     const translator = new deepl.Translator(authKey, options);
 
     const result = await translator.translateText(
