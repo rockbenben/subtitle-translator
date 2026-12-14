@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { SITE_URL, pathOf, type ToolKey } from "@/app/lib/toolRegistry";
-import { SOCIAL_LINKS, feedbackHref } from "@/app/ui/navigation/config";
+import { DEFAULT_GITHUB, SOCIAL_LINKS, feedbackHref, getGithubInfo } from "@/app/ui/navigation/config";
 import { getDocUrl, isChineseLocale } from "@/app/utils";
 
 export async function SiteFooter({ locale, standaloneTool }: { locale: string; standaloneTool?: ToolKey }) {
@@ -9,7 +9,7 @@ export async function SiteFooter({ locale, standaloneTool }: { locale: string; s
   const tFeedback = await getTranslations({ locale, namespace: "feedback" });
   const isChinese = isChineseLocale(locale);
   const docsUrl = getDocUrl("", locale);
-  const repoName = standaloneTool ? pathOf(standaloneTool) : "web-tools-by-ai";
+  const githubUrl = standaloneTool ? getGithubInfo(pathOf(standaloneTool)).url : DEFAULT_GITHUB;
 
   return (
     <footer className="site-footer">
@@ -22,7 +22,7 @@ export async function SiteFooter({ locale, standaloneTool }: { locale: string; s
         </div>
 
         <div className="site-footer-links">
-          <a href={`https://github.com/rockbenben/${repoName}`} target="_blank" rel="noopener noreferrer">
+          <a href={githubUrl} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
           <a href={docsUrl} target="_blank" rel="noopener noreferrer">
