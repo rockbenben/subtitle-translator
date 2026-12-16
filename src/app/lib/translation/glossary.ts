@@ -79,12 +79,94 @@ const compileTerm = (term: GlossaryTerm) => {
   return { source, target: term.target.trim(), pattern: termPattern(source), matcher: new RegExp(`^${escapeRegExp(source)}$`, "iu") };
 };
 
+// Single ASCII words can be indexed by their entire token. On non-ASCII input
+// use the same Unicode boundaries as termPattern, including the two extra
+// characters that fold to ASCII under /iv (long s and Kelvin sign).
+const asciiWord = /^[a-zA-Z0-9_]+$/;
+const unicodeWords = new RegExp(`${WORD_EDGE_CLASS}+`, "gv");
+type Entry = { term: GlossaryTerm; order: number; targetPresence?: RegExp };
+type Candidate = { entry: Entry; presence?: RegExp };
+
+// Use a literal anchor only where case folding is unambiguous. It prunes
+// phrase candidates, never decides a hit: the original regex still checks
+// Unicode boundaries, punctuation and overlapping phrases.
+function phraseIndex() {
+  const anchors = new Map<string, Candidate[]>();
+  const fallback: Candidate[] = [];
+  const anchor = /[\u4e00-\u9fff]{2}|[a-zA-Z]{2}|[\u4e00-\u9fff]/;
+  return {
+    add(entry: Entry) {
+      const key = entry.term.source.match(anchor)?.[0].toLowerCase();
+      if (!key) fallback.push({ entry });
+      else {
+        const bucket = anchors.get(key) ?? [];
+        bucket.push({ entry });
+        anchors.set(key, bucket);
+      }
+    },
+    collect(text: string, hits: Entry[]) {
+      const check = (bucket: Candidate[]) => {
+        for (const candidate of bucket) {
+          const { entry } = candidate;
+          candidate.presence ??= new RegExp(termPattern(entry.term.source.trim()), "iv");
+          if (candidate.presence.test(text)) hits.push(entry);
+        }
+      };
+      check(fallback);
+      if (!anchors.size) return;
+      const folded = text.replaceAll("ſ", "s").replaceAll("K", "k").toLowerCase();
+      const seen = new Set<Candidate[]>();
+      for (let i = 0; i < folded.length; i++) {
+        const single = anchors.get(folded[i]);
+        const pair = anchors.get(folded.slice(i, i + 2));
+        if (single) seen.add(single);
+        if (pair) seen.add(pair);
+      }
+      for (const bucket of seen) check(bucket);
+    },
+  };
+}
+
+function indexTerms(terms: GlossaryTerm[]) {
+  const words = new Map<string, Entry[]>();
+  const phrases = phraseIndex();
+  terms.forEach((term, order) => {
+    const source = term.source.trim();
+    const entry = { term, order };
+    if (!asciiWord.test(source)) {
+      phrases.add(entry);
+      return;
+    }
+    const key = source.toLowerCase();
+    const bucket = words.get(key);
+    if (bucket) bucket.push(entry);
+    else words.set(key, [entry]);
+  });
+  return (text: string) => {
+    const hits: Entry[] = [];
+    if (words.size) {
+      const tokens = /^[\x00-\x7f]*$/.test(text)
+        ? text.toLowerCase().match(/\w+/g)
+        : text.match(unicodeWords)?.map(word => word.replaceAll("ſ", "s").toLowerCase());
+      for (const token of new Set(tokens)) {
+        const bucket = words.get(token);
+        if (bucket) for (const entry of bucket) hits.push(entry);
+      }
+    }
+    phrases.collect(text, hits);
+    return hits.sort((a, b) => a.order - b.order);
+  };
+}
+
 type CompiledGlossary = {
-  // Complete terms (original refs, input order) with a boundary-guarded
-  // presence regex each — shared by the prompt filter and violation check.
-  complete: Array<{ term: GlossaryTerm; presence: RegExp; targetPresence: RegExp }>;
+  match: ReturnType<typeof indexTerms>;
+  replacement: () => Replacement;
+};
+
+type Replacement = {
   // Replace-safe subset compiled for the leak-through pass (longest-first).
   replaceCompiled: Array<ReturnType<typeof compileTerm>>;
+  exact: Map<string, string>;
   combined: RegExp | null;
   unsafeExact: Set<string>;
 };
@@ -104,16 +186,24 @@ const compileGlossary = (terms: GlossaryTerm[]): CompiledGlossary => {
   const hit = compiledCache.get(terms);
   if (hit) return hit;
   const completeTerms = terms.filter(isComplete);
+  let replacement: Replacement | undefined;
+  const built = {
+    match: indexTerms(completeTerms),
+    replacement: () => replacement ??= compileReplacement(completeTerms),
+  };
+  compiledCache.set(terms, built);
+  return built;
+};
+
+function compileReplacement(completeTerms: GlossaryTerm[]): Replacement {
   const replaceCompiled = completeTerms
     .filter(isReplaceSafe)
     .sort((a, b) => b.source.trim().length - a.source.trim().length) // longest first: alternation prefers it at a given position
     .map(compileTerm);
-  const built: CompiledGlossary = {
-    complete: completeTerms.map((term) => ({
-      term,
-      presence: new RegExp(termPattern(term.source.trim()), "iv"),
-      targetPresence: targetPattern(term.target.trim()),
-    })),
+  const exact = new Map<string, string>();
+  for (const { source, target } of replaceCompiled) if (!exact.has(source)) exact.set(source, target);
+  return {
+    exact,
     replaceCompiled,
     combined: replaceCompiled.length ? new RegExp(replaceCompiled.map((c) => c.pattern).join("|"), "giv") : null,
     // replace-unsafe 词条的精确大小写集合:匹配文本恰好等于某个【被过滤掉的】
@@ -122,9 +212,7 @@ const compileGlossary = (terms: GlossaryTerm[]): CompiledGlossary => {
     // 错误改写。
     unsafeExact: new Set(completeTerms.filter((t) => !isReplaceSafe(t)).map((t) => t.source.trim())),
   };
-  compiledCache.set(terms, built);
-  return built;
-};
+}
 
 /**
  * Subset of complete terms whose SOURCE actually occurs in `text` (same
@@ -135,7 +223,7 @@ const compileGlossary = (terms: GlossaryTerm[]): CompiledGlossary => {
 export const filterTermsMatchingText = (terms: GlossaryTerm[], text: string): GlossaryTerm[] => {
   if (!text || terms.length === 0) return [];
   return compileGlossary(terms)
-    .complete.filter(({ presence }) => presence.test(text))
+    .match(text)
     .map(({ term }) => term);
 };
 
@@ -151,7 +239,8 @@ export const filterTermsMatchingText = (terms: GlossaryTerm[], text: string): Gl
 export const findGlossaryViolations = (sourceText: string, translatedText: string, terms: GlossaryTerm[]): GlossaryTerm[] => {
   if (!sourceText || terms.length === 0) return [];
   return compileGlossary(terms)
-    .complete.filter(({ presence, targetPresence }) => presence.test(sourceText) && !targetPresence.test(translatedText))
+    .match(sourceText)
+    .filter(entry => !(entry.targetPresence ??= targetPattern(entry.term.target.trim())).test(translatedText))
     .map(({ term }) => term);
 };
 
@@ -272,7 +361,7 @@ const replaceOutsideBraceSpans = (text: string, replaceSegment: (seg: string) =>
  */
 export const applyGlossaryToText = (text: string, terms: GlossaryTerm[]): string => {
   if (!text || terms.length === 0) return text;
-  const { replaceCompiled: compiled, combined, unsafeExact } = compileGlossary(terms);
+  const { replaceCompiled: compiled, combined, unsafeExact, exact } = compileGlossary(terms).replacement();
   if (!combined) return text;
   // Function replacer → `target` is literal (avoids $&/$1 replacement patterns)
   // and never re-scans the replaced text. Case-EXACT term wins before the
@@ -281,8 +370,8 @@ export const applyGlossaryToText = (text: string, terms: GlossaryTerm[]): string
   // wrong) target.
   return replaceOutsideBraceSpans(text, (segment) =>
     segment.replace(combined, (matched) => {
-      const exact = compiled.find((c) => c.source === matched);
-      if (exact) return exact.target;
+      const target = exact.get(matched);
+      if (target) return target;
       if (unsafeExact.has(matched)) return matched;
       const hit = compiled.find((c) => c.matcher.test(matched));
       return hit ? hit.target : matched;

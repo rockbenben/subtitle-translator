@@ -17,7 +17,8 @@
 // barrel ("use client") or "@/app/utils" barrel (file-saver) — this file must
 // load in Node.
 
-import pLimit from "p-limit";
+import { planLines, type LineTask } from "./linePlan";
+import { checkRun, schedule } from "./scheduler";
 import pRetry from "p-retry";
 import SparkMD5 from "spark-md5";
 import type { RuntimeGlobals, TranslateTextParams, TranslationConfig, TranslationMethod } from "./types";
@@ -268,7 +269,7 @@ export const buildRuntimeConfig = (opts: { translationMethod: string; targetLang
  * concurrency 正因为并非每个调用点都是并发:contextWindow 是步长兼
  * `new Array()` 尺寸)。
  *
- * Math.floor 不可省:小数会让 p-limit 直接抛 TypeError、让 `new Array(20.5)`
+ * Math.floor 不可省:小数会让 `new Array(20.5)`
  * 抛 RangeError。UI 那侧的入口已经用 precision={0} 关掉了,这里守的是【绕开
  * UI 的三条】:localStorage 里的历史脏值、导入的设置文件与 LLM preset
  * (sanitizeSettings 只清洗前者、不碰已落盘的值)、以及 CLI 的 -s。
@@ -322,13 +323,14 @@ type RunCtx = {
   /** 本轮会话 id —— 声明了 sessionHeader 的 provider 会把它放进对应请求头。 */
   sessionId: string;
   /** THIS run's abort controller — auth cascade target, chained from deps.signal. */
-  run?: AbortController;
+  run: AbortController;
   shouldStop: () => boolean;
   onProgress?: (current: number, total: number) => void;
   onRateLimit?: () => void;
   getGlossaryTerms: (targetLang: string) => GlossaryTerm[];
-  /** Live per-line stream (batch-level, from TranslateBatchMeta.onLineTranslated). */
-  emitLine?: (result: LineTranslatedEvent) => void;
+  lines: string[];
+  publish: (index: number, translation: string) => void;
+  fail: (index: number) => void;
   noteError: (error: unknown) => void;
   noteRateLimited: () => void;
   wasRateLimited: () => boolean;
@@ -342,7 +344,8 @@ type RunCtx = {
 const newSessionId = (): string =>
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-/** Chain an internal run controller off the external signal; returns cleanup. */const chainSignal = (run: AbortController, external?: AbortSignal): (() => void) => {
+/** Chain an internal run controller off the external signal; returns cleanup. */
+const chainSignal = (run: AbortController, external?: AbortSignal): (() => void) => {
   if (!external) return () => {};
   if (external.aborted) {
     run.abort();
@@ -391,6 +394,8 @@ export const translateCore = async (params: TranslateTextParams, cache?: Pipelin
     throw new Error(`Unsupported translation method: ${translationMethod}`);
   }
 
+  // A cache lookup or lazy service import can outlive the request.
+  params.signal?.throwIfAborted();
   onServiceUsage?.(true);
   const translatedText = await service(params);
 
@@ -418,15 +423,11 @@ export const translateCore = async (params: TranslateTextParams, cache?: Pipelin
 
 const applyGlossary = (ctx: RunCtx, text: string, targetLang: string): string => applyGlossaryToText(text, ctx.getGlossaryTerms(targetLang));
 
-// Retry translation with config - throws on failure (no fallback to original text)
-//
-// `ctx.run` is the abort controller of the run THIS call belongs to, captured
-// by the caller when its run starts — reading a live ref here instead opened
-// the ghost-task hole: p-limit never cancels queued tasks, so after an auth
-// abort the dead run's queued tasks would dequeue under the NEXT run's fresh
-// controller, pass the liveness check, fire real API requests for the
-// discarded run, and on re-hitting the auth error abort the HEALTHY new run
-// (which then exported blank lines with a success toast).
+function checkRequest(ctx: RunCtx) {
+  checkRun(ctx.run.signal);
+  if (ctx.shouldStop()) throw new Error("Translation aborted");
+}
+
 const translateSingle = async (
   text: string,
   cacheSuffix: string,
@@ -435,48 +436,40 @@ const translateSingle = async (
   fullText?: string,
   taggedSubtitle?: "initial" | "glossary",
   validateValue?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"],
+  prefetched?: string,
 ): Promise<string> => {
   const run = ctx.run;
-  // Check if already aborted (e.g., by auth error in another concurrent request).
-  // shouldStop:provider 已卸载(浏览器后退)—— 这里是所有翻译路径(含
-  // 自带循环的工具,它们不经 translateLines 且常无 run controller)
-  // 的咽喉,据此拒绝继续发请求。"Translation aborted" 走既有级联中止链路
-  // (isCascadedAbort → 各工具静默)。
-  if (ctx.shouldStop() || run?.signal.aborted) {
-    throw new Error("Translation aborted");
-  }
+  checkRequest(ctx);
+  const translatable = needsTranslation(text, config.sourceLanguage, config.targetLanguage);
+  // Marker letters must not make a punctuation-only subtitle translatable.
+  if (taggedSubtitle && !translatable) return text;
 
-  // Check the original line: the letters in the protocol tags must not make
-  // punctuation-only or ASS placeholder-only lines translatable.
-  if (taggedSubtitle && !needsTranslation(text, config.sourceLanguage, config.targetLanguage)) return text;
-
+  // Only validated requests bypass translateCore's raw cache. Apply identical
+  // extraction/validation rules to a stored response and a fresh one.
   const subtitleIndex = taggedSubtitle ? getStandaloneSubtitleIndex(text) : 0;
-  const taggedCache = taggedSubtitle && config.useCache !== false ? ctx.cache : undefined;
-  const taggedCacheKey = taggedCache && generateCacheKey(text, cacheSuffix);
-  if (taggedCache && taggedCacheKey) {
-    const cached = await taggedCache.get(taggedCacheKey);
-    if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
-    if (cached !== null) {
-      const extracted = extractStandaloneSubtitleLine(cached, subtitleIndex);
-      if (extracted) return extracted;
-      await taggedCache.delete(taggedCacheKey);
+  const decode = (response: string) => {
+    if (!taggedSubtitle) {
+      validateValue?.(text, response);
+      return response;
     }
-  }
-
-  const valueCache = !taggedSubtitle && validateValue && config.useCache !== false && needsTranslation(text, config.sourceLanguage, config.targetLanguage)
-    ? ctx.cache : undefined;
-  const valueCacheKey = valueCache && generateCacheKey(text, cacheSuffix);
-  if (valueCache && valueCacheKey) {
-    const cached = await valueCache.get(valueCacheKey);
-    if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
+    const line = extractStandaloneSubtitleLine(response, subtitleIndex);
+    if (!line) throw new Error(`Invalid subtitle translation: expected exactly one non-empty ${wrapTranslateTaggedLine("…", subtitleIndex)} block.`);
+    return line;
+  };
+  const validatedCache = (taggedSubtitle || validateValue) && translatable && config.useCache !== false ? ctx.cache : undefined;
+  const key = validatedCache && generateCacheKey(text, cacheSuffix);
+  if (validatedCache && key) {
+    const cached = prefetched ?? await validatedCache.get(key);
+    checkRequest(ctx);
     if (cached !== null) {
       try {
-        validateValue?.(text, cached);
-        return cached;
+        return decode(cached);
       } catch {
-        await valueCache.delete(valueCacheKey);
+        await validatedCache.delete(key);
       }
     }
+  } else if (prefetched && translatable && !taggedSubtitle && !validateValue) {
+    return prefetched;
   }
 
   const retryCount = config.retryCount ?? DEFAULT_RETRY_COUNT;
@@ -492,13 +485,13 @@ const translateSingle = async (
 
     // If the run's controller aborts, also abort this request
     const onAbort = () => controller.abort();
-    run?.signal.addEventListener("abort", onAbort, { once: true });
+    run.signal.addEventListener("abort", onAbort, { once: true });
 
     return {
       controller,
       cleanup: () => {
         clearTimeout(timeoutId);
-        run?.signal.removeEventListener("abort", onAbort);
+        run.signal.removeEventListener("abort", onAbort);
       },
     };
   };
@@ -574,20 +567,11 @@ const translateSingle = async (
     return await pRetry(
       async () => {
         attemptsMade++;
-        // Check abort before each attempt — against THIS run's controller
-        // (a retry interval can span a run boundary).
-        // shouldStop:重试间隔(可达 30s)可能跨越 provider 卸载,而自带循环
-        // 工具的调用常无 run controller 可被卸载时 abort。
-        if (ctx.shouldStop() || run?.signal.aborted) {
-          throw new Error("Translation aborted");
-        }
-
-        // 共享 429 冷却闸:该服务正被限流时,所有并发行在【发请求前】统一
-        // 等冷却结束,而不是各自按 pRetry 独立节奏继续轰炸(重试羊群会让
-        // 限流永不解除,直到每行烧光重试预算软失败)。等待先于超时计时器
-        // 创建 —— 闸内等待不占用请求超时额度。中途 abort 抛
-        // "Translation aborted",走既有级联中止链路。
-        await rateLimitGate.wait(config.translationMethod, run?.signal);
+        // Waiting for the shared 429 gate consumes no request timeout. The
+        // run can be cancelled between the gate resolving and this continuation.
+        checkRequest(ctx);
+        await rateLimitGate.wait(config.translationMethod, run.signal);
+        checkRequest(ctx);
 
         const { controller, cleanup } = createTimeoutController();
 
@@ -605,14 +589,14 @@ const translateSingle = async (
           // run.signal.aborted is set then — that's not a slow-model timeout, so
           // exclude it. Set before the rethrow so the soft-fail catch upstream
           // (noteError → describeError) localizes the right guidance.
-          if (isAbortError(error) && !run?.signal.aborted && URL_IS_PRIMARY_CRED.has(config.translationMethod)) {
+          if (isAbortError(error) && !run.signal.aborted && URL_IS_PRIMARY_CRED.has(config.translationMethod)) {
             (error as { errorHintKey?: string }).errorHintKey = "translationTimeoutLocal";
           }
 
           // Auth error → abort all concurrent requests OF THIS RUN. Aborting
           // a live ref instead would let a ghost task from a dead run kill
           // a healthy successor run.
-          if (isAuthError(error)) run?.abort();
+          if (isAuthError(error)) run.abort(error);
           // 429 → 触发该服务的全局冷却(尊重服务器 Retry-After,否则
           // 1s→2s→…→60s 升级)。trip 仅在【开启】一轮冷却时返回 true
           // (同一波并发 429 只第一个生效),据此通知一次降速(onRateLimit)——
@@ -630,26 +614,15 @@ const translateSingle = async (
           throw error;
         }
         cleanup();
-        if (!taggedSubtitle) {
-          if (validateValue) {
-            try {
-              validateValue(text, result);
-            } catch (error) {
-              formatFailures++;
-              throw error;
-            }
-            if (valueCache && valueCacheKey) void valueCache.set(valueCacheKey, result);
-          }
-          return result;
-        }
-
-        const extracted = extractStandaloneSubtitleLine(result, subtitleIndex);
-        if (!extracted) {
+        let decoded: string;
+        try {
+          decoded = decode(result);
+        } catch (error) {
           formatFailures++;
-          throw new Error(`Invalid subtitle translation: expected exactly one non-empty ${wrapTranslateTaggedLine("…", subtitleIndex)} block.`);
+          throw error;
         }
-        if (taggedCache && taggedCacheKey) void taggedCache.set(taggedCacheKey, result);
-        return extracted;
+        if (validatedCache && key) void validatedCache.set(key, result);
+        return decoded;
       },
       {
         ...retryConfig,
@@ -657,7 +630,7 @@ const translateSingle = async (
         // 取消/级联中止要能穿透 pRetry 的退避 sleep(gtx 最长 60s):不接 signal,
         // 取消后这一行还要睡满剩余退避才轮到入口守卫抛出。p-retry 会在 signal
         // abort 时直接 reject 整个重试链。
-        signal: run?.signal,
+        signal: run.signal,
         onFailedAttempt: ({ error, attemptNumber, retriesLeft }) => {
           const textPreview = text.length > 30 ? `${text.substring(0, 30)}...` : text;
           // retriesLeft 是【预算】,不是承诺:不可重试的错误(401/403、CORS 提示、
@@ -676,7 +649,7 @@ const translateSingle = async (
     // ⚠ auth 错误例外:第一个触发 abort 的正是它自己,得原样放行让 UI 说清原因
     // (pRetry 的 shouldRetry(auth)=false 会在任何 signal 检查之前 throw 原错误,
     // 所以它一定以原始形态到达这里)。
-    if (run?.signal.aborted && !isAuthError(error)) throw new Error("Translation aborted");
+    if (run.signal.aborted && !isAuthError(error)) throw new Error("Translation aborted");
     const textPreview = text.length > 30 ? `${text.substring(0, 30)}...` : text;
     // 文本带 cause 链(Node/CLI 需要它:console 打 Error 只给 [Error: x]),
     // 同时把【活的 Error 对象】一并传出去 —— 浏览器 devtools 靠它才有可展开的
@@ -723,7 +696,7 @@ const translateTaggedSingleLineRetry = async (
   const cacheKey = validatedCache && generateCacheKey(taggedRequest, cacheSuffix);
   if (validatedCache && cacheKey) {
     const cached = await validatedCache.get(cacheKey);
-    if (ctx.shouldStop() || ctx.run?.signal.aborted) throw new Error("Translation aborted");
+    checkRequest(ctx);
     if (cached !== null) {
       const extracted = extractTaggedSingleLine(cached, sourceLine);
       if (extracted) {
@@ -780,13 +753,15 @@ const translateTaggedSingleLineRetry = async (
 // 术语译成了别的词 —— 用只列违规术语的 STRICT 块单行重译一次,二者取违规
 // 更少的(平手保留首译:它来自带上下文的批次请求)。MT 直接返回 leak-through
 // 结果(同请求重发只会得到同样的输出;qwenMt 的防错译靠原生 terms)。
-const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"]): Promise<string> => {
+const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, validate?: NonNullable<TranslateBatchMeta["valuePolicy"]>["validate"], onViolation?: () => void): Promise<string> => {
   const first = applyGlossary(ctx, rawTranslated ?? "", config.targetLanguage);
   if (!LLM_MODELS.includes(config.translationMethod)) return first;
   const terms = ctx.getGlossaryTerms(config.targetLanguage);
   if (terms.length === 0) return first;
   const violations = findGlossaryViolations(sourceLine, first, terms);
   if (violations.length === 0) return first;
+  // A transient correction failure must remain retryable on the next run.
+  onViolation?.();
   let retried: string;
   let rejected: GlossaryValueValidationError | undefined;
   try {
@@ -825,12 +800,14 @@ const enforceGlossaryOnLine = async (sourceLine: string, rawTranslated: string, 
 // 暴露给 JSONTranslator 的自带循环),它把并发、节流、进度、失败收集全部还给
 // 调用方,调用方于是长成第二个 pipeline 并且真的漂移过(delayTime)。自带循环
 // 的工具一律「收集 → translateLines → 回写」,别再开单行口子。
-const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
+const translateSingleWithGlossary = async (text: string, cacheSuffix: string, config: PipelineRuntimeConfig, ctx: RunCtx, task: LineTask, fullText?: string, taggedSubtitle = false, valuePolicy?: TranslateBatchMeta["valuePolicy"]): Promise<string> => {
   valuePolicy?.validateSource?.(text);
-  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined, valuePolicy?.validate);
-  const withGlossary = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle, valuePolicy?.validate);
+  const raw = await translateSingle(text, cacheSuffix, config, ctx, fullText, taggedSubtitle ? "initial" : undefined, valuePolicy?.validate, task.raw);
+  let reusable = true;
+  const withGlossary = await enforceGlossaryOnLine(text, raw ?? "", cacheSuffix, config, ctx, fullText, taggedSubtitle, valuePolicy?.validate, () => { reusable = false; });
   const final = valuePolicy ? valuePolicy.clean(withGlossary) : withGlossary;
   if (valuePolicy && final !== raw) valuePolicy.validate(text, final);
+  if (reusable && final && !ctx.run.signal.aborted) task.saveFinal?.(final);
   return final;
 };
 
@@ -857,20 +834,18 @@ const resolveTranslate =
 const restoreMarkdownWhitespace = (source: string, translated: string): string =>
   isBlankLine(source) ? source : source.match(/^[ \t]*/)![0] + translated.trim() + source.match(/[ \t]*$/)![0];
 
-const translateWithContext = async (
-  contentLines: string[],
-  runtimeConfig: PipelineRuntimeConfig,
-  cacheSuffix: string,
-  ctx: RunCtx,
-  documentType: "subtitle" | "markdown" | "generic" = "subtitle",
-  fullText?: string,
-  meta?: TranslateBatchMeta,
-): Promise<{ lines: string[]; failures: FailedLine[] }> => {
-  // This run's controller, captured ONCE — every liveness check below must
-  // use it, never a live ref (see translateSingle's ghost-task note: a queued
-  // task from a dead run must not resurrect under the next run's controller).
-  const run = ctx.run;
-  const cache = runtimeConfig.useCache !== false ? ctx.cache : undefined;
+interface TranslationJob {
+  contentLines: string[];
+  config: PipelineRuntimeConfig;
+  cacheSuffix: string;
+  ctx: RunCtx;
+  documentType?: "subtitle" | "markdown" | "generic";
+  fullText?: string;
+  meta?: TranslateBatchMeta;
+}
+
+const translateWithContext = async ({ contentLines, config: runtimeConfig, cacheSuffix, ctx, documentType = "subtitle", fullText, meta }: TranslationJob) => {
+  const { run, cache, lines: translatedLines } = ctx;
   const contextNamespace = documentType === "subtitle" ? "subtitleContextV2" : documentType === "markdown" ? "markdownContextV2" : "genericContextV1";
   const buildBatchPrompt = (size: number) => buildContextPrompt(runtimeConfig.userPrompt ?? DEFAULT_USER_PROMPT, size, documentType);
   // A legacy marked key contained only the base template and request text, so
@@ -892,7 +867,6 @@ const translateWithContext = async (
     ? `${singleLineRequestSuffix}_lines_${SparkMD5.hash(JSON.stringify([initialContextWindow, contentLines]))}`
     : cacheSuffix;
   const finalizedLineKey = (text: string, index: number) => generateCacheKey(text, `${finalizedLineSuffix}_${index}`);
-  const translatedLines = new Array(contentLines.length);
   const MAX_CONTEXT_RETRIES = 2; // Maximum times to reduce context window
 
   // Blank source lines (markdown paragraph separators in raw mode, ASS
@@ -922,30 +896,32 @@ const translateWithContext = async (
     );
   }
 
-  // 实时流:此刻【已经定稿】的槽位(上一轮缓存命中的行)一次性补发 —— 它们
-  // 永远到不了下面的模型调用点,不在这里发的话续跑一份翻过的文件会是:进度条
-  // 一路走到 100%,实时面板从头到尾停在「等待第一行译文…」。全命中时
-  // translateSingleBatch 更是整批 early-return,一个事件都不会有。
-  // (空行也在已定稿之列,由 emitLine 接缝统一挡掉。)
-  if (ctx.emitLine) {
-    for (let i = 0; i < contentLines.length; i++) {
-      if (translatedLines[i] !== undefined) ctx.emitLine({ index: i, original: contentLines[i], translation: translatedLines[i] });
+  // Cached and resumed lines never enter a worker. Replay each to the live view.
+  let doneSoFar = 0;
+  for (let i = 0; i < translatedLines.length; i++) {
+    if (translatedLines[i] !== undefined) {
+      doneSoFar++;
+      if (meta?.onLineTranslated) ctx.publish(i, translatedLines[i]);
     }
   }
+
+  const hasPending = (start: number, end: number) => {
+    for (let k = start; k < end; k++) if (translatedLines[k] === undefined) return true;
+    return false;
+  };
+
+  const pendingIndices = (start: number, end: number) => {
+    const indices: number[] = [];
+    for (let i = start; i < end; i++) if (translatedLines[i] === undefined) indices.push(i);
+    return indices;
+  };
 
   const translateSingleBatch = async (batchStart: number, batchEnd: number, contextWindow: number): Promise<boolean> => {
     // Every target slot already decided (pre-filled from cache or an earlier
     // batch) → skip the model call entirely; sending it would re-translate
     // already-good lines and burn tokens for a result the write-once guard
     // would discard anyway.
-    let hasPending = false;
-    for (let k = batchStart; k < batchEnd; k++) {
-      if (translatedLines[k] === undefined) {
-        hasPending = true;
-        break;
-      }
-    }
-    if (!hasPending) return true;
+    if (!hasPending(batchStart, batchEnd)) return true;
 
     const contextPadding = Math.min(MAX_CONTEXT_PADDING, Math.max(1, Math.floor(contextWindow / 2)));
     const contextStart = Math.max(0, batchStart - contextPadding);
@@ -1005,22 +981,16 @@ const translateWithContext = async (
           ),
         );
         if (cache) await cache.delete(generateCacheKey(contextWithMarkers, requestCacheSuffix));
-        for (let d = 0; d < dupSlots.length; d++) {
+        await schedule({ signal: run.signal, count: dupSlots.length, delayMs: runtimeConfig.delayTime || 200 }, async d => {
           const j = dupSlots[d];
-          if (run?.signal.aborted) throw new Error("Translation aborted");
           try {
-            // 带标记重试(#68):无标记的闲聊回复在提取层就被丢弃,这里拿到
-            // 的要么是可装配的译文,要么是空串(→ 下方缺口机制)。
             const one = await translateTaggedSingleLineRetry(batchSources[j], singleLineRequestSuffix, runtimeConfig, ctx, documentType, fullText);
-            // 提取保留正文换行,字幕装配时再处理;空/缺失 → "" 落进缺口机制。
-            translatedBatch[j] = one && one.trim() ? one : "";
-          } catch (err) {
-            if (isAuthError(err)) throw err;
-            ctx.noteError(err);
+            translatedBatch[j] = one?.trim() ? one : "";
+          } catch (error) {
+            ctx.noteError(error);
             translatedBatch[j] = "";
           }
-          if (d < dupSlots.length - 1) await abortableSleep(runtimeConfig.delayTime || 200, run?.signal);
-        }
+        });
       }
 
       // A response that failed extraction anywhere is useless to replay, but
@@ -1047,9 +1017,8 @@ const translateWithContext = async (
           // instead of a half-localized mix like "斯派克, hi".
           const enforced = await enforceGlossaryOnLine(batchSources[j], translatedBatch[j], singleLineRequestSuffix, runtimeConfig, ctx, fullText);
           const finalized = documentType === "markdown" ? restoreMarkdownWhitespace(batchSources[j], enforced) : enforced;
-          translatedLines[batchStart + j] = finalized;
-          // 实时流:这一槽立刻可见,不等整批请求全部回来。
-          ctx.emitLine?.({ index: batchStart + j, original: batchSources[j], translation: finalized });
+          ctx.publish(batchStart + j, finalized);
+          doneSoFar++;
           // Cache the finalized line separately so it survives a batch purge.
           if (cache) void cache.set(finalizedLineKey(batchSources[j], batchStart + j), finalized);
         }
@@ -1057,14 +1026,10 @@ const translateWithContext = async (
 
       // Reflect partial progress as soon as the batch returns, so the bar doesn't
       // sit at 0% for the full duration of each 50-line LLM call.
-      const doneSoFar = translatedLines.filter((x) => x !== undefined).length;
       if (doneSoFar > 0) updateProgress(doneSoFar, contentLines.length);
 
-      return !translatedLines.slice(batchStart, batchEnd).includes(undefined);
+      return !hasPending(batchStart, batchEnd);
     } catch (error) {
-      if (isAuthError(error)) throw error;
-      // Real soft-failure (non-auth) — keep the raw reason so the failure
-      // panel can show WHY (caller formats via describeError).
       ctx.noteError(error);
       console.warn(`Batch ${batchStart + 1}-${batchEnd} translation error: ${formatErrorWithCause(error)}`, error);
       return false;
@@ -1083,21 +1048,18 @@ const translateWithContext = async (
     for (let attempt = 0; attempt < MAX_CONTEXT_RETRIES && currentWindow > 5; attempt++) {
       currentWindow = Math.max(5, Math.floor(currentWindow / 2));
 
-      const missing: number[] = [];
-      for (let k = batchStart; k < batchEnd; k++) {
-        if (translatedLines[k] === undefined) missing.push(k);
-      }
+      const missing = pendingIndices(batchStart, batchEnd);
       if (missing.length === 0) return true;
 
       const gapClusters = clusterAscendingIndices(missing);
       console.warn(`Batch ${batchStart + 1}-${batchEnd} incomplete (${missing.length} line(s) missing in ${gapClusters.length} gap(s)); reducing window to ${currentWindow}`);
 
       for (const [gs, ge] of gapClusters) {
-        if (run?.signal.aborted) return false;
+        if (run.signal.aborted) return false;
         await translateSingleBatch(gs, ge, currentWindow);
       }
 
-      if (!translatedLines.slice(batchStart, batchEnd).includes(undefined)) return true;
+      if (!hasPending(batchStart, batchEnd)) return true;
     }
 
     return false;
@@ -1148,10 +1110,7 @@ const translateWithContext = async (
   // shares the ±3 neighbor context across cluster members — much cheaper
   // than the old line-by-line-without-context fallback.
   const clusterRetryFailures = async (rangeStart: number, rangeEnd: number): Promise<void> => {
-    const failed: number[] = [];
-    for (let i = rangeStart; i < rangeEnd; i++) {
-      if (translatedLines[i] === undefined) failed.push(i);
-    }
+    const failed = pendingIndices(rangeStart, rangeEnd);
     if (failed.length === 0) return;
 
     // Circuit breaker: when the provider is wholesale-down (quota-exhausted
@@ -1164,108 +1123,46 @@ const translateWithContext = async (
     // slot resets the strike count.
     const BREAKER_CONSECUTIVE_DRY = 3;
     let consecutiveDry = 0;
-    // Indexed loop, NOT slice().filter(): translatedLines is sparse and
-    // filter/some skip holes — the exact trap that made the auto-retry gate
-    // dead code. Indexed reads see holes as undefined.
-    const countUndefined = (from: number, to: number): number => {
-      let n = 0;
-      for (let i = from; i < to; i++) if (translatedLines[i] === undefined) n++;
-      return n;
-    };
 
     for (const [cStart, cEnd] of clusterAscendingIndices(failed)) {
-      if (run?.signal.aborted) return;
-      const undefinedBefore = countUndefined(cStart, cEnd);
+      if (run.signal.aborted) return;
+      const undefinedBefore = pendingIndices(cStart, cEnd).length;
       try {
         await translateSingleBatch(cStart, cEnd, RETRY_CONTEXT_WINDOW);
       } catch (err) {
         if (isAuthError(err)) throw err;
         // non-auth failures leave slots empty; final soft-fill handles them
       }
-      const undefinedAfter = countUndefined(cStart, cEnd);
+      const undefinedAfter = pendingIndices(cStart, cEnd).length;
       consecutiveDry = undefinedAfter < undefinedBefore ? 0 : consecutiveDry + 1;
       if (consecutiveDry >= BREAKER_CONSECUTIVE_DRY) {
         console.warn(`Cluster retry circuit breaker: ${consecutiveDry} consecutive clusters filled nothing — provider looks down, skipping remaining retries`);
         return;
       }
-      updateProgress(translatedLines.filter((x) => x !== undefined).length, contentLines.length);
+      updateProgress(doneSoFar, contentLines.length);
     }
   };
 
-  // Show progress immediately so users see the modal is alive (一次 LLM 批请求
-  // 可能跑很久才回到循环里更新进度)。On a
-  // cache-heavy re-run, the blank pre-fill + per-line cache prefill have
-  // already decided most slots — surface that at once so the bar jumps to
-  // near-complete instead of sitting at ~0% through the prefill + first
-  // batch (which read as "stuck" even though the work is basically done).
-  // Floor at 0.5 so a cold run with nothing prefilled still shows movement.
-  const prefilledDone = translatedLines.filter((x) => x !== undefined).length;
-  updateProgress(prefilledDone > 0 ? prefilledDone : 0.5, contentLines.length);
+  // Show activity even before the first cold batch returns.
+  updateProgress(doneSoFar || 0.5, contentLines.length);
 
-  // Main loop: run batches in parallel with user-configurable concurrency.
-  // Context mode uses `contextBatchSize` — each task sends ~contextWindow
-  // lines to the LLM in a single heavy request, so we cap hard. Non-context
-  // line-by-line mode uses the separate `batchSize` (see translateLines)
-  // which is safe to run higher since each request is a single short
-  // prompt. Defaults per provider:
-  //   - Cloud LLMs (claude, gemini, openai-compat, ...): 3 — 刻意压在主流云
-  //     provider 的并发上限以下（各家配额随厂商调价变化，不在这里誊数）。
-  //     免费档真撞 429 由 pRetry + 自动重试兜。
-  //   - Custom LLM (Ollama local): 1 — Ollama runs inference single-threaded
-  //     by default, >1 concurrent would queue on the server and requestTimeoutSec
-  //     would fire on queued requests before they run.
-  // Power users with proper paid tiers can raise contextBatchSize in
-  // Advanced Settings for faster throughput.
-  //
-  // Rate-limit safety: pRetry already treats 429 as retryable with backoff,
-  // auth errors cascade through the run controller's abort() to stop peers
-  // immediately. Each task operates on a disjoint [batchStart, batchEnd)
-  // slice of translatedLines — no write contention.
-  const batchConcurrency = positiveInt(runtimeConfig.contextBatchSize, 3);
-  const batchLimit = pLimit(batchConcurrency);
-  const interBatchDelay = runtimeConfig.delayTime ?? 0;
+  // Keep context windows aligned to the original document, including on resume.
+  await schedule({
+    signal: run.signal,
+    count: Math.ceil(contentLines.length / initialContextWindow),
+    concurrency: positiveInt(runtimeConfig.contextBatchSize, 3),
+    delayMs: runtimeConfig.delayTime ?? 0,
+    delayAfterLast: true,
+  }, async index => {
+    const start = index * initialContextWindow;
+    const end = Math.min(start + initialContextWindow, contentLines.length);
+    if (!hasPending(start, end)) return "cached";
+    if (meta?.completedLines) await clusterRetryFailures(start, end);
+    else await translateBatchWindow(start, end, initialContextWindow);
+  });
 
-  const batchTasks: Promise<void>[] = [];
-  for (let i = 0; i < contentLines.length; i += initialContextWindow) {
-    const batchStart = i;
-    const batchEnd = Math.min(i + initialContextWindow, contentLines.length);
-
-    batchTasks.push(
-      batchLimit(async () => {
-        if (run?.signal.aborted) return;
-        // translateBatchWindow handles context-window halving internally with
-        // cluster-aware gap retry. If it still returns false, the post-pass
-        // auto-retry (below, after Promise.all) handles it with a 10s
-        // breather — the only layer that actually gives rate-limited
-        // providers time to reset. translateSingleBatch catches all
-        // non-auth errors and returns false, so the only exception that
-        // escapes here is isAuthError, which we rethrow so Promise.all
-        // rejects and peer tasks abort via the shared signal.
-        if (meta?.completedLines) await clusterRetryFailures(batchStart, batchEnd);
-        else await translateBatchWindow(batchStart, batchEnd, initialContextWindow);
-        // Small gap AFTER each batch — helps severely rate-limited providers.
-        // pLimit already throttles concurrency; this adds an optional per-slot
-        // pause when users configure delayTime.
-        if (interBatchDelay > 0 && !run?.signal.aborted) {
-          await abortableSleep(interBatchDelay, run?.signal);
-        }
-      }),
-    );
-  }
-  await Promise.all(batchTasks);
-
-  // ─── Auto-retry pass ────────────────────────────────────────────────
-  // After the main pass (batches + halved-context retry), any slot still
-  // empty most likely hit a rate-limit window or a transient service
-  // hiccup — not something pRetry's sub-7s backoff would recover. Wait
-  // 10s to let rate-limit counters reset / the service stabilize, then
-  // retry via the same cluster helper over the entire range.
-  // MUST be includes(), not some(): translatedLines is a sparse array — failed
-  // slots are HOLES (never assigned), and some()/filter()/map() skip holes
-  // entirely, so `some((x) => x === undefined)` is false in every possible
-  // state and the whole auto-retry layer becomes dead code. includes() treats
-  // holes as undefined (same idiom as the batch-completeness checks above).
-  if (translatedLines.includes(undefined) && !run?.signal.aborted) {
+  // Probe sparse slots by index. Array.some/filter skip unassigned holes.
+  if (hasPending(0, contentLines.length) && !run.signal.aborted) {
     // Adaptive breather. The flat 10s here used to freeze EVERY re-run that
     // still had a couple residual failures at ~99% — even when nothing was
     // rate-limited (the common "再试一次 feels slow despite cache" case). Only
@@ -1275,7 +1172,7 @@ const translateWithContext = async (
     // cooldown independently of this breather.
     const autoRetryDelayMs = ctx.wasRateLimited() ? 10000 : 1500;
     console.warn(`Auto-retry remaining failed lines after ${autoRetryDelayMs}ms with clustered small-context retry...`);
-    await abortableSleep(autoRetryDelayMs, run?.signal);
+    await abortableSleep(autoRetryDelayMs, run.signal);
     try {
       await clusterRetryFailures(0, contentLines.length);
     } catch (err) {
@@ -1284,39 +1181,150 @@ const translateWithContext = async (
     }
   }
 
-  // Run 已被中止(导航离开的 unmount abort;auth 级联在 Promise.all 处就已
-  // reject,到不了这里):不做软填 —— 软填出的「大半是原文」数组会被工具层
-  // 当正常结果装配、下载、报成功。规范成级联标记,工具层 isCascadedAbort 静默。
-  if (ctx.shouldStop() || run?.signal.aborted) throw new Error("Translation aborted");
-
-  // ─── Final soft-fail ────────────────────────────────────────────────
-  // Slots still empty after auto-retry get filled with the original text
-  // so the output is usable. Only non-whitespace originals count as real
-  // failures — empty/whitespace-only lines (common in subtitle spacing,
-  // markdown blank lines) weren't meaningful translations in the first
-  // place, so flagging them as failures would just confuse the UI.
-  const failedLinesList: FailedLine[] = [];
+  checkRequest(ctx);
   for (let i = 0; i < translatedLines.length; i++) {
-    if (translatedLines[i] === undefined) {
-      const original = contentLines[i];
-      translatedLines[i] = original;
-      // line = real 1-based source position (meta.lineNumbers maps slot i back to
-      // the physical line when contentLines is filtered/derived, else ordinal);
-      // lang lets the panel tag which target this line failed under in batch runs.
-      if (original && original.trim()) failedLinesList.push({ text: original, line: failureLine(runtimeConfig, meta, i), index: i, lang: runtimeConfig.targetLanguage, file: meta?.fileName });
-    }
+    if (translatedLines[i] === undefined) ctx.fail(i);
   }
-
-  // Every slot is filled now (soft-fill above), so the run is complete — pin
-  // progress to 100% like the line-by-line path does. Without this, a run
-  // with any soft-failed line ends below 100% and the completion modal's
-  // DONE state (gated on percent >= 100) would never show.
   updateProgress(contentLines.length, contentLines.length);
-
-  return { lines: translatedLines, failures: failedLinesList };
 };
 
-// ─── Batch entry (was the hook's translateBatch) ────────────────────────────
+async function translateByLine({ contentLines, config, cacheSuffix, ctx, documentType, fullText, meta }: TranslationJob, taggedSubtitle: boolean) {
+  const { cache, run } = ctx;
+  const valuePolicy = config.independent ? meta?.valuePolicy : undefined;
+  if (taggedSubtitle) cacheSuffix += "_subtitleLineV1";
+  if (config.independent) cacheSuffix += "_independentValueV1";
+  if (valuePolicy?.cacheScope) cacheSuffix += "_" + valuePolicy.cacheScope;
+
+  const total = contentLines.length;
+  const step = Math.max(1, Math.floor(total / 100));
+  let completed = 0;
+  const advance = () => {
+    if (++completed % step === 0) ctx.onProgress?.(completed, total);
+  };
+  ctx.onProgress?.(0.5, total);
+  const isLlm = LLM_MODELS.includes(config.translationMethod);
+  const reuse = !!cache && (isLlm || config.translationMethod === "qwenMt") && !valuePolicy && ctx.getGlossaryTerms(config.targetLanguage).length > 0;
+  const { results, pending } = await planLines(contentLines, meta?.completedLines, cache, cacheSuffix, reuse);
+  const publish = (index: number, text: string) => ctx.publish(index,
+    documentType === "markdown" && isLlm ? restoreMarkdownWhitespace(contentLines[index], text) : text);
+  for (let i = 0; i < total; i++) {
+    const text = results[i];
+    if (text === undefined) continue;
+    if (ctx.shouldStop()) throw new Error("Translation aborted");
+    publish(i, text);
+    advance();
+  }
+
+  // Share successes within this run. A failed sibling must get its own retry.
+  await schedule({
+    signal: run.signal,
+    count: pending.length,
+    concurrency: positiveInt(config.batchSize, DEFAULT_BATCH_SIZE),
+    delayMs: config.delayTime || 200,
+  }, async i => {
+    const task = pending[i];
+    const { index, raw } = task;
+    const line = contentLines[index];
+    let cached = !!raw && (!taggedSubtitle || !!extractStandaloneSubtitleLine(raw, getStandaloneSubtitleIndex(line)));
+    try {
+      const previous = task.shared?.request;
+      let translated = previous ? await previous.catch(() => undefined) : undefined;
+      if (translated !== undefined) cached = true;
+      else {
+        const request = translateSingleWithGlossary(line, cacheSuffix, config, ctx, task, fullText, taggedSubtitle, valuePolicy);
+        if (task.shared && !valuePolicy) task.shared.request = request;
+        translated = await request;
+      }
+      publish(index, translated);
+    } catch (error) {
+      ctx.noteError(error);
+      ctx.fail(index);
+    }
+    advance();
+    if (cached) return "cached";
+  });
+  ctx.onProgress?.(total, total);
+}
+
+async function translateChunks({ contentLines, config, cacheSuffix, ctx, fullText, meta }: TranslationJob) {
+  const { cache, run: { signal } } = ctx;
+  const delimiter = config.translationMethod === "deeplx" ? "<>" : "\n";
+  const sourceIndices: number[] = [];
+  const inputs: string[] = [];
+  for (let i = 0; i < contentLines.length; i++) {
+    const line = contentLines[i];
+    const completed = meta?.completedLines?.[i];
+    if (completed !== undefined || !line.trim()) {
+      ctx.lines[i] = completed ?? line;
+      continue;
+    }
+    // Embedded delimiters must never shift subsequent slots. Keep the
+    // original source for preview, failure reporting and soft fills.
+    const flat = line.replace(/\r?\n/g, " ");
+    inputs.push(delimiter === "<>" ? flat.replace(/<>/g, "< >") : flat);
+    sourceIndices.push(i);
+  }
+  if (!inputs.length) return;
+  const chunks = splitTextIntoChunks(inputs.join(delimiter), config.chunkSize || 5000, delimiter);
+  const delayMs = config.delayTime || 200;
+  let offset = 0;
+  // Chunks and their recovery requests must remain serial.
+  await schedule({ signal, count: chunks.length, delayMs }, async i => {
+    const chunk = chunks[i];
+    const sources = chunk.split(delimiter);
+    const count = sources.length;
+    const key = cache && generateCacheKey(chunk, cacheSuffix);
+    const split = (text: string) => {
+      const rows = (delimiter === "<>" ? text.replaceAll("<>", "\n") : text).split("\n");
+      while (rows.length > count && rows.at(-1) === "") rows.pop();
+      return rows;
+    };
+    const complete = (rows: string[]) => rows.length === count && rows.every(row => row.trim());
+    let rows: string[];
+    let cached = false;
+    try {
+      const hit = cache && key ? await cache.get(key) : null;
+      checkRun(signal);
+      rows = hit ? split(hit) : [];
+      if (complete(rows)) cached = true;
+      else {
+        if (cache && key && hit) await cache.delete(key);
+        const response = await translateSingle(chunk, cacheSuffix, { ...config, useCache: false }, ctx, fullText);
+        rows = split(response || "");
+        if (cache && key && complete(rows)) void cache.set(key, response);
+      }
+    } catch (error) {
+      // Transport retries are exhausted. Do not multiply an outage into
+      // a separate request for each row.
+      ctx.noteError(error);
+      rows = new Array<string>(count);
+    }
+    if (rows.length !== count) {
+      ctx.noteError(new Error(`translation line count mismatch in chunk ${i + 1}: sent ${count} lines, got ${rows.length} — the service merged or split lines; retrying this chunk line by line.`));
+      rows = new Array<string>(count);
+      await schedule({ signal, count, delayMs }, async j => {
+        const source = sources[j];
+        try {
+          const one = await translateSingle(source, cacheSuffix, config, ctx, fullText);
+          if (one?.trim()) rows[j] = one.replace(/\r?\n/g, " ");
+          else if (one && cache) await cache.delete(generateCacheKey(source, cacheSuffix));
+        } catch (error) {
+          ctx.noteError(error);
+        }
+      });
+    }
+    for (let j = 0; j < count; j++) {
+      const index = sourceIndices[offset + j];
+      if (rows[j]?.trim()) ctx.publish(index, applyGlossary(ctx, rows[j], config.targetLanguage));
+      else ctx.fail(index);
+    }
+    offset += count;
+    ctx.onProgress?.(offset, inputs.length);
+    if (cached) return "cached";
+  });
+}
+
+// ─── Batch entry ────────────────────────────────────────────────────────────
 
 /**
  * Translate a document's lines end-to-end: context-aware LLM batching, or
@@ -1361,12 +1369,7 @@ export const translateLines = async (
       });
     }
   }
-  // meta.collectSoftFilled 的填充【只在这里】。内层有五个 return 点,指望每个都
-  // 记得填就是迟早漏一个;而这个字段漏填的后果是调用方拿到空 Set → 把软填槽位
-  // 当成译好的 → removeChars 去删未翻译的原文。
-  // (此前这个字段只有 React 侧的 translateBatch 包装层在填,类型注释却写着
-  //  "引擎把下标写进去" —— 直接坐在 translateLines 上的 CLI handler 照着类型用
-  //  就会拿到空 Set。接口不能撒谎。)
+  // Both CLI and web consume the same soft-fill positions.
   if (meta?.collectSoftFilled) {
     for (const f of outcome.failures) if (f.index !== undefined) meta.collectSoftFilled.add(f.index);
   }
@@ -1381,20 +1384,19 @@ const runTranslateLines = async (
   meta?: TranslateBatchMeta,
   onServiceUsage?: (usedService: boolean) => void,
 ): Promise<PipelineOutcome> => {
-  const state = { lastError: undefined as unknown, rateLimited: deps.rateLimitedEarlier ?? false };
-  const failures: FailedLine[] = [];
+  const outcome: PipelineOutcome = {
+    lines: new Array<string>(contentLines.length),
+    failures: [],
+    lastError: undefined,
+    rateLimited: deps.rateLimitedEarlier ?? false,
+  };
+  if (!contentLines.length) return outcome;
 
-  if (!contentLines.length) return { lines: [], failures, lastError: state.lastError, rateLimited: state.rateLimited };
-
-  // This run's abort controller — chained from the external signal; auth
-  // errors trip it internally (see translateSingle). Captured per call so
-  // queued p-limit tasks from a dead run can't resurrect under a successor
-  // run's controller (ghost-task hole).
   const runController = new AbortController();
   const unchain = chainSignal(runController, deps.signal);
 
   const ctx: RunCtx = {
-    cache: deps.cache,
+    cache: config.useCache === false ? undefined : deps.cache,
     translate: resolveTranslate(deps, onServiceUsage),
     run: runController,
     // 本轮会话 id：**在这里生成一次**，本轮所有请求共用（见 types.ts 里 sessionId 的注释）。
@@ -1405,22 +1407,28 @@ const runTranslateLines = async (
     shouldStop: deps.shouldStop ?? (() => false),
     onProgress: deps.onProgress,
     onRateLimit: deps.onRateLimit,
-    // 实时流的【唯一接缝】—— 两件横切的事都在这里做一遍,不在四个发射点各写
-    // 一遍(发射点还会增加:现在是行路径 / 上下文批 / 上下文缓存补发 / chunk
-    // 块,漏一个的症状都只在特定文件上才看得见):
-    //   ① 空行不上屏 —— 它们是原样穿过的占位,发出去就是一排空行夹在译文里。
-    //   ② 补上物理行号 —— 发射点手里只有批内下标;`meta.lineNumbers` 只有这
-    //      一层有。缺了它面板就只能打序数,和失败面板的行号对不上(见
-    //      LineTranslatedEvent 的注释)。
-    emitLine: meta?.onLineTranslated ? (event) => void (isBlankLine(event.original) || meta.onLineTranslated!({ ...event, line: event.line ?? failureLine(config, meta, event.index) })) : undefined,
+    lines: outcome.lines,
+    publish(index, translation) {
+      checkRun(runController.signal);
+      outcome.lines[index] = translation;
+      const original = contentLines[index];
+      if (meta?.onLineTranslated && !isBlankLine(original)) {
+        meta.onLineTranslated({ index, original, translation, line: failureLine(config, meta, index) });
+      }
+    },
+    fail(index) {
+      const text = contentLines[index];
+      outcome.lines[index] = text;
+      if (text.trim()) outcome.failures.push({ text, line: failureLine(config, meta, index), index, lang: config.targetLanguage, file: meta?.fileName });
+    },
     getGlossaryTerms: deps.getGlossaryTerms ?? (() => []),
-    noteError: (error) => {
-      state.lastError = error;
+    noteError(error) {
+      if (isAuthError(error)) throw error;
+      checkRun(runController.signal);
+      outcome.lastError = error;
     },
-    noteRateLimited: () => {
-      state.rateLimited = true;
-    },
-    wasRateLimited: () => state.rateLimited,
+    noteRateLimited() { outcome.rateLimited = true; },
+    wasRateLimited: () => outcome.rateLimited,
   };
 
   // Effective prompts: empty/whitespace input falls back to defaults — same
@@ -1434,12 +1442,6 @@ const runTranslateLines = async (
   // Cache lookups and service calls use the same effective input-bearing template.
   const userPrompt = isLlm ? ensurePromptInput(baseUserPrompt, Boolean(isLlmSubtitle || contextBatch)) : baseUserPrompt;
   const runtimeConfig: PipelineRuntimeConfig = { ...config, systemPrompt, userPrompt };
-
-  // floor:同 batchConcurrency —— p-limit 对非整数并发直接抛 TypeError。
-  const concurrency = positiveInt(config.batchSize, DEFAULT_BATCH_SIZE);
-  const baseDelay = config.delayTime || 200;
-  const limit = pLimit(concurrency);
-  const cache = runtimeConfig.useCache !== false ? deps.cache : undefined;
 
   try {
     // ${fullText} explicitly opts into the complete document. The context
@@ -1459,322 +1461,15 @@ const runTranslateLines = async (
       // keeps the key deterministic while the wire prompt varies per line.
       glossaryTerms: ctx.getGlossaryTerms(config.targetLanguage),
     });
-    // Context-aware translation with LLM. Glossary is applied per-line inside
-    // translateWithContext (success-only), so no blanket pass here.
-    // ⚠ independent 一票否决:上下文批把多个单元拼进一个 marker 请求,对
-    // 「必须逐单元往返」的调用方(JSON 值)是静默数据损坏。这条判据【必须】
-    // 排在 documentType 之前的位置生效 —— 它比下面的 chunkSize 分支早,
-    // 所以只剥 chunkSize 压不住它(见 PipelineRuntimeConfig.independent)。
-    if (contextBatch) {
-      const result = await translateWithContext(contentLines, runtimeConfig, cacheSuffix, ctx, documentType, fullText, meta);
-      failures.push(...result.failures);
-      return { lines: result.lines, failures, lastError: state.lastError, rateLimited: state.rateLimited };
-    }
-
+    const job = { contentLines, config: runtimeConfig, cacheSuffix, ctx, documentType, fullText, meta };
     const legacyGtx = config.translationMethod === "gtxFreeAPI" && isGtxLegacyEndpoint(config.url);
-    if (taggedSubtitle || config.chunkSize === undefined || legacyGtx) {
-      // Line-by-line concurrent translation. Soft-fail mirrors LLM context
-      // mode (translateWithContext above): a single line's failure fills the
-      // slot with the original text and tracks it for the TranslateFailurePanel,
-      // letting peers finish. Auth errors (and post-abort cascades) still
-      // propagate so Promise.all rejects and the caller's catch can route.
-      const translatedLines = new Array(contentLines.length);
-      const valuePolicy = config.independent ? meta?.valuePolicy : undefined;
-      let lineCacheSuffix = cacheSuffix;
-      if (taggedSubtitle) lineCacheSuffix += "_subtitleLineV1";
-      if (config.independent) lineCacheSuffix += "_independentValueV1";
-      if (valuePolicy?.cacheScope) lineCacheSuffix += "_" + valuePolicy.cacheScope;
-      let completedCount = 0;
-
-      const progressStep = Math.max(1, Math.floor(contentLines.length / 100));
-      ctx.onProgress?.(0.5, contentLines.length);
-
-      // Batched cache probe (ONE transaction) → indices that will hit cache.
-      // baseDelay (default 200ms) exists to rate-limit REAL API calls; a cache
-      // hit makes none, so throttling it just made a fully-cached re-run crawl
-      // (耗时量级 = baseDelay × 行数 / 并发)。Used
-      // only to SKIP the delay below; the translate path is unchanged (the
-      // per-line cache check inside translateSingleWithGlossary still runs).
-      const cacheHitIndices = new Set<number>();
-      if (cache) {
-        const hits = await cache.getMany(contentLines.map((line) => generateCacheKey(line, lineCacheSuffix)));
-        // truthy 而非 `!= null` —— 与 translateCore / prefillFromLineCache 的
-        // 命中判据【必须一致】(它们都把空串当未命中并真去翻译)。判成命中的话,
-        // 这些行会跳过 abortableSleep(baseDelay) 却仍然发出真实请求:整批以满
-        // batchSize 并发、零间隔打向那个本来要限速的端点,换来一波 429。
-        for (let i = 0; i < contentLines.length; i++) {
-          const hit = hits[i];
-          if (hit && (!taggedSubtitle || extractStandaloneSubtitleLine(hit, getStandaloneSubtitleIndex(contentLines[i])))) cacheHitIndices.add(i);
-        }
-      }
-
-      const promises = contentLines.map((line, index) =>
-        limit(async () => {
-          // Run-scoped liveness check — see the runController note above.
-          // 必须 throw 级联标记而非裸 return:静默 return 会留下数组空洞,而
-          // Promise.all 照样 resolve(排队任务在 abort 后才启动时没有任何任务
-          // reject)—— 稀疏数组流回工具层,generateSubtitle 把空洞拼成字面
-          // "undefined" 写进自动下载的文件。throw 让 Promise.all reject,
-          // 工具层 isCascadedAbort 静默跳过装配/下载。
-          if (runController.signal.aborted) throw new Error("Translation aborted");
-          try {
-            // Glossary on success only; the catch below soft-fills the raw source.
-            const completed = meta?.completedLines?.[index];
-            const translated = completed ?? await translateSingleWithGlossary(line, lineCacheSuffix, runtimeConfig, ctx, fullText, taggedSubtitle, valuePolicy);
-            const final = documentType === "markdown" && isLlm ? restoreMarkdownWhitespace(line, translated) : translated;
-            translatedLines[index] = final;
-            ctx.emitLine?.({ index, original: line, translation: final });
-          } catch (error) {
-            // Auth error already tripped THIS run's controller inside translateSingle.
-            // It must propagate raw so Promise.all kills the batch and the caller's
-            // catch surfaces the real reason.
-            if (isAuthError(error)) throw error;
-            // run 已中止(auth 级联 / unmount abort):在飞请求死于裸
-            // AbortError —— 原样上抛会被工具层按 isAbortError 当"超时"
-            // 弹红 toast(卸载场景还弹在用户切去的页面上)。统一改抛级联标记,
-            // isCascadedAbort → 工具层静默;peers 的 "Translation aborted" 本就
-            // 是这个形态。
-            if (runController.signal.aborted) throw new Error("Translation aborted");
-            // Otherwise (network blip, 5xx, 4xx like a 422 thinking-param reject,
-            // etc., after pRetry exhausted): soft-fail this line, keep peers running.
-            ctx.noteError(error);
-            translatedLines[index] = line;
-            // line = real 1-based source position via meta.lineNumbers (ordinal
-            // fallback for full-line callers); targetLanguage tags the target.
-            if (line && line.trim()) failures.push({ text: line, line: failureLine(config, meta, index), index, lang: config.targetLanguage, file: meta?.fileName });
-          }
-          completedCount++;
-          if (completedCount % progressStep === 0 || completedCount === contentLines.length) {
-            ctx.onProgress?.(completedCount, contentLines.length);
-          }
-          // Skip the inter-line throttle for cache hits — they issued no API
-          // request, so there's nothing to rate-limit (see cacheHitIndices).
-          if (baseDelay > 0 && completedCount < contentLines.length && meta?.completedLines?.[index] === undefined && !cacheHitIndices.has(index)) {
-            await abortableSleep(baseDelay, runController.signal);
-          }
-        }),
-      );
-
-      await Promise.all(promises);
-      ctx.onProgress?.(contentLines.length, contentLines.length);
-
-      return { lines: translatedLines, failures, lastError: state.lastError, rateLimited: state.rateLimited };
-    }
-
-    // Chunk-based translation (DeepL / DeepLX / Azure).
-    // 空行不进 wire text —— 只翻非空行,空行按原索引回穿。⚠ 别把空行映射成
-    // 分隔符:那会双写分隔符,split 多出一格,每个空行后的译文整体下移一格
-    // (ASS 纯标签 cue / md raw 模式的静默 off-by-one)。
-    const delimiter = config.translationMethod === "deeplx" ? "<>" : "\n";
-    const sourceIdx: number[] = [];
-    const nonBlankLines: string[] = [];
-    for (let i = 0; i < contentLines.length; i++) {
-      if (meta?.completedLines?.[i] === undefined && contentLines[i]?.trim()) {
-        sourceIdx.push(i);
-        // 内嵌换行扁平化为空格:chunk 路径按行 join/split 对齐 —— 一行变多行会让
-        // 其后所有译文逐行错位。MT 路径丢失换行排版是可接受降级,错位不是。
-        // (ASS 的 \N 已改走 ###n### 占位符,不再靠这里兜底;见 prepareAssForTranslation。)
-        const flat = contentLines[i].replace(/\r?\n/g, " ");
-        // deeplx 用 "<>" 作分隔符 —— 源文本里若含字面 "<>"(SQL/Pascal 不等号、
-        // Java/C# 菱形 `List<>`),会被当成额外分隔符,split 后槽位多出一格,
-        // 其后所有行错位、末行丢失。拆成 "< >" 中和掉(同换行扁平化的降级取舍)。
-        nonBlankLines.push(delimiter === "<>" ? flat.replace(/<>/g, "< >") : flat);
-      }
-    }
-    const out = contentLines.map((line, i) => meta?.completedLines?.[i] ?? line);
-    if (nonBlankLines.length === 0) return { lines: out, failures, lastError: state.lastError, rateLimited: state.rateLimited };
-
-    const text = nonBlankLines.join(delimiter);
-    const chunkSize = config.chunkSize || 5000;
-    const chunks = splitTextIntoChunks(text, chunkSize, delimiter);
-    const translatedChunks: string[] = [];
-
-    // 进度按【行】累计上报,不按块:块数对用户无意义(30 行字幕 1 块会显示
-    // "1 / 1"),且 projection 弹窗把 current/total 渲染为 "CUE x / y"。
-    const totalChunkLines = nonBlankLines.length;
-    let chunkLinesDone = 0;
-    // Soft-fail — auth errors and post-abort cascades propagate (kill the run);
-    // everything else degrades locally instead of throwing away the whole file.
-    // Without this, one chunk exhausting retries threw away every chunk that
-    // had already succeeded (all-or-nothing for the DEFAULT free service).
-    //
-    // ⚠ 两类故障的降级【粒度不同】(处置为何相反见下面两处分支注释):
-    //   · 请求失败(catch)      → 整块保留原文,该块每一行都进 failedK
-    //   · 行数不符(mismatch)   → 逐行营救,只有营救仍失败的【单行】进 failedK
-    // 所以 failedK 装的是「失败的行」,不是「失败的块」——别再按块去理解它。
-    //
-    // Real source line numbers ARE recoverable: sourceIdx[k] maps each non-blank
-    // wire line k back to its contentLines index. Materialized from failedK AFTER
-    // the loop (below) so the modal shows the pristine source text + true line
-    // number — same as the LLM/line paths — instead of the newline-flattened
-    // wire text.
-    const failedChunkLines: FailedLine[] = [];
-    // 软填(保留原文)的行号集合 —— 术语表 leak-through 只能套在【成功译文】
-    // 上:对软填的源文套术语表会产出 "斯派克, hi" 式半本地化混合体,这正是
-    // context/line 路径注释里明令禁止、失败面板又声称"保留了原文"的腐败输出。
-    const failedK = new Set<number>();
-    let chunkStartK = 0;
-
-    for (let i = 0; i < chunks.length; i++) {
-      const chunk = chunks[i];
-      const chunkLineCount = chunk.split(delimiter).length;
-      const chunkKey = cache ? generateCacheKey(chunk, cacheSuffix) : undefined;
-      const splitResponse = (value: string): string[] => {
-        const rows = (delimiter === "<>" ? value.replace(/<>/g, "\n") : value).split("\n");
-        while (rows.length > chunkLineCount && rows.at(-1) === "") rows.pop();
-        return rows;
-      };
-      let produced: string[];
-      try {
-        const cached = chunkKey && cache ? await cache.get(chunkKey) : null;
-        runController.signal.throwIfAborted();
-        const cachedRows = cached ? splitResponse(cached) : [];
-        if (cachedRows.length === chunkLineCount && cachedRows.every((row) => row.trim())) {
-          produced = cachedRows;
-        } else {
-          if (cached && chunkKey && cache) await cache.delete(chunkKey);
-          // Validate the whole chunk before caching it, including every required row.
-          const translated = await translateSingle(chunk, cacheSuffix, { ...runtimeConfig, useCache: false }, ctx, fullText);
-          produced = splitResponse(translated || "");
-          if (chunkKey && cache && produced.length === chunkLineCount && produced.every((row) => row.trim())) {
-            void cache.set(chunkKey, translated);
-          }
-        }
-      } catch (error) {
-        if (isAuthError(error)) throw error;
-        // 同 line 路径:run 已中止时把裸 AbortError 规范成级联标记,
-        // 工具层静默而不是误报"超时"。
-        if (runController.signal.aborted) throw new Error("Translation aborted");
-        ctx.noteError(error);
-        // 软填原文,【不】逐行营救 —— 与下面 mismatch 分支的处置刻意相反,别统一:
-        // 走到这里意味着 pRetry 已烧完整个重试预算(含退避与 429 冷却),服务当前
-        // 就是不可用;逐行轰回去只是把一次失败放大成几十次注定失败。mismatch 那边
-        // 恰好相反:请求【成功】了,服务健康,只是响应并/拆了行 —— 逐行重发大概率
-        // 成功。传输层故障不营救,内容层故障才营救。
-        // deeplx 的源块含 "<>" 分隔符,同样要还原成 \n 保持行对齐。
-        produced = chunk.split(delimiter);
-        for (let k = chunkStartK; k < chunkStartK + chunkLineCount; k++) failedK.add(k);
-      }
-      // A matching count with a blank slot is still incomplete. Preserve the
-      // healthy rows in this run and let a later retry request the chunk again.
-      let processed: string;
-      if (produced.length !== chunkLineCount) {
-        ctx.noteError(new Error(`translation line count mismatch in chunk ${i + 1}: sent ${chunkLineCount} lines, got ${produced.length} — the service merged or split lines; retrying this chunk line by line.`));
-        const chunkSourceLines = chunks[i].split(delimiter);
-        const rescued: string[] = new Array(chunkLineCount);
-        for (let j = 0; j < chunkLineCount; j++) {
-          if (runController.signal.aborted) throw new Error("Translation aborted");
-          const srcLine = chunkSourceLines[j];
-          try {
-            const one = await translateSingle(srcLine, cacheSuffix, runtimeConfig, ctx, fullText);
-            // 空串按失败处理(与「空串译文记失败」的既有约定一致);
-            // 换行替换成空格:本流是 join("\n") 的,单行译文里混进一个换行会把
-            // 【这一块其后每一行】整体下移 —— 正是这里要修的那种损坏。
-            if (one && one.trim()) {
-              rescued[j] = one.replace(/\r?\n/g, " ");
-            } else {
-              if (one && cache) await cache.delete(generateCacheKey(srcLine, cacheSuffix));
-              rescued[j] = srcLine;
-              failedK.add(chunkStartK + j);
-            }
-          } catch (err) {
-            if (isAuthError(err)) throw err;
-            if (runController.signal.aborted) throw new Error("Translation aborted");
-            ctx.noteError(err);
-            rescued[j] = srcLine;
-            failedK.add(chunkStartK + j);
-          }
-          if (j < chunkLineCount - 1) await abortableSleep(config.delayTime || 200, runController.signal);
-        }
-        processed = rescued.join("\n");
-      } else {
-        // ⚠ 削掉的尾部空行【必须写回 processed】。上一版只削了本地副本 produced,
-        // 推进 translatedChunks 的仍是原串 —— 于是服务多给的那个换行被判为"对齐"
-        // 却仍留在文本里,后面 join("\n").split("\n") 重组时把【其后每一块】整体
-        // 下移一行:某一行被抹空、下一行拿到上一行的译文、最后一行的译文丢失,
-        // 而且 failures 是空的、进度绿色 100%。
-        // 也就是说那个 while 削行不仅没帮上忙,还把本来会被检出的错位变成了静默
-        // 损坏 —— 不削的话行数不符会命中上面的分支,走逐行营救。
-        processed = produced.join("\n");
-      }
-      // 实时流:本块定稿后【在这里】一次性发射 —— 三条分支(行数正好 / 请求
-      // 失败 / 逐行营救)出来时 processed 的行数都已等于 chunkLineCount,这是
-      // 唯一同时覆盖它们的收口点。上一版把发射写在营救分支【里】,于是 chunk
-      // 路径的默认服务(gtxFreeAPI)跑正常的一轮时一行都不出:只有服务并/拆
-      // 了行、触发营救,面板才会有内容。
-      // failedK 的槽位跳过 —— 它们装的是保留下来的原文,不是译文。
-      // ⚠ 换回 contentLines 空间(sourceIdx[k]),且 original 取【原始】
-      // contentLines[i] 而非 chunkSourceLines[j]:后者是进 wire 前压过的
-      // (换行→空格、deeplx 的 "<>"→"< >"),拿它上屏等于把降级后的形态当原文
-      // 展示给用户。
-      // ⚠ 发射前必须过 applyGlossary,判据必须和下面重组时的 `unusable` 一致 ——
-      // 这两件事都在【本循环之后】才对输出做,发射点在循环【之内】,漏掉哪个
-      // 面板就和最终文件对不上:
-      //   · 不过 applyGlossary → 配了术语表时面板显示未强制术语的译文,用户看
-      //     着「Spike」下载下来却是「斯派克」(chunk 是默认服务 gtxFreeAPI 的路)
-      //   · 只跳 failedK → 服务把某槽吐成空串时,它在这里还没进 failedK(要等
-      //     下面 `unusable` 才判),于是被当成功行发出去,面板渲染成「原文 +
-      //     空白译文」,像渲染坏了,而同一行随后被记为失败
-      if (ctx.emitLine) {
-        const finalLines = processed.split("\n");
-        for (let j = 0; j < chunkLineCount; j++) {
-          const k = chunkStartK + j;
-          const translated = finalLines[j];
-          if (failedK.has(k) || translated === undefined || translated.trim() === "") continue;
-          const i = sourceIdx[k];
-          ctx.emitLine({ index: i, original: contentLines[i], translation: applyGlossary(ctx, translated, config.targetLanguage) });
-        }
-      }
-      translatedChunks.push(processed);
-      chunkStartK += chunkLineCount;
-      chunkLinesDone += chunkLineCount;
-      ctx.onProgress?.(chunkLinesDone, totalChunkLines);
-      if (i < chunks.length - 1) await abortableSleep(config.delayTime || 200, runController.signal);
-    }
-
-    // Materialize failures from failedK → pristine source line + real line number
-    // (meta.lineNumbers maps the contentLines index to the physical source line
-    // when the caller's array is filtered/derived). failedK is ascending (insertion
-    // order); the panel re-sorts by (file, lang, line) anyway. Every k indexes a
-    // non-blank line by construction, so no blank ever shows up in the panel.
-    for (const k of failedK) {
-      const i = sourceIdx[k];
-      failedChunkLines.push({ text: contentLines[i], line: failureLine(config, meta, i), index: i, lang: config.targetLanguage, file: meta?.fileName });
-    }
-    failures.push(...failedChunkLines);
-
-    // 循环出来时每一块的行数都【已经】等于它发出去的行数 —— 三条路各自保证:
-    // 行数正好(原样收下)、请求失败(整块换成源文)、行数不符(逐行营救,
-    // rescued 数组长度就是 chunkLineCount)。所以 join 之后的总行数必然对齐
-    // sourceIdx,不需要(也不该)再做整份级判定。
-    const translatedNonBlank = translatedChunks.join("\n").split("\n");
-
-    // Reassemble: translation k lands at its original index; blank source
-    // lines pass through verbatim.
-    // Glossary leak-through net (whole-text MT has no in-model glossary
-    // channel) applies to SUCCESSFUL translations only — every slot in failedK
-    // (a failed chunk's lines, or a single line that even the per-line rescue
-    // couldn't translate) plus unmatched slots keep the raw source untouched,
-    // same convention as the context/line paths. No-op when no term matches
-    // this target language.
-    for (let k = 0; k < sourceIdx.length; k++) {
-      const translated = translatedNonBlank[k];
-      // 空串也算不可用。行数对得上、但某个槽位回来是空的(整段 MT 把纯标点/
-      // emoji 行吞掉是常见形态),此前 `=== undefined` 判不到:空串被原样写进
-      // 输出且【不记失败】。字幕侧碰巧被 assembleSubtitleOutput 的空译文回退
-      // 兜住,Markdown 没有这层网 —— 那一段散文就从导出的 .md 里静默消失,
-      // 而进度条是绿色 100%。空源行不会走到这里(sourceIdx 只收非空行)。
-      const unusable = failedK.has(k) || translated === undefined || translated.trim() === "";
-      out[sourceIdx[k]] = unusable ? contentLines[sourceIdx[k]] : applyGlossary(ctx, translated, config.targetLanguage);
-      // 兜底:上面的按块对齐理应让 undefined 不再出现,真出现了也必须记一条
-      // 失败 —— 静默保留原文正是这里要防的失败形态。failedK 的行已记过。
-      if (unusable && !failedK.has(k)) {
-        const i = sourceIdx[k];
-        failures.push({ text: contentLines[i], line: failureLine(config, meta, i), index: i, lang: config.targetLanguage, file: meta?.fileName });
-      }
-    }
-    return { lines: out, failures, lastError: state.lastError, rateLimited: state.rateLimited };
+    if (contextBatch) await translateWithContext(job);
+    else if (config.independent || taggedSubtitle || config.chunkSize === undefined || legacyGtx) await translateByLine(job, taggedSubtitle);
+    else await translateChunks(job);
+    checkRun(runController.signal);
+    return outcome;
   } catch (error) {
+    runController.abort(error);
     console.error(`Error translating content: ${formatErrorWithCause(error)}`, error);
     throw error;
   } finally {

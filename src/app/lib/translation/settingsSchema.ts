@@ -157,7 +157,7 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
 
   // per-provider 的数值同样要查界 —— 它们和全局字段一样会原样进 PipelineRuntimeConfig。
   // 不查界的后果是手改坏的设置文件直接放大成事故:
-  // contextBatchSize: 1000 会直接 pLimit(1000) 打出一千个并发请求,把 key 顶成
+  // contextBatchSize: 1000 允许同时发出一千个请求,把 key 顶成
   // 硬限流甚至封禁;delayTime: 1e9 让 abortableSleep 每行睡十一天,用户读到的是
   // 永久卡死。
   //
@@ -173,7 +173,7 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
     chunkSize: [1, Infinity],
     delayTime: [1, Infinity],
   };
-  // 整数字段:小数会让 p-limit 直接抛 TypeError(见 pipeline 的 pLimit 注释)。
+  // 调度并发数、窗口和分块大小等计数字段只接受整数。
   const CONFIG_INTEGER_FIELDS = new Set(["maxTokens", "contextWindow", "contextBatchSize", "batchSize", "chunkSize", "delayTime"]);
   const sanitizeProviderConfig = (cfg: unknown): void => {
     if (typeof cfg !== "object" || cfg === null) return;
@@ -204,7 +204,7 @@ export const sanitizeSettings = (settings: TranslationSettings): TranslationSett
       if (v === undefined) continue;
       // 非 number 一律【丢字段】而不是放行。放行的话
       // `contextBatchSize: "1000"`(字符串,手改或第三方设置文件)就绕过了本模块
-      // 存在的全部意义:下游 Number("1000") 照样算出 1000 并 pLimit(1000) ——
+      // 存在的全部意义:下游 Number("1000") 照样算出 1000 并允许一千并发 ——
       // 正是上面说的那类「一千个并发把 key 顶成硬限流甚至封禁」。
       // `chunkSize: "abc"` 更阴:truthy 字符串保留,NaN 比较恒假 → 整份文档
       // 当作一个 chunk 发出,撞上下文长度上限。
