@@ -243,6 +243,7 @@ body {
 
 .nav-brand-mark {
   display: inline-flex;
+  color: #fff;
 }
 
 .nav-actions {

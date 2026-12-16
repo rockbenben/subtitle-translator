@@ -118,7 +118,6 @@ export function Navigation({ standaloneTool }: { standaloneTool?: ToolKey }) {
                   height: 24,
                   borderRadius: 6,
                   background: "var(--accent)",
-                  color: "#ffffff",
                   alignItems: "center",
                   justifyContent: "center",
                   flexShrink: 0,
