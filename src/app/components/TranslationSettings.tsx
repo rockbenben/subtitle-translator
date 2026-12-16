@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   App,
   AutoComplete,
@@ -79,6 +79,7 @@ interface ServiceSettingsFormProps {
 }
 
 const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) => {
+  const privacyId = useId();
   const tCommon = useTranslations("common");
   const tTranslation = useTranslations("translation");
   const t = useTranslations("TranslationSettings");
@@ -459,7 +460,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   extra={
                     <span style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
                       <LockOutlined aria-hidden style={{ marginTop: "0.25em", flexShrink: 0 }} />
-                      <span>{tTranslation("apiKeyPrivacy")}</span>
+                      <span id={privacyId}>{tTranslation("apiKeyPrivacy")}</span>
                     </span>
                   }>
                   <Input.Password
@@ -468,6 +469,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                     value={config.apiKey as string | undefined}
                     onChange={(e) => handleConfigChange(service, "apiKey", e.target.value)}
                     aria-label={apiKeyLabel}
+                    aria-describedby={privacyId}
                   />
                 </Form.Item>
               )}
@@ -776,6 +778,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 };
 
 const TranslationSettings = () => {
+  const plansHelpId = useId();
   const t = useTranslations("TranslationSettings");
   const tCommon = useTranslations("common");
   const { message } = App.useApp();
@@ -855,10 +858,10 @@ const TranslationSettings = () => {
       <summary>{showHiddenProviders ? t("showCodingPlans") : tCommon("advancedSettings")}</summary>
       <Flex vertical gap={6}>
         <Flex component="label" className="cursor-pointer" align="center" gap="small">
-          <Switch size="small" checked={showHiddenProviders} onChange={setShowHiddenProviders} aria-label={t("showCodingPlans")} />
+          <Switch size="small" checked={showHiddenProviders} onChange={setShowHiddenProviders} aria-label={t("showCodingPlans")} aria-describedby={plansHelpId} />
           <span>{t("showCodingPlans")}</span>
         </Flex>
-        <Text type="secondary">{t("showCodingPlansHelp")}</Text>
+        <Text type="secondary" id={plansHelpId}>{t("showCodingPlansHelp")}</Text>
       </Flex>
     </details>
   );

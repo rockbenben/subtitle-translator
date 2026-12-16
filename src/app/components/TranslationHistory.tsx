@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { Button, Tooltip } from "antd";
+import { Button, Tooltip, theme } from "antd";
 import { HistoryOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import {
@@ -17,6 +17,7 @@ const TranslationHistoryDrawer = dynamic(() => import("./TranslationHistoryDrawe
 
 export default function TranslationHistory({ tool, disabled = false }: { tool: TranslationHistoryTool; disabled?: boolean }) {
   const t = useTranslations("translation");
+  const { token } = theme.useToken();
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
 
@@ -58,7 +59,7 @@ export default function TranslationHistory({ tool, disabled = false }: { tool: T
                 width: 6,
                 height: 6,
                 borderRadius: "9999px",
-                background: "var(--ant-color-warning, #b45309)",
+                background: token.colorWarning,
                 pointerEvents: "none",
               }}
             />
