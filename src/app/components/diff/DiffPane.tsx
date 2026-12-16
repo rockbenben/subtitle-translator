@@ -5,6 +5,9 @@ import { ColumnHeightOutlined } from "@ant-design/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import styles from "./diffPane.module.css";
 import type { DiffResult, DiffRow, InlineSpan } from "./diffEngine";
+import { rowToRedlineSegments } from "./redline";
+
+export type DiffViewMode = "split" | "unified" | "redline";
 
 interface DisplayItem { kind: "row" | "fold"; row?: DiffRow; index?: number; foldCount?: number; foldKey?: number; }
 
@@ -107,6 +110,38 @@ function unifiedLines(row: DiffRow, active: boolean): React.ReactNode {
   return line("s", "same", row.aLine, row.bLine, row.aText, undefined, "a", !!row.first);
 }
 
+/** Word-style redline view: single flowing document with inline <del> and <ins>. */
+function redlineRow(row: DiffRow, active: boolean, ignoreCase: boolean): React.ReactNode {
+  const segs = rowToRedlineSegments(row, ignoreCase);
+  const hasText = segs.some((s) => s.text !== "");
+
+  let cls = styles.rrow;
+  if (row.kind === "del") cls += ` ${styles.rrowDel}`;
+  else if (row.kind === "add") cls += ` ${styles.rrowAdd}`;
+  if (row.first) cls += ` ${styles.first}`;
+  if (active) cls += ` ${styles.current}`;
+
+  return (
+    <div className={cls}>
+      <div className={styles.rtx}>
+        {hasText ? (
+          segs.map((seg, idx) =>
+            seg.type === "del" ? (
+              <del key={idx} className={styles.rdel}>{seg.text}</del>
+            ) : seg.type === "ins" ? (
+              <ins key={idx} className={styles.rins}>{seg.text}</ins>
+            ) : (
+              <React.Fragment key={idx}>{seg.text}</React.Fragment>
+            ),
+          )
+        ) : (
+          <br aria-hidden="true" />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export interface DiffPaneHandle {
   /** Scroll the virtualized list to the row that starts a hunk. */
   scrollToHunk: (rowIndex: number) => void;
@@ -123,8 +158,10 @@ interface Props {
   diffOnly: boolean;
   /** Unchanged context lines kept around each change when diffOnly is on. */
   context: number;
-  /** Side-by-side (default) or single-column inline view. */
-  view: "split" | "unified";
+  /** Side-by-side (default), single-column inline, or Word-style redline view. */
+  view: DiffViewMode;
+  /** Honor ignoreCase during on-demand redline tokenization. */
+  ignoreCase?: boolean;
   /** The hunk currently targeted by prev/next — its rows get a "current" highlight. */
   activeHunk?: { start: number; end: number };
   /** Index of the currently targeted hunk (for overview-ruler active tick highlight). */
@@ -147,7 +184,7 @@ interface Props {
   ref?: React.Ref<DiffPaneHandle>;
 }
 
-const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, ref }: Props) => {
+const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, ref }: Props) => {
   // Folds the user has clicked to expand. Reset during render (React's
   // "adjust state when a prop changes" pattern) whenever the diff changes, since
   // row indices (the fold keys) no longer correspond to the previous result.
@@ -183,7 +220,7 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (view === "unified" ? 50 : 25),
+    estimateSize: () => (view === "unified" ? 50 : view === "redline" ? 34 : 25),
     overscan: 16,
   });
 
@@ -249,6 +286,16 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
                 <span className={styles.diffHeaderLabel}>{sideBText}</span>
               </div>
             </div>
+          ) : view === "redline" ? (
+            <div className={styles.diffHeaderRedline}>
+              <div className={styles.diffHeaderCell}>
+                <i className={styles.dotA} aria-hidden />
+                <span className={styles.diffHeaderLabel} title={sideAText}>{sideAText}</span>
+                <span className={styles.diffHeaderArrow} aria-hidden>→</span>
+                <i className={styles.dotB} aria-hidden />
+                <span className={styles.diffHeaderLabel} title={sideBText}>{sideBText}</span>
+              </div>
+            </div>
           ) : (
             <div className={styles.diffHeaderUnified}>
               <div className={styles.diffHeaderLn}>{sideA}</div>
@@ -287,6 +334,8 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
                     </div>
                   ) : view === "unified" ? (
                     unifiedLines(it.row!, isActive)
+                  ) : view === "redline" ? (
+                    redlineRow(it.row!, isActive, !!ignoreCase)
                   ) : (
                     <div className={isActive ? `${styles.row} ${styles.current}` : styles.row}>
                       {cell(it.row!, "a")}
