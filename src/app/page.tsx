@@ -29,8 +29,8 @@ export default function RootPage() {
   const home = `/${routing.defaultLocale}`;
   return (
     <>
-      {/* 语言落点：已选语言 > 浏览器偏好 > defaultLocale。解析不出或就是默认值时
-          什么都不做，由下面那条 meta refresh 兜底（也是禁用 JS 时的唯一出路）。 */}
+      {/* 语言落点：已选语言 > 浏览器偏好 > defaultLocale（始终保留 search 与 hash）。
+          下面那条 meta refresh 作为禁用 JS 时的唯一兜底。 */}
       <script dangerouslySetInnerHTML={{ __html: localeRedirectScript }} />
       <meta httpEquiv="refresh" content={`0;url=${home}`} />
       <p style={{ fontFamily: "sans-serif", padding: 24 }}>

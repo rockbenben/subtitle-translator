@@ -4,15 +4,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { Button, Dropdown, Input, Drawer, Row, Col, theme, Grid } from "antd";
 import { TranslationOutlined, CheckOutlined } from "@ant-design/icons";
 import { useLocale, useTranslations } from "next-intl";
+import { getLangDir } from "rtl-detect";
 import { routing } from "@/i18n/routing";
 import { LOCALE_STORAGE_KEY } from "@/app/localeRedirect";
+import { getHreflang, getHtmlLang } from "@/app/lib/toolRegistry";
 
 // ============ 语言配置 ============
-
-interface Language {
-  key: string;
-  label: string;
-}
 
 /**
  * 语言名称表。【键序 = 选择器里的展示顺序】，但「展示哪些」由 routing.locales 决定
@@ -33,9 +30,9 @@ const LABELS: Record<string, string> = {
   vi: "Tiếng Việt",
   th: "ไทย",
   tr: "Türkçe",
-  "zh-hant": "繁体中文",
+  "zh-hant": "繁體中文",
   bn: "বাংলা",
-  id: "Indonesia",
+  id: "Bahasa Indonesia",
   it: "Italiano",
   hu: "Magyar",
 };
@@ -48,9 +45,15 @@ const LABELS: Record<string, string> = {
  *   把全量语种都列出来 —— 点子集外的任何一个都落到没构建出来的路由上。
  *   同一份派生写法 img-prompt 的 ui/navigation/config.ts 已经在用。
  */
-const LANGUAGES: readonly Language[] = Object.keys(LABELS)
+const LANGUAGES = Object.keys(LABELS)
   .filter((key) => (routing.locales as readonly string[]).includes(key))
-  .map((key) => ({ key, label: LABELS[key] }));
+  .map((key) => {
+    const label = LABELS[key];
+    const hreflang = getHreflang(key);
+    const htmlLang = getHtmlLang(key);
+    const searchText = [label, key, hreflang, htmlLang].join("\n").toLowerCase();
+    return { key, label, hreflang, htmlLang, direction: getLangDir(key), searchText };
+  });
 
 // ============ 组件 ============
 
@@ -65,27 +68,33 @@ export function LanguageSelector() {
 
   const [langOpen, setLangOpen] = useState(false);
   const [langQuery, setLangQuery] = useState("");
+  const [urlSuffix, setUrlSuffix] = useState("");
+  const isRtl = getLangDir(locale) === "rtl";
 
   const currentLanguage = LANGUAGES.find((l) => l.key === locale)?.label || "English";
 
-  const filteredLanguages = (() => {
-    const q = langQuery.trim().toLowerCase();
-    if (!q) return LANGUAGES;
-    return LANGUAGES.filter((l) => l.label.toLowerCase().includes(q) || l.key.toLowerCase().includes(q));
-  })();
+  const handleOpenChange = (nextOpen: boolean) => {
+    setLangOpen(nextOpen);
+    // usePathname omits query flags such as ?huginn and the fragment.
+    // Snapshot both on open so native links and router.push share the same URL.
+    if (nextOpen) setUrlSuffix(window.location.search + window.location.hash);
+    else setLangQuery("");
+  };
 
-  const handleLanguageChange = (key: string) => {
+  const query = langQuery.trim().toLowerCase();
+  const filteredLanguages = query ? LANGUAGES.filter((lang) => lang.searchText.includes(query)) : LANGUAGES;
+
+  const buildTargetPath = (key: string) => pathname.replace(/^\/[a-z]{2}(-[a-z]+)?(?=\/|$)/, `/${key}`) + urlSuffix;
+
+  const handleLanguageChange = (key: string, targetPath: string) => {
     // 记住显式选择：裸域名根页/404 的落点脚本优先读它，不再按浏览器偏好猜。
     // 没有这一层的话，用户切到英文、下次打开裸域名又被甩回浏览器语言 —— 站点
     // 会跟用户对着干。无痕模式下 setItem 会抛，吞掉即可（退化成按浏览器偏好）。
     try {
       localStorage.setItem(LOCALE_STORAGE_KEY, key);
     } catch {}
-    const newPath = pathname.replace(/^\/[a-z]{2}(-[a-z]+)?/, `/${key}`);
-    // usePathname 不含 query/hash —— 不补会在切语言时丢掉 ?huginn 这类
-    // 功能门控参数(data-batch 的效应还会因参数消失把已选工具回写成
-    // excel,localStorage 永久丢失)。点击事件里读 window.location 安全。
-    router.push(`${newPath}${window.location.search}${window.location.hash}`);
+    if (key === locale) return;
+    router.push(targetPath);
   };
 
   const renderLanguageList = () => (
@@ -104,21 +113,29 @@ export function LanguageSelector() {
         <Row gutter={[8, 8]}>
           {filteredLanguages.map((lang) => {
             const selected = lang.key === locale;
+            const targetPath = buildTargetPath(lang.key);
             return (
               <Col xs={24} sm={12} md={8} key={lang.key}>
                 <Button
                   block
                   size={isMobile ? "middle" : "small"}
                   type={selected ? "primary" : "text"}
-                  aria-current={selected ? "true" : undefined}
+                  href={targetPath}
+                  hrefLang={lang.hreflang}
+                  lang={lang.htmlLang}
+                  aria-current={selected ? "page" : undefined}
                   style={{ justifyContent: "space-between", display: "flex", width: "100%", textAlign: "start" }}
-                  onClick={() => {
-                    handleLanguageChange(lang.key);
-                    setLangOpen(false);
+                  onClick={(e: React.MouseEvent<HTMLElement>) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    handleLanguageChange(lang.key, targetPath);
+                    handleOpenChange(false);
                   }}>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {lang.label}
-                    <span style={{ opacity: 0.7, marginInlineStart: 6 }}>({lang.key})</span>
+                    <span dir={lang.direction}>{lang.label}</span>
+                    <span dir="ltr" style={{ opacity: 0.7, marginInlineStart: 6 }}>
+                      ({lang.key})
+                    </span>
                   </span>
                   {selected && <CheckOutlined aria-hidden />}
                 </Button>
@@ -150,7 +167,7 @@ export function LanguageSelector() {
   // 交给 isMobile 的话静态 HTML 永远出移动分支，hydrate 后桌面才补上语言名，头部会抖。
   // isMobile 只留面板形态（Drawer / Dropdown）的选择，那要点开才可见。
   const trigger = (
-    <Button className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={`${currentLanguage} · ${t("common.selectLanguage")}`} onClick={isMobile ? () => setLangOpen(true) : undefined}>
+    <Button className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={`${currentLanguage} · ${t("common.selectLanguage")}`} onClick={isMobile ? () => handleOpenChange(true) : undefined}>
       {currentLanguage}
     </Button>
   );
@@ -160,20 +177,20 @@ export function LanguageSelector() {
       {isMobile ? (
         <>
           {trigger}
-          <Drawer title={t("common.selectLanguage")} placement="bottom" onClose={() => setLangOpen(false)} open={langOpen} size="default" styles={{ body: { padding: 16 } }}>
+          <Drawer title={t("common.selectLanguage")} placement="bottom" onClose={() => handleOpenChange(false)} open={langOpen} size="default" styles={{ body: { padding: 16 } }}>
             {renderLanguageList()}
           </Drawer>
         </>
       ) : (
         <Dropdown
           open={langOpen}
-          onOpenChange={setLangOpen}
+          onOpenChange={handleOpenChange}
           trigger={["click"]}
           destroyOnHidden
           arrow={{ pointAtCenter: true }}
           menu={{ items: [] }}
           popupRender={() => desktopPanel}
-          placement="bottomRight">
+          placement={isRtl ? "bottomLeft" : "bottomRight"}>
           {trigger}
         </Dropdown>
       )}

@@ -7,6 +7,7 @@ import BackTop from "@/app/components/BackTop";
 import { SiteFooter } from "@/app/components/SiteFooter";
 import { Navigation } from "@/app/ui/navigation";
 import { pickSharedMessages } from "@/app/lib/clientMessages";
+import { loadAntdLocale } from "@/app/lib/antdLocale";
 import type { ToolKey } from "@/app/lib/toolRegistry";
 
 const fontGrotesk = Schibsted_Grotesk({
@@ -33,12 +34,15 @@ export async function SiteFrame({ locale, standaloneTool, children }: {
   standaloneTool?: ToolKey;
   children: React.ReactNode;
 }) {
-  const all = (await getMessages({ locale })) as Record<string, unknown>;
-  const t = await getTranslations({ locale, namespace: "common" });
+  const [all, t, antdLocale] = await Promise.all([
+    getMessages({ locale }) as Promise<Record<string, unknown>>,
+    getTranslations({ locale, namespace: "common" }),
+    loadAntdLocale(locale),
+  ]);
 
   return (
     <NextIntlClientProvider messages={pickSharedMessages(all)}>
-      <ThemesProvider>
+      <ThemesProvider antdLocale={antdLocale}>
         <a href="#main-content" className="skip-link">
           {t("skipToContent")}
         </a>

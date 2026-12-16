@@ -7,7 +7,7 @@ import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { SiteFrame, siteFontClassName, siteViewport } from "@/app/components/SiteFrame";
-import { SITE_URL } from "@/app/lib/seo";
+import { SITE_URL, getHtmlLang } from "@/app/lib/seo";
 
 type Props = {
   children: React.ReactNode;
@@ -48,7 +48,7 @@ export default async function LocaleLayout({ children, params }: Props) {
   const direction = getLangDir(locale);
 
   return (
-    <html lang={locale} dir={direction} suppressHydrationWarning className={siteFontClassName}>
+    <html lang={getHtmlLang(locale)} dir={direction} suppressHydrationWarning className={siteFontClassName}>
       <body>
         <SiteFrame locale={locale} standaloneTool="subtitleTranslator">{children}</SiteFrame>
       </body>
