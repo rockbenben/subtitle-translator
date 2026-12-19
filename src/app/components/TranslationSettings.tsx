@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   App,
   AutoComplete,
@@ -67,6 +67,66 @@ import styles from "./translationSettings.module.css";
 const { Text, Link } = Typography;
 const { TextArea } = Input;
 const { CheckableTag } = Tag;
+
+type ThinkingControl = NonNullable<ReturnType<typeof getThinkingControl>>;
+
+function ThinkingField({ thinking, onChange }: { thinking: ThinkingControl; onChange: (stored?: ThinkingDirective) => void }) {
+  const t = useTranslations("TranslationSettings");
+  const hintId = useId();
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+  const canSegment = thinking.options.length >= 2 && thinking.options.length <= 4;
+
+  useEffect(() => {
+    const field = fieldRef.current;
+    const probe = probeRef.current;
+    if (!canSegment || !field || !probe || typeof ResizeObserver === "undefined") return;
+    // Measure the same Ant Design control without letting its intrinsic width
+    // stretch the grid. Font, locale, and container changes all affect fit.
+    const measure = () => {
+      const needed = probe.getBoundingClientRect().width;
+      setFits(needed > 0 && needed <= field.getBoundingClientRect().width);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(field);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [canSegment]);
+
+  const hasMin = thinking.off === "minimum" || thinking.off === "between_tools";
+  const hasAuto = thinking.options.some((option) => option.value === "auto");
+  const label = t("reasoningEffort");
+  const props = {
+    value: thinking.value,
+    options: thinking.options,
+    onChange: (value: ThinkingDirective) => onChange(thinking.options.find((option) => option.value === value)?.stored),
+    "aria-label": label,
+    "aria-describedby": hasMin || hasAuto ? hintId : undefined,
+  };
+  return (
+    <Form.Item label={label} className="!mb-0">
+      <div className={styles.thinkingField} ref={fieldRef}>
+        {canSegment && (
+          <div className={styles.thinkingProbe} aria-hidden="true" inert>
+            <div className={styles.thinkingProbeContent} ref={probeRef}>
+              <Segmented options={thinking.options} value={thinking.value} />
+            </div>
+          </div>
+        )}
+        {/* Keyboard selection is handled by the native radios, not their wrapper. */}
+        {canSegment && fits ? <Segmented {...props} tabIndex={-1} /> : <Select {...props} className="!w-full" />}
+        {(hasMin || hasAuto) && (
+          <div className={styles.thinkingHelp} id={hintId}>
+            {hasMin && <div>{t("reasoningMinHint")}</div>}
+            {hasAuto && <div>{t("reasoningAutoHint")}</div>}
+          </div>
+        )}
+      </div>
+    </Form.Item>
+  );
+}
 
 interface ServiceSettingsFormProps {
   service: string;
@@ -618,17 +678,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   )}
 
                   {thinking && thinking.options.length > 1 && (
-                    <Form.Item
-                      label={t("reasoningEffort")}
-                      tooltip={thinking.off === "enabled" || thinking.off === "omit" ? undefined : thinking.off === "disable" ? t("reasoningEffortExtra") : t("reasoningEffortNoOff")}
-                      className="!mb-0">
-                      <Select
-                        value={thinking.value}
-                        options={thinking.options}
-                        onChange={(value) => setThinkingDirective(thinking.options.find((option) => option.value === value)?.stored)}
-                        aria-label={t("reasoningEffort")}
-                      />
-                    </Form.Item>
+                    <ThinkingField thinking={thinking} onChange={setThinkingDirective} />
                   )}
                 </div>
               )}
