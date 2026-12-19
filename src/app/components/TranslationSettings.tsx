@@ -40,15 +40,10 @@ import {
   isApiKeyOptional,
   testTranslationWithTimeout,
   getDefaultConfig,
-  isThinkingModel,
-  isThinkingCapableProvider,
-  isCustomModel,
-  isBinaryThinking,
+  getThinkingControl,
+  hasFixedTemperature,
   getProviderEndpoints,
   getProviderModels,
-  getSelectableThinkingLevels,
-  resolveThinkingSelectValue,
-  canDisableThinkingForModel,
   classifyEndpointUrl,
   migrateConfig,
   getVisibleCategorizedOptions,
@@ -57,8 +52,8 @@ import {
   isPrivateRelayTarget,
   LLM_RELAY_BASE,
   isValidRelayBase,
-  type ReasoningEffort,
 } from "@/app/lib/translation";
+import type { ThinkingDirective } from "@/app/lib/translation/types";
 import { translationCache } from "@/app/lib/storage/indexedDBStorage";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
@@ -131,17 +126,14 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
   const relayBaseInvalid = relayBase.trim() !== "" && !isValidRelayBase(relayBase);
 
   const currentModel = config?.model ?? "";
-  const isModelThinkingTagged = isThinkingModel(service, currentModel);
-  const showThinkingControl = isModelThinkingTagged || (isThinkingCapableProvider(service) && isCustomModel(service, currentModel));
-  const customThinking = showThinkingControl && !isModelThinkingTagged;
-  const isBinaryEffort = isBinaryThinking(service, currentModel);
-  const canOffThisModel = canDisableThinkingForModel(service, currentModel);
-  const thinkingEffortRecord = config?.thinkingEffort ?? {};
-  const currentModelEffort = thinkingEffortRecord[currentModel];
-  const effortOptions: { value: "on" | ReasoningEffort; label: string }[] = isBinaryEffort
-    ? [{ value: "on", label: "On" }]
-    : getSelectableThinkingLevels(service, currentModel).map((l) => ({ value: l, label: l === "low" ? "Low" : l === "medium" ? "Medium" : "High" }));
-  const thinkingSelectValue = resolveThinkingSelectValue(service, currentModel, currentModelEffort);
+  const thinking = getThinkingControl(service, config);
+  const setThinkingDirective = (stored?: ThinkingDirective) => {
+    const next = { ...config?.thinkingEffort };
+    if (stored === undefined) delete next[currentModel];
+    else next[currentModel] = stored;
+    handleConfigChange(service, "thinkingEffort", next);
+  };
+  const showTemperature = config?.temperature !== undefined && !hasFixedTemperature(service, currentModel, config.url);
 
   const llmPresetIsEmpty = llmPresets.length === 0;
   const apiKeyLabel = `${currentService?.label} ${tTranslation("apiKey")}`;
@@ -288,9 +280,9 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
     config?.useRelay !== undefined;
 
   const hasModelParamsGrid =
-    config?.temperature !== undefined ||
+    showTemperature ||
     (isLLMModel && config?.maxTokens !== undefined) ||
-    showThinkingControl;
+    Boolean(thinking && thinking.options.length > 1);
 
   const hasModelSection =
     config?.model !== undefined ||
@@ -597,7 +589,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 
               {hasModelParamsGrid && (
                 <div className={styles.paramGrid2} style={{ marginBottom: config?.domains !== undefined || config?.sendSystemPrompt !== undefined ? 14 : 0 }}>
-                  {config?.temperature !== undefined && (
+                  {showTemperature && (
                     <Form.Item label={t("temperature")} tooltip={t("temperatureExtra")} className="!mb-0">
                       <InputNumber
                         min={0}
@@ -625,25 +617,15 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                     </Form.Item>
                   )}
 
-                  {showThinkingControl && (
-                    <Form.Item label={t("reasoningEffort")} tooltip={canOffThisModel ? t("reasoningEffortExtra") : t("reasoningEffortNoOff")} className="!mb-0">
-                      <Select<"auto" | "off" | "on" | ReasoningEffort>
-                        value={thinkingSelectValue}
-                        onChange={(value) => {
-                          const next = { ...thinkingEffortRecord };
-                          if (value === "auto") delete next[currentModel];
-                          else if (value === "off") {
-                            if (customThinking) next[currentModel] = "off";
-                            else delete next[currentModel];
-                          } else if (value === "on") next[currentModel] = "medium";
-                          else next[currentModel] = value;
-                          handleConfigChange(service, "thinkingEffort", next);
-                        }}
-                        options={[
-                          ...(customThinking ? [{ value: "auto" as const, label: "Auto" }] : []),
-                          { value: "off" as const, label: canOffThisModel ? "Off" : "Min" },
-                          ...effortOptions,
-                        ]}
+                  {thinking && thinking.options.length > 1 && (
+                    <Form.Item
+                      label={t("reasoningEffort")}
+                      tooltip={thinking.off === "enabled" || thinking.off === "omit" ? undefined : thinking.off === "disable" ? t("reasoningEffortExtra") : t("reasoningEffortNoOff")}
+                      className="!mb-0">
+                      <Select
+                        value={thinking.value}
+                        options={thinking.options}
+                        onChange={(value) => setThinkingDirective(thinking.options.find((option) => option.value === value)?.stored)}
                         aria-label={t("reasoningEffort")}
                       />
                     </Form.Item>

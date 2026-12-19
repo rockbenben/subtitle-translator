@@ -57,6 +57,8 @@ All six are detected from the file content, and all six support bilingual output
 
 ## Quick start
 
+Starting with audio or video and no subtitles? Transcribe it on Windows with [FunASR Subtitle](https://github.com/rockbenben/funasr-subtitle), export an SRT, then import it here.
+
 1. Open <https://tools.newzone.top/en/subtitle-translator>, or install the [desktop app](https://github.com/rockbenben/subtitle-translator/releases/latest).
 2. Drop in one file, a whole season, or just paste the subtitle text.
 3. Pick the target language(s) and press **Translate**; each file downloads as it finishes, keeping its original name.

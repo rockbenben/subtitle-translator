@@ -1,6 +1,6 @@
 import SparkMD5 from "spark-md5";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
-import { LLM_MODELS, defaultConfigs, deriveThinkingParams } from "./registry";
+import { LLM_MODELS, defaultConfigs, deriveThinkingParams, hasFixedTemperature } from "./registry";
 import type { GlossaryTerm } from "./glossary";
 import type { TranslationConfig } from "./types";
 import { completeOpenAICompatUrl, normalizePrompt, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS } from "./services/shared";
@@ -77,7 +77,7 @@ export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translatio
   if (LLM_MODELS.includes(translationMethod)) {
     const payload = {
       model: config?.model || "",
-      temperature: config?.temperature ?? 1.0,
+      temperature: hasFixedTemperature(translationMethod, config?.model ?? "", config?.url) ? undefined : config?.temperature ?? 1.0,
       systemPrompt: normalizePrompt(systemPrompt, DEFAULT_SYSTEM_PROMPT),
       userPrompt: normalizePrompt(userPrompt, DEFAULT_USER_PROMPT),
       fullText,

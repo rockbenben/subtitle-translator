@@ -35,6 +35,7 @@
     "nameRequired": "请填写术语表名称"
   },
   "common": {
+    "exportFormat": "导出文件格式",
     "exportFolder": "导出目录",
     "exportFolderDefault": "导出会保存到默认下载目录。",
     "exportFolderBlocked": "浏览器不允许选「桌面 / 文档 / 下载 / 用户目录」本身，请选子文件夹或任意其他文件夹。",

@@ -35,6 +35,7 @@
     "nameRequired": "용어집 이름을 입력하세요"
   },
   "common": {
+    "exportFormat": "내보내기 파일 형식",
     "exportFolder": "내보내기 폴더",
     "exportFolderDefault": "내보낸 파일은 기본 다운로드 폴더에 저장됩니다.",
     "exportFolderBlocked": "브라우저는 바탕 화면·문서·다운로드·사용자 폴더 자체를 허용하지 않으니 하위 폴더나 다른 폴더를 선택하세요.",

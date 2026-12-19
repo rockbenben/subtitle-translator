@@ -35,6 +35,7 @@
     "nameRequired": "Nome do glossário obrigatório"
   },
   "common": {
+    "exportFormat": "Formato do arquivo de exportação",
     "exportFolder": "Pasta de exportação",
     "exportFolderDefault": "As exportações vão para a pasta de downloads padrão.",
     "exportFolderBlocked": "O navegador não aceita a Área de Trabalho, Documentos, Downloads nem a pasta do usuário em si — escolha uma subpasta ou outra pasta.",

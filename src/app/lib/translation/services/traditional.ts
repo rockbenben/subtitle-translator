@@ -2,8 +2,8 @@
 
 import type { TranslateTextParams, TranslationService } from "../types";
 import { defaultConfigs } from "../registry";
-import { isMethodSupportedForLanguage } from "../languages-data";
-import { getLanguageName, isValidLanguageValue } from "../utils";
+import { getQwenMtLanguageCode, isMethodSupportedForLanguage, isQwenMtLite } from "../languages-data";
+import { getLanguageName, getQwenMtLiteLanguageError, isValidLanguageValue } from "../utils";
 import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent, isGtxLegacyEndpoint } from "./shared";
 
 // DeepL source language: Chinese variants → ZH, Portuguese variants → PT, fil → TL
@@ -353,20 +353,14 @@ export const qwenMt: TranslationService = async (params) => {
   const key = requireApiKey("Qwen-MT", apiKey);
   const apiUrl = completeOpenAICompatUrl(url?.trim() || defaultConfigs.qwenMt.url!);
 
-  // Qwen-MT accepts both English names and codes. Using mapped codes is more precise.
-  const getQwenMtLangCode = (lang: string) => {
-    if (lang === "auto") return "auto";
-    const mapping: Record<string, string> = {
-      "zh-hant": "zh_tw",
-      "pt-br": "pt",
-      "pt-pt": "pt",
-      fil: "tl",
-    };
-    return mapping[lang] || lang;
-  };
+  const requestModel = model || defaultConfigs.qwenMt.model!;
+  if (isQwenMtLite("qwenMt", requestModel)) {
+    const error = getQwenMtLiteLanguageError(sourceLanguage, targetLanguage);
+    if (error) throw new Error(error);
+  }
 
-  const sourceLangCode = getQwenMtLangCode(sourceLanguage);
-  const targetLangCode = getQwenMtLangCode(targetLanguage);
+  const sourceLangCode = getQwenMtLanguageCode(sourceLanguage);
+  const targetLangCode = getQwenMtLanguageCode(targetLanguage);
 
   const translationOptions: Record<string, unknown> = {
     source_lang: sourceLangCode,
@@ -392,7 +386,7 @@ export const qwenMt: TranslationService = async (params) => {
     },
     body: JSON.stringify({
       messages: [{ role: "user", content: text }],
-      model: model || defaultConfigs.qwenMt.model!,
+      model: requestModel,
       translation_options: translationOptions,
       stream: false,
     }),

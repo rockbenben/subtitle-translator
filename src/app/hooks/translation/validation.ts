@@ -7,7 +7,7 @@
 // indexedDBStorage 等浏览器专属模块,而本文件是纯函数,CLI(Node)的翻译前
 // 校验直接复用它 —— 同 lib/translation/retry.ts 的导入纪律。
 import { checkLanguageSupport } from "@/app/lib/translation/utils";
-import { getConfigStatus, URL_ALSO_REQUIRED, URL_IS_PRIMARY_CRED } from "@/app/lib/translation/registry";
+import { getConfigStatus, modelSelectionError, URL_ALSO_REQUIRED, URL_IS_PRIMARY_CRED } from "@/app/lib/translation/registry";
 import { collidesWithSource } from "@/app/utils/sourceLanguageRule";
 import type { TranslationConfig } from "@/app/lib/translation/types";
 
@@ -23,6 +23,8 @@ export interface ValidateInputsOpts {
 }
 
 export function validateTranslationCredentials(method: string, config: TranslationConfig): ValidateInputsResult {
+  const errorMessage = modelSelectionError(method, config);
+  if (errorMessage) return { ok: false, errorMessage };
   // Single source of truth — same predicate the status tag uses. Replaces the
   // previous apiKey+URL_IS_PRIMARY_CRED-only check; now also catches:
   //   - URL_ALSO_REQUIRED with empty URL (azureopenai with apiKey but no URL)
@@ -96,13 +98,13 @@ export const validateTranslationInputs = (opts: ValidateInputsOpts): ValidateInp
   if (!credentials.ok) return credentials;
 
   if (!multiLanguageMode) {
-    const result = checkLanguageSupport(method, sourceLanguage, targetLanguage);
+    const result = checkLanguageSupport(method, sourceLanguage, targetLanguage, config.model);
     if (!result.supported) {
       return { ok: false, errorMessage: result.errorMessage ?? "" };
     }
   } else {
     for (const lang of targetLanguages) {
-      const result = checkLanguageSupport(method, sourceLanguage, lang);
+      const result = checkLanguageSupport(method, sourceLanguage, lang, config.model);
       if (!result.supported) {
         return { ok: false, errorMessage: result.errorMessage ?? "" };
       }

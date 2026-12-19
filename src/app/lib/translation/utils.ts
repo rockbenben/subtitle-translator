@@ -1,4 +1,4 @@
-import { languages, isMethodSupportedForLanguage, REQUIRES_EXPLICIT_SOURCE } from "./languages-data";
+import { languages, isMethodSupportedForLanguage, isQwenMtLite, REQUIRES_EXPLICIT_SOURCE } from "./languages-data";
 import { findMethodLabel } from "./registry";
 import type { TranslationMethod } from "./types";
 
@@ -14,12 +14,28 @@ export const isValidLanguageValue = (testValue: string): boolean => {
   return validLanguageCodes.has(testValue);
 };
 
-export const checkLanguageSupport = (translationMethod: TranslationMethod, sourceLanguage: string, targetLanguage: string): { supported: boolean; errorMessage?: string } => {
+export const getQwenMtLiteLanguageError = (sourceLanguage: string, targetLanguage: string): string | undefined => {
+  const unsupported = !isMethodSupportedForLanguage("qwenMt", sourceLanguage, "qwen-mt-lite")
+    ? sourceLanguage
+    : targetLanguage === "auto" || !isMethodSupportedForLanguage("qwenMt", targetLanguage, "qwen-mt-lite")
+      ? targetLanguage
+      : undefined;
+  if (unsupported === undefined) return;
+  const name = getLanguageName(unsupported);
+  return `Qwen-MT Lite doesn't support ${name}. Select another language or model. / Qwen-MT Lite 不支持 ${name}，请更换语言或模型。`;
+};
+
+export const checkLanguageSupport = (translationMethod: TranslationMethod, sourceLanguage: string, targetLanguage: string, model?: string): { supported: boolean; errorMessage?: string } => {
   const sourceName = languageNameMap.get(sourceLanguage);
   const targetName = languageNameMap.get(targetLanguage);
 
   if (!sourceName || !targetName) {
     return { supported: false, errorMessage: "Invalid language code provided" };
+  }
+
+  if (isQwenMtLite(translationMethod, model)) {
+    const errorMessage = getQwenMtLiteLanguageError(sourceLanguage, targetLanguage);
+    return errorMessage ? { supported: false, errorMessage } : { supported: true };
   }
 
   // Curated display name ("TranslateGemma", "Qwen-MT", …) — never the raw

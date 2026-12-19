@@ -35,6 +35,7 @@
     "nameRequired": "用語集の名前を入力してください"
   },
   "common": {
+    "exportFormat": "エクスポート形式",
     "exportFolder": "エクスポート先フォルダー",
     "exportFolderDefault": "エクスポートは既定のダウンロードフォルダーに保存されます。",
     "exportFolderBlocked": "ブラウザはデスクトップ・ドキュメント・ダウンロード・ユーザーフォルダー自体を選べません。サブフォルダーか別のフォルダーを選んでください。",

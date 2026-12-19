@@ -35,6 +35,7 @@
     "nameRequired": "Glossarname erforderlich"
   },
   "common": {
+    "exportFormat": "Exportformat",
     "exportFolder": "Exportordner",
     "exportFolderDefault": "Exporte landen im Standard-Downloadordner.",
     "exportFolderBlocked": "Der Browser akzeptiert Desktop, Dokumente, Downloads und den Benutzerordner selbst nicht — wähle einen Unterordner oder einen anderen Ordner.",

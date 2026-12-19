@@ -523,9 +523,29 @@ describe("nvidia success path with stubbed transport", () => {
       messages: [{ role: "user", content: "hello" }],
       model: "test-model",
       temperature: 0.7,
-      chat_template_kwargs: { thinking: true },
     });
     expect(upstreamBody).not.toHaveProperty("apiKey");
+    expect(upstreamBody).not.toHaveProperty("chat_template_kwargs");
+  });
+
+  it("forwards only a verified per-model native effort, not the old template fields", async () => {
+    const fetchStub = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(
+      JSON.stringify({ choices: [{ message: { content: "fixture" } }] }),
+      { headers: { "content-type": "application/json" } },
+    ));
+    vi.stubGlobal("fetch", fetchStub);
+    const model = "moonshotai/kimi-k3.1-pro";
+    for (const [effort, expected] of [["medium", "medium"], ["none", undefined]]) {
+      const res = await nvidiaPOST(makeRequest(JSON.stringify({
+        model, messages: [{ role: "user", content: "hello" }], reasoning_effort: effort,
+        chat_template_kwargs: { thinking: true },
+      })));
+      expect(res.status).toBe(200);
+      const [, init] = fetchStub.mock.calls.at(-1)!;
+      const body = JSON.parse(init?.body as string);
+      expect(body.reasoning_effort).toBe(expected);
+      expect(body).not.toHaveProperty("chat_template_kwargs");
+    }
   });
 
   it("client abort surfaces as 499", async () => {

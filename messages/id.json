@@ -35,6 +35,7 @@
     "nameRequired": "Nama glosarium wajib diisi"
   },
   "common": {
+    "exportFormat": "Format file ekspor",
     "exportFolder": "Folder ekspor",
     "exportFolderDefault": "Hasil ekspor masuk ke folder unduhan bawaan.",
     "exportFolderBlocked": "Browser tidak menerima Desktop, Documents, Downloads, dan folder pengguna itu sendiri — pilih subfolder atau folder lain.",

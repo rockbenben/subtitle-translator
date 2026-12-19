@@ -105,6 +105,7 @@ const SubtitleTranslator = () => {
     exportSettings,
     importSettings,
     translationMethod,
+    getSelectedConfig,
     translateBatch,
     runTranslation,
     sourceLanguage,
@@ -153,6 +154,7 @@ const SubtitleTranslator = () => {
     noteFileFailure,
     recordBatchTarget,
   } = useTranslationContext();
+  const translationModel = translationMethod === "qwenMt" ? getSelectedConfig().model : undefined;
 
   useLockExportFolder(isTranslating);
   const { targetOptions } = useLanguageOptions();
@@ -755,6 +757,7 @@ const SubtitleTranslator = () => {
                   setMultiLanguageMode={setMultiLanguageMode}
                   onOpenBatchMultiLang={() => setMultiLangModalOpen(true)}
                   translationMethod={translationMethod}
+                  translationModel={translationModel}
                   disabled={isTranslating}
                 />
               </Form>
@@ -1056,6 +1059,8 @@ const SubtitleTranslator = () => {
           setTargetLanguages={setTargetLanguages}
           setMultiLanguageMode={setMultiLanguageMode}
           sourceLanguage={sourceLanguage}
+          translationMethod={translationMethod}
+          translationModel={translationModel}
         />
       )}
 

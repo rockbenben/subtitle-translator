@@ -199,8 +199,8 @@ export const languages: LanguageOption[] = [
 //                    endpoint is verified independently: it also accepts aa and
 //                    tw, which the Cloud table omits (Cloud uses ak for Twi).
 //   Qwen-MT:         https://help.aliyun.com/zh/model-studio/machine-translation
-//                    Plus/flash/turbo tiers cover 92 languages; lite is smaller
-//                    and not separately tracked here.
+//                    Plus/Flash/Turbo use the 92-language table. The known Lite
+//                    model has a separate allowlist below.
 //   Azure Translator https://learn.microsoft.com/zh-cn/azure/ai-services/translator/language-support
 //                    Comprehensive — see denylist for the few gaps.
 //                    NOTE: Azure uses `ku` for Kurdish (Sorani); our master code
@@ -292,8 +292,7 @@ const UNSUPPORTED_LANGS: Record<string, Set<string>> = {
     "prs", "ps", "qu", "sa", "st", "su", "tn", "ts", "tt", "wo",
     "xh", "yi", "zu",
     // 2026-11-09: official plus/flash/turbo 92-language table includes Odia
-    // (or), but none of the other additions. lite's 31-language table lacks
-    // all 11 (existing provider-level/model-level limitation described above).
+    // (or), but none of the other additions. Lite is checked separately.
     "dv", "aa", "ff", "rw", "lg", "rn", "sn", "so", "tw", "yo",
   ]),
 
@@ -465,10 +464,35 @@ export const LANGUAGE_PRESETS: ReadonlyArray<{ key: string; labelKey: string; co
   },
 ] as const;
 
+// Alibaba Model Studio's Qwen-MT Lite list (31 wire codes as of 2026-12-18).
+// https://www.alibabacloud.com/help/zh/model-studio/machine-translation
+// Keep aliases shared by validation, the UI and the request serializer.
+const QWEN_MT_WIRE_ALIASES: Readonly<Record<string, string>> = {
+  "zh-hant": "zh_tw",
+  "pt-br": "pt",
+  "pt-pt": "pt",
+  fil: "tl",
+};
+
+const QWEN_MT_LITE_LANGUAGES = new Set([
+  "en", "zh", "zh_tw", "ru", "ja", "ko", "es", "fr", "pt", "de", "it",
+  "th", "vi", "id", "ms", "ar", "hi", "he", "ur", "bn", "pl", "nl", "tr",
+  "km", "cs", "sv", "hu", "da", "fi", "tl", "fa",
+]);
+
+export function getQwenMtLanguageCode(lang: string): string {
+  return Object.hasOwn(QWEN_MT_WIRE_ALIASES, lang) ? QWEN_MT_WIRE_ALIASES[lang] : lang;
+}
+
+export function isQwenMtLite(method?: string, model?: string): boolean {
+  return method === "qwenMt" && model === "qwen-mt-lite";
+}
+
 /**
- * 检查翻译方法是否支持指定语言
+ * 检查翻译方法是否支持指定语言。auto 作为源语言使用，不进目标列表。
  */
-export function isMethodSupportedForLanguage(method: string, lang: string): boolean {
+export function isMethodSupportedForLanguage(method: string, lang: string, model?: string): boolean {
+  if (isQwenMtLite(method, model)) return lang === "auto" || QWEN_MT_LITE_LANGUAGES.has(getQwenMtLanguageCode(lang));
   return !UNSUPPORTED_LANGS[method]?.has(lang);
 }
 
@@ -477,6 +501,6 @@ export function isMethodSupportedForLanguage(method: string, lang: string): bool
  * 判据与 checkLanguageSupport 同源，否则用户会把该服务不支持的语言选进来，
  * 点翻译时整单被 validate 拒绝。
  */
-export function getSupportedTargetCodes(method: string): string[] {
-  return languages.filter((l) => l.value !== "auto" && isMethodSupportedForLanguage(method, l.value)).map((l) => l.value);
+export function getSupportedTargetCodes(method: string, model?: string): string[] {
+  return languages.filter((l) => l.value !== "auto" && isMethodSupportedForLanguage(method, l.value, model)).map((l) => l.value);
 }

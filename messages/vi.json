@@ -35,6 +35,7 @@
     "nameRequired": "Vui lòng nhập tên bảng thuật ngữ"
   },
   "common": {
+    "exportFormat": "Định dạng tệp xuất",
     "exportFolder": "Thư mục xuất",
     "exportFolderDefault": "Tệp xuất ra nằm trong thư mục tải xuống mặc định.",
     "exportFolderBlocked": "Trình duyệt không cho chọn chính Desktop, Documents, Downloads và thư mục người dùng — hãy chọn thư mục con hoặc thư mục khác.",

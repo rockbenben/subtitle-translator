@@ -35,6 +35,7 @@
     "nameRequired": "請填寫術語表名稱"
   },
   "common": {
+    "exportFormat": "匯出檔案格式",
     "exportFolder": "匯出目錄",
     "exportFolderDefault": "匯出會儲存到預設下載資料夾。",
     "exportFolderBlocked": "瀏覽器不允許選「桌面 / 文件 / 下載 / 使用者資料夾」本身，請選子資料夾或任意其他資料夾。",

@@ -35,6 +35,7 @@
     "nameRequired": "Nom du glossaire requis"
   },
   "common": {
+    "exportFormat": "Format d’exportation",
     "exportFolder": "Dossier d'export",
     "exportFolderDefault": "Les exports vont dans le dossier de téléchargement par défaut.",
     "exportFolderBlocked": "Le navigateur n'autorise pas le choix du Bureau, Documents, Téléchargements et le dossier utilisateur eux-mêmes : choisissez un sous-dossier ou un autre dossier.",

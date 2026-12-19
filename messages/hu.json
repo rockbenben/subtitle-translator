@@ -35,6 +35,7 @@
     "nameRequired": "A szójegyzék neve kötelező"
   },
   "common": {
+    "exportFormat": "Exportfájl formátuma",
     "exportFolder": "Exportálási mappa",
     "exportFolderDefault": "Az exportálások az alapértelmezett letöltési mappába kerülnek.",
     "exportFolderBlocked": "A böngésző nem fogadja el magát az Asztalt, a Dokumentumokat, a Letöltéseket vagy a felhasználói mappát — válassz egy almappát vagy bármilyen más mappát.",

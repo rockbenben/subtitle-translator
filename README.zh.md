@@ -57,6 +57,8 @@
 
 ## 快速开始
 
+只有视频或音频，还没有字幕？先用 [FunASR Subtitle](https://github.com/rockbenben/funasr-subtitle) 在 Windows 上转写并导出 SRT，再导入字幕翻译器。
+
 1. 打开 <https://tools.newzone.top/zh/subtitle-translator>，或安装[桌面版](https://github.com/rockbenben/subtitle-translator/releases/latest)。
 2. 拖入一份字幕、整季文件，或者直接粘贴字幕文本。
 3. 选好目标语言，点「翻译」；每份译完就按原文件名下载。

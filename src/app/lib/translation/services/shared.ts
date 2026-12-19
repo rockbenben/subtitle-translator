@@ -524,19 +524,32 @@ const LEADING_THINK_BLOCK_RE = /^(?:\s*<think>[\s\S]*?<\/think>)+\s*/i;
 
 export class InvalidTranslationResponseError extends Error {}
 
-export const getOpenAICompatContent = (data: unknown, serviceName: string): string => {
-  const choice = (data as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> } | null)?.choices?.[0];
+export const getOpenAICompatContent = (data: unknown, serviceName: string, format?: "mistral"): string => {
+  const choice = (data as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> } | null)?.choices?.[0];
   const content = choice?.message?.content;
-  if (typeof content !== "string") {
-    throw new InvalidTranslationResponseError(`Invalid response format from ${serviceName} API`);
-  }
+  const invalidFormat = () => new InvalidTranslationResponseError(`Invalid response format from ${serviceName} API`);
+  if (typeof content !== "string" && (format !== "mistral" || !Array.isArray(content))) throw invalidFormat();
   // finish_reason==="length" = truncated at max_tokens. content is a half
   // translation; returning it would silently poison the cache. Throw with
   // "max_tokens reached" marker → retry.ts treats it as non-retryable.
   if (choice?.finish_reason === "length") {
     throw new Error(`${serviceName} response truncated — max_tokens reached. Raise maxTokens or split input.`);
   }
-  return content.replace(LEADING_THINK_BLOCK_RE, "").trim();
+  if (typeof content === "string") return content.replace(LEADING_THINK_BLOCK_RE, "").trim();
+  // Mistral Chat Completions switches from a string to typed chunks when
+  // thinking is enabled. Never append nested text under a thinking chunk.
+  if (!Array.isArray(content)) throw invalidFormat();
+  const chunks: string[] = [];
+  for (const chunk of content as unknown[]) {
+    if (!chunk || typeof chunk !== "object") throw invalidFormat();
+    const { type, text } = chunk as { type?: unknown; text?: unknown };
+    if (type === "thinking") continue;
+    if (type !== "text" || typeof text !== "string") throw invalidFormat();
+    chunks.push(text);
+  }
+  const translated = chunks.join("").trim();
+  if (!translated) throw invalidFormat();
+  return translated;
 };
 
 export const getClaudeContent = (data: unknown): string => {

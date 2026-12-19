@@ -35,6 +35,7 @@
     "nameRequired": "Nome del glossario obbligatorio"
   },
   "common": {
+    "exportFormat": "Formato di esportazione",
     "exportFolder": "Cartella di esportazione",
     "exportFolderDefault": "Le esportazioni finiscono nella cartella dei download predefinita.",
     "exportFolderBlocked": "Il browser non accetta Desktop, Documenti, Download e la cartella utente stessa: scegli una sottocartella o un'altra cartella.",

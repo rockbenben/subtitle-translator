@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Modal, Input, Button, Flex, Space, App, Typography, theme } from "antd";
 import { useTranslations, useLocale } from "next-intl";
-import { languages, LANGUAGE_PRESETS } from "@/app/lib/translation";
+import { getQwenMtLiteLanguageError, isMethodSupportedForLanguage, isQwenMtLite, languages, LANGUAGE_PRESETS } from "@/app/lib/translation";
 import { getDocUrl, isChineseLocale } from "@/app/utils/localeUtils";
 import { collidesWithSource } from "@/app/utils/sourceLanguageRule";
 
@@ -21,6 +21,8 @@ interface MultiLanguageSettingsModalProps {
   setMultiLanguageMode: (mode: boolean) => void;
   /** 当前源语言：源语言不能同时当目标（见 handleApply）。 */
   sourceLanguage: string;
+  translationMethod?: string;
+  translationModel?: string;
 }
 
 /**
@@ -28,12 +30,13 @@ interface MultiLanguageSettingsModalProps {
  * Input format: language codes separated by comma (English/Chinese) or space.
  * Example: en,zh,ja or en zh ja or en，zh，ja
  */
-const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetLanguages, setMultiLanguageMode, sourceLanguage }: MultiLanguageSettingsModalProps) => {
+const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetLanguages, setMultiLanguageMode, sourceLanguage, translationMethod, translationModel }: MultiLanguageSettingsModalProps) => {
   const t = useTranslations("common");
   const tTranslation = useTranslations("translation");
   const locale = useLocale();
   const { message } = App.useApp();
   const { token } = theme.useToken();
+  const restrictToModel = isQwenMtLite(translationMethod, translationModel);
 
   const [inputValue, setInputValue] = useState(() => (open ? targetLanguages.join(", ") : ""));
 
@@ -89,6 +92,16 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
       if (sourceCodes.length > 0) message.warning(tTranslation("ignoredSourceLangCodes", { codes: sourceCodes.join(", ") }));
       if (unrecognized.length > 0) message.warning(tTranslation("ignoredLangCodes", { codes: unrecognized.join(", ") }));
       return;
+    }
+
+    if (restrictToModel) {
+      for (const lang of applicable) {
+        const error = getQwenMtLiteLanguageError("auto", lang);
+        if (error) {
+          message.warning(error);
+          return; // Keep both the old selection and the user's draft intact.
+        }
+      }
     }
 
     setTargetLanguages(applicable);
@@ -151,7 +164,8 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
                   .split(/[\s,]+/)
                   .map((s) => s.trim().toLowerCase())
                   .filter(Boolean);
-                const merged = [...new Set([...existing, ...p.codes])];
+                const preset = restrictToModel ? p.codes.filter((code) => isMethodSupportedForLanguage("qwenMt", code, translationModel)) : p.codes;
+                const merged = [...new Set([...existing, ...preset])];
                 setInputValue(merged.join(", "));
               }}>
               {tTranslation(p.labelKey)}

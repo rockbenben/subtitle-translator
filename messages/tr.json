@@ -35,6 +35,7 @@
     "nameRequired": "Sözlük adı gerekli"
   },
   "common": {
+    "exportFormat": "Dışa aktarma dosya biçimi",
     "exportFolder": "Dışa aktarma klasörü",
     "exportFolderDefault": "Dışa aktarılanlar varsayılan indirilenler klasörüne gider.",
     "exportFolderBlocked": "Tarayıcı, Masaüstü, Belgeler, İndirilenler ve kullanıcı klasörünün kendisini kabul etmez — bir alt klasör ya da başka bir klasör seçin.",
