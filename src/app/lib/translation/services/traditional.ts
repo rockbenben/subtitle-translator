@@ -484,7 +484,7 @@ export const firstTranslationCandidate = (raw: string): string => {
 
 // /v1/chat/completions → /v1/completions. The two are siblings on every
 // OpenAI-compat server we care about (LM Studio, koboldcpp, vLLM, llama.cpp,
-// HF TGI); the user's URL points at chat, and we need the legacy endpoint where
+// HF TGI, Rapid-MLX); the user's URL points at chat, and we need the legacy endpoint where
 // the prompt passes through untouched (no chat template applied server-side).
 //
 // ⚠ 【改 pathname,别对整串做 $ 锚定的正则替换】。completeOpenAICompatUrl 刻意
@@ -506,7 +506,8 @@ const toCompletionsEndpoint = (u: string): string => {
 
 // ─── Local self-hosted MT weights: shared /v1/completions path ───────────────
 // TranslateGemma and MiLMMT are the same animal: translation-specialized
-// weights the user runs themselves (LM Studio / llama.cpp / koboldcpp / vLLM
+// weights the user runs themselves (LM Studio / llama.cpp / koboldcpp / vLLM /
+// Rapid-MLX
 // —— 【不含 Ollama】，它在 /v1/completions 上仍然套 Modelfile 模板，把下面
 // 预渲染好的提示词再包一层；源码出处见 registry 的
 // RAW_PROMPT_RUNTIME_ENDPOINTS), documented with a FIXED prompt string and
