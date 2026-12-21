@@ -39,8 +39,7 @@ export const joinLines = (text: string, separator: string = "", shouldTrim: bool
 const MAX_DISPLAY_LENGTH = 100000;
 export const truncate = (str: string, num: number = MAX_DISPLAY_LENGTH): string => (str.length <= num ? str : `${str.slice(0, num)}...`);
 
-// 中文段落分割处理
-const splitCNParagraph = (text: string) => {
+export const splitChineseParagraph = (text: string): string => {
   // ⚠ 正则【字面量】,转义必须是单反斜杠。此前整条正则是字符串形式粘贴过来
   // 的双反斜杠(\\n、\\w、\\u4e00):在字面量里 \\n 匹配「反斜杠+字母n」而非
   // 换行 —— 全部换行守卫失效(已有换行仍重复插空行)、[\\u4e00-\\u9fa5]
@@ -54,22 +53,14 @@ const splitCNParagraph = (text: string) => {
   return text.replace(paragraphCNSplitRegex, "$1\n");
 };
 
-// 英文按句切分:Intl.Segmenter 的 sentence 粒度 —— 别为此再引第三方分句库,
-// 为一个函数拉进整个包的体积代价远超收益。
-const splitEnglishParagraph = async (text: string): Promise<string> =>
+const splitEnglishParagraph = (text: string): string =>
   Array.from(new Intl.Segmenter("en", { granularity: "sentence" }).segment(text), (s) => s.segment.trim())
     .filter(Boolean)
     .join("\n");
 
 type ParagraphSplitMethod = "cn" | "en";
-export const splitParagraph = async (text: string, method: ParagraphSplitMethod = "cn"): Promise<string> => {
-  switch (method) {
-    case "cn":
-      return splitCNParagraph(text);
-    case "en":
-      return await splitEnglishParagraph(text);
-  }
-};
+export const splitParagraph = async (text: string, method: ParagraphSplitMethod = "cn"): Promise<string> =>
+  method === "en" ? splitEnglishParagraph(text) : splitChineseParagraph(text);
 
 // 将字符串中的全角数字和字母转为半角
 export const toHalfWidth = (text: string): string => text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 65248));

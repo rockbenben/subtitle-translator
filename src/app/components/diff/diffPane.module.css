@@ -166,18 +166,25 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  width: 100%;
   padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--td-border-2);
   color: var(--td-text-3);
+  font: inherit;
   font-size: 11.5px;
   letter-spacing: 0.04em;
   cursor: pointer;
   background: var(--td-bg-subtle);
-  border-bottom: 1px solid var(--td-border-2);
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 .fold:hover {
   background: var(--td-accent-bg);
   color: var(--td-accent);
+}
+.fold:focus-visible {
+  outline: 2px solid var(--td-accent);
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -278,6 +285,13 @@
 .tickMod { background: var(--td-accent); }
 .tickAdd { background: var(--td-add); }
 .tickDel { background: var(--td-del); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fold,
+  .tick {
+    transition: none;
+  }
+}
 
 /* ── Fullscreen (maximized) diff ─────────────────────────────────────────── */
 .diffFill { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 0; }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useDeferredValue, useState, useMemo } from "react";
-import { Card, Button, Typography, Form, Space, App, Tooltip, Segmented, Spin, Collapse, Alert, Switch, Tag, Input, theme } from "antd";
+import { Card, Button, Typography, Form, Space, Dropdown, App, Tooltip, Segmented, Spin, Collapse, Alert, Tag, Input } from "antd";
 import {
   FileTextOutlined,
   FormatPainterOutlined,
@@ -9,9 +9,9 @@ import {
   ImportOutlined,
   ControlOutlined,
   ClockCircleOutlined,
-  CheckCircleFilled,
   CopyOutlined,
   DownloadOutlined,
+  DownOutlined,
   QuestionCircleOutlined,
 } from "@ant-design/icons";
 import TranslationSettingsExport from "@/app/components/TranslationSettingsExport";
@@ -23,6 +23,8 @@ import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import { useTextStats } from "@/app/hooks/useTextStats";
 import { useExportFilename } from "@/app/hooks/useExportFilename";
 import { useRevealResult } from "@/app/hooks/useRevealResult";
+import type { ReviewState } from "./BilingualReviewPanel";
+import { mergeSubtitleEdits, renderReviewedSubtitle } from "./reviewedSubtitle";
 import { buildReviewPairs, formatSubtitleDuration, inspectSubtitleSource } from "./subtitleCues";
 import { deriveBilingualControlsVisibility, type DetectedSubtitleFormat } from "./bilingualControls";
 
@@ -49,26 +51,22 @@ import LanguageSelector from "@/app/components/LanguageSelector";
 import { useLanguageOptions } from "@/app/components/languages";
 import ApiStatusBlock from "@/app/components/ApiStatusBlock";
 import ContextTranslationBlock from "@/app/components/ContextTranslationBlock";
-import TranslationProgressStrip from "@/app/components/TranslationProgressStrip";
+import TranslationRunProgress from "@/app/components/TranslationRunProgress";
 import { createTranslationHistoryRecorder } from "@/app/lib/storage/translationHistory";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import StatsFooter from "@/app/components/StatsFooter";
-import ToggleRow from "@/app/components/styled/ToggleRow";
+import { TranslationExportOptions, useExportOptions } from "@/app/components/TranslationExportOptions";
 import AdvancedTranslationSettings from "@/app/components/AdvancedTranslationSettings";
-import { selectPreviewLanguage } from "@/app/lib/translation/utils";
-import { estimateZipBytes, finalizeBatchZip, checkZipSize, type ZipEntry } from "@/app/hooks/translation/batchZip";
 import TranslateFailurePanel from "@/app/components/TranslateFailurePanel";
 
 import UploadSourceCard from "@/app/components/UploadSourceCard";
 import styles from "./subtitleTranslator.module.css";
 
 import dynamic from "next/dynamic";
-import { useFileExport } from "@/app/hooks/useFileExport";
-import { useLockExportFolder } from "@/app/components/ExportFolder";
+import { RetryFailedExports, useTranslationExport } from "@/app/components/TranslationResultExport";
 const AssStyleDrawer = dynamic(() => import("./AssStyleDrawer"), { ssr: false });
 // Deferred panels: only mounted behind interaction gates (isTranslating /
 // review-conditions / multiLangModalOpen), so their chunks stay off first load.
-const LiveTranslationResults = dynamic(() => import("@/app/components/LiveTranslationResults"), { ssr: false });
 const BilingualReviewPanel = dynamic(() => import("./BilingualReviewPanel"), { ssr: false });
 const MultiLanguageSettingsModal = dynamic(() => import("@/app/components/MultiLanguageSettingsModal"), {
   ssr: false,
@@ -84,6 +82,26 @@ const { TextArea } = Input;
 
 const uploadFileTypes = getFileTypePresetConfig("subtitle");
 type OutputView = "review" | "raw" | "extracted";
+
+type SubtitleResult = {
+  text: string;
+  extension: string;
+  language: string;
+  input: Parameters<typeof assembleSubtitleOutput>[0];
+  review: ReviewState;
+  translatedOnly?: { text: string; extension: string };
+  sourceName: string;
+  multiLanguage: boolean;
+  sourceText: string;
+};
+
+const renderResult = (result: SubtitleResult, pure = false) => {
+  if (!result.review.edits.size) return pure && result.translatedOnly ? result.translatedOnly.text : result.text;
+  return renderReviewedSubtitle(pure ? { ...result.input, isBilingual: false } : result.input, result.review.edits);
+};
+
+const pureMachineText = ({ input, text, translatedOnly }: Pick<SubtitleResult, "input" | "text" | "translatedOnly">) =>
+  input.isBilingual ? translatedOnly?.text ?? assembleSubtitleOutput({ ...input, isBilingual: false }) : text;
 
 const SubtitleTranslator = () => {
   const tSubtitle = useTranslations("SubtitleTranslator");
@@ -111,15 +129,13 @@ const SubtitleTranslator = () => {
     sourceLanguage,
     targetLanguage,
     targetLanguages,
-    setTargetLanguages,
+    setTargetLanguages: updateTargetLanguages,
     useCache,
     setUseCache,
     removeChars,
     setRemoveChars,
     multiLanguageMode,
     setMultiLanguageMode,
-    translatedText,
-    setTranslatedText,
     failedCount,
     failedLines,
     failedLangs,
@@ -130,21 +146,14 @@ const SubtitleTranslator = () => {
     runRetry,
     isScopedRetry,
     getActiveTargetLangs,
-    isDisposed,
     isTranslating,
     resetProgress,
-    liveLinesStore,
     clearLiveLines,
     recordLiveLine,
-    progressPercent,
-    progressInfo,
-    runContext,
-    batchSummary,
     handleLanguageChange,
     handleSwapLanguages,
-    requestCancel,
     isCancelRequested,
-    runCancelled,
+    isRunActiveOrStopped,
     retryCount,
     setRetryCount,
     requestTimeoutSec,
@@ -152,38 +161,22 @@ const SubtitleTranslator = () => {
     runBatchTranslation,
     reportLangFailure,
     noteFileFailure,
-    recordBatchTarget,
+    saveBatchFiles,
+    continueAsBatch,
+    getBatchSource,
+    lockedBatchTemplate,
+    isCarriedFile,
+    onBatchChange,
+    languageConfigVersion,
+    preserveTargetResults,
   } = useTranslationContext();
   const translationModel = translationMethod === "qwenMt" ? getSelectedConfig().model : undefined;
 
-  useLockExportFolder(isTranslating);
   const { targetOptions } = useLanguageOptions();
   const { message } = App.useApp();
-  const exportFile = useFileExport();
-  const { token } = theme.useToken();
 
   const sourceStats = useTextStats(sourceText);
-  const [reviewDraft, setReviewDraft] = useState<{ text: string; editedCount: number } | null>(null);
-  const effectiveTranslatedText = reviewDraft?.text ?? translatedText;
-  const resultStats = useTextStats(effectiveTranslatedText);
-
-  // 多语言 >1 时【下载调用成功】的语种（浏览器是否真正落盘不可观测；异常会走
-  // catch，不会记录）。不能用 failedLangs 反推：runTranslation 在 validate 之前
-  // 就 clearFailures()，重试卡在校验时会把上一轮的失败语种“洗白”，于是页面会
-  // 宣称全部导出、而那个语言的稿子从没写出来。
-  const [exportedLangs, setExportedLangs] = useState<string[]>([]);
-  const [seenSourceLanguage, setSeenSourceLanguage] = useState(sourceLanguage);
-  if (seenSourceLanguage !== sourceLanguage) {
-    setSeenSourceLanguage(sourceLanguage);
-    setExportedLangs([]);
-  }
-  const hasVisibleResult = Boolean(translatedText && !(multiLanguageMode && targetLanguages.length > 1));
-  // 多语言 >1 时不显示单语结果卡（避免把一种语言冒充全部），但产物已自动下载。
-  // 没有这行汇总，页面上只剩「对照校对 - 某一种语言」，用户不知道另一种去了哪。
-  // 只列下载成功的语种；预览语言失败时 translatedText 为空，但汇总仍要出现。
-  // 与当前目标集求交集：移除一个语种后，它的旧文件不该继续出现在汇总里。
-  const exportedSummaryLangs = multiLanguageMode && targetLanguages.length > 1 ? targetLanguages.filter((code) => exportedLangs.includes(code)) : [];
-  const showExportedSummary = Boolean(!isTranslating && !isCancelRequested() && exportedSummaryLangs.length > 0);
+  const { exporting, runExport, wasSaved, rememberSaved, failedIds, clearFailed, markFailed, saveFiles, markSaved } = useTranslationExport(isTranslating, sourceText);
 
   const [exportMode, setExportMode] = useLocalStorage<"translatedOnly" | "bilingual" | "both">("subtitle-translator-exportMode", "translatedOnly");
   // bilingualOrder 标识双语拼接顺序:谁先呈现(SRT/VTT/ASS 多行 = 在上;LRC 行内 = 在前)
@@ -243,43 +236,42 @@ const SubtitleTranslator = () => {
     batchFileNames,
   });
   const [contextAware, setContextAware] = useLocalStorage("subtitle-translator-contextAware", SUBTITLE_DEFAULTS.contextAware); // 上下文感知翻译开关,默认值与 CLI 共用
-  // 默认关：媒体服务器（Plex/Jellyfin/MKVToolNix）要的是散装文件，自动打包会
-  // 直接破坏那条用法；ZIP 是给「一跑上百个语种、浏览器会拦连续下载」的场景用的。
-  const [zipMultiLanguage, setZipMultiLanguage] = useLocalStorage<boolean>("subtitle-translator-zipMultiLanguage", false);
+  const options = useExportOptions("subtitle-translator", multipleFiles.length, multiLanguageMode ? targetLanguages.length : 1, exportMode === "both" ? 2 : 1, uploadMode === "multiple");
+  const { zipFor, zipPreferred } = options;
   const [advancedOpen, setAdvancedOpen] = useLocalStorage<boolean>("subtitle-translator-advancedOpen", false);
   const [multiLangModalOpen, setMultiLangModalOpen] = useState(false);
   const [assStyleOpen, setAssStyleOpen] = useState(false);
   // 提取出的纯文本预览 — 只在 SubtitleTranslator 和 MDTranslator 用,
   // 不应该污染 TranslationProvider 的共享 state。
   const [extractedText, setExtractedText] = useState("");
-  const [preview, setPreview] = useState<{
-    extension: string;
-    language: string;
-    bilingual: boolean;
-    bilingualSuffix: boolean;
-    sourceText: string;
-    sourceFormat: string;
-  } | null>(null);
-  const translatedTextLang = preview?.language;
-  const reviewLangCode = translatedTextLang ?? targetLanguages[0] ?? targetLanguage;
-  const reviewLanguageLabel = multiLanguageMode && targetLanguages.length > 1 ? targetOptions.find((option) => option.value === reviewLangCode)?.label : undefined;
-  const { customFileName, setCustomFileName, generateFileName } = useExportFilename("subtitle-translator");
+  const [results, setResults] = useState<Record<string, SubtitleResult>>({});
+  const [selectedLanguage, setSelectedLanguage] = useState<string>();
+  const preview = selectedLanguage ? results[selectedLanguage] : undefined;
+  const availableLanguages = (multiLanguageMode ? targetLanguages : [targetLanguage]).filter((lang) => results[lang]);
+  const resetResults = () => {
+    setResults({});
+    setSelectedLanguage(undefined);
+  };
+  useResetOnSourceChange(String(languageConfigVersion), () => {
+    if (!preserveTargetResults && !onBatchChange) return resetResults();
+    setResults(Object.fromEntries(availableLanguages.map((lang) => [lang, results[lang]])));
+    if (!selectedLanguage || !availableLanguages.includes(selectedLanguage)) setSelectedLanguage(availableLanguages[0]);
+  });
 
-  const canReviewBase = Boolean(
-    uploadMode === "single" &&
-      translatedText &&
-      preview &&
-      sourceText === preview.sourceText &&
-      exportMode === "translatedOnly" &&
-      !preview.bilingual &&
-      failedCount === 0 &&
-      !isTranslating,
+  const hasVisibleResult = Boolean(preview);
+  const languageLabel = (lang: string) => targetOptions.find((option) => option.value === lang)?.label ?? lang;
+  const { customFileName, setCustomFileName, generateFileName } = useExportFilename("subtitle-translator", getBatchSource);
+
+  // 对照校对始终以原始单语译文为基准，双语文件的时间轴和样式可能已经改变。
+  const { input, text = "", translatedOnly } = preview ?? {};
+  const reviewText = useMemo(
+    () => input ? pureMachineText({ input, text, translatedOnly }) : "",
+    [input, text, translatedOnly],
   );
-  const reviewPairCount = useMemo(
-    () => (canReviewBase && preview ? buildReviewPairs(preview.sourceText, preview.sourceFormat, translatedText, preview.extension).length : 0),
-    [canReviewBase, preview, translatedText],
-  );
-  const canReview = canReviewBase && reviewPairCount > 0;
+  const canReview = useMemo(() => Boolean(
+    uploadMode === "single" && input && sourceText === preview?.sourceText && !isTranslating &&
+    buildReviewPairs(sourceText, input.fileType, reviewText, input.fileType).length,
+  ), [uploadMode, input, sourceText, preview?.sourceText, isTranslating, reviewText]);
 
   const [preferredView, setPreferredView] = useState<OutputView>("review");
   const effectiveView: OutputView =
@@ -296,20 +288,43 @@ const SubtitleTranslator = () => {
   // 有失败时不自动滚到结果：失败面板在结果上方，滚过去会把「哪几行失败 / 重试」
   // 挤出视野，让一次部分失败看起来像全成功。
   // 取消后保留进度条作为续跑凭据，不把用户带到可能存在的半成品结果上。
-  const resultRef = useRevealResult(isTranslating, (hasVisibleResult || canReview || showExportedSummary) && !(failedCount > 0 || failedLangs.length > 0 || runHadFailures) && !isCancelRequested());
+  const resultRef = useRevealResult(isTranslating, hasVisibleResult && !(failedCount > 0 || failedLangs.length > 0 || runHadFailures) && !isCancelRequested());
 
-  // 源文一变，上一轮的「已导出」就不再属于当前内容（哪怕只是粘贴了新台词）；
-  // 汇总必须跟着消失，否则它会在新源文上宣称旧文件已导出。
-  useResetOnSourceChange(sourceText, () => {
-    setExtractedText("");
-    setExportedLangs([]);
-  });
+  useResetOnSourceChange(sourceText, () => setExtractedText(""));
 
-  const recordExportedLang = (lang: string) => {
-    // 汇总只覆盖单文件多语言；批量路径的「哪些文件成功了」由现有失败面板/汇总负责。
-    if (multipleFiles.length > 1) return;
-    setExportedLangs((prev) => (prev.includes(lang) ? prev : [...prev, lang]));
+  const effectiveTranslatedText = useMemo(
+    () => effectiveView === "raw" && preview ? renderResult(preview) : "",
+    [effectiveView, preview],
+  );
+  const resultStats = useTextStats(effectiveTranslatedText);
+
+  const buildFiles = (result: SubtitleResult) => {
+    const { sourceName, language, extension, multiLanguage, translatedOnly } = result;
+    const nameFor = (ext: string) => generateFileName(sourceName, language, ext, multiLanguage);
+    const current = {
+      id: language + (result.input.isBilingual ? ".bilingual" : ".translatedOnly"),
+      name: translatedOnly ? appendBilingualSuffix(nameFor(extension)) : nameFor(extension),
+      content: renderResult(result),
+      label: language + " · " + tSubtitle(result.input.isBilingual ? "bilingual" : "translatedOnly"),
+    };
+    if (!translatedOnly) return [current];
+    return [{ id: language + ".translatedOnly", name: nameFor(translatedOnly.extension), content: renderResult(result, true), label: language + " · " + tSubtitle("translatedOnly") }, current];
   };
+
+  // A mode change takes effect per language only when its result is replaced.
+  React.useLayoutEffect(() => {
+    if (isTranslating || !failedIds.length) return;
+    const retired = Object.values(results)
+      .filter((result) => !result.translatedOnly)
+      .map(({ language, input }) => language + (input.isBilingual ? ".translatedOnly" : ".bilingual"))
+      .filter((id) => failedIds.includes(id));
+    if (!retired.length) return;
+    markSaved(retired);
+  }, [results, isTranslating, failedIds, markSaved]);
+
+  const resultFiles = (languages: string[], ids?: string[]) =>
+    languages.flatMap((lang) => buildFiles(results[lang]))
+      .filter(({ id }) => !ids || ids.includes(id));
 
   const performTranslation = async (sourceText: string, fileNameSet?: string, fileIndex?: number, totalFiles?: number) => {
     const rawLines = splitTextIntoLines(sourceText);
@@ -342,36 +357,13 @@ const SubtitleTranslator = () => {
       return;
     }
 
-    // ZIP 是可选项，不能替掉逐文件导出：媒体服务器（Plex/Jellyfin/MKVToolNix）
-    // 要的是散装文件。这里在发请求前按体积决定本轮落盘方式 —— 跑完十分钟才发现
-    // 装不下，缓存也救不回那段等待。
-    const zipWanted = zipMultiLanguage && multiLanguageMode && targetLangs.length > 1;
-    const zipProfile = exportMode === "both" ? "subtitle-both" : exportMode === "bilingual" ? "subtitle-bilingual" : "subtitle-translatedOnly";
-    const zipActive = zipWanted && checkZipSize(estimateZipBytes(sourceText, targetLangs.length, zipProfile), { message, tTranslation });
-    const zipEntries: ZipEntry[] = [];
-    // 收进 ZIP 的语种:记账等 ZIP 真的落盘后再补（见下方 finalizeBatchZip）。
-    const zipLangs: string[] = [];
-
-    // 预览语言:常规跑 = 本轮第一个语言(旧行为);多语言 scoped 重试 = 保持
-    // 当前预览的语言 —— 仅当它也在重试范围内时刷新,否则不动预览。不加这条,
-    // 重试会把用户正在校对的 targetLangs[0](现在是第一个【失败】语言)静默
-    // 换掉;重试再失败时预览也不会被清空(runTranslation 在 scoped 重试下不清
-    // translatedText)。单语言模式恒取 targetLangs[0]:预览是唯一输出。
-    const previewLang = selectPreviewLanguage(targetLangs, translatedTextLang, multiLanguageMode && isScopedRetry());
-
+    if (uploadMode === "single" && !isScopedRetry()) resetResults();
+    let activeLanguage = isScopedRetry() ? selectedLanguage : undefined;
     const fileName = fileNameSet || multipleFiles[0]?.name || "subtitle";
     const captureHistory = createTranslationHistoryRecorder("subtitle", sourceText);
     // 源文件物理扩展名:SSA 与 ASS 共用 "ass" 管线,导出时靠它回写 .ssa
     const dotIdx = fileName.lastIndexOf(".");
     const sourceExt = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : undefined;
-
-    // Helper to generate subtitle output based on bilingual mode — assembly
-    // itself lives in formats/subtitle assembleSubtitleOutput (shared with the CLI).
-    // softFilledIndices:双语装配据此判断哪些行只出一半 —— 必须是【引擎给的
-    // 软失败下标】而不是"译文==原文"的字符串比较,否则专有名词/数字/♪ 这类
-    // 合法译成自身的行会被吃掉一半(见 formats/subtitle 的 isSoftFilledHalf)。
-    const generateSubtitle = (isBilingual: boolean, translatedLines: string[], exportLang: string, softFilledIndices?: ReadonlySet<number>, emptiedIndices?: ReadonlySet<number>): string =>
-      assembleSubtitleOutput({ lines, contentIndices, contentLines, translatedLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, assAutoWrap, softFilledIndices, emptiedIndices });
 
     // ASS 覆盖标签、硬换行和原生 VTT 说话人标注在本地还原。
     const { cleanLines, tagMaps } = prepareSubtitleForTranslation(contentLines, fileType);
@@ -422,75 +414,40 @@ const SubtitleTranslator = () => {
         });
         const { translatedLines, emptiedSlots } = finishSubtitleLines(rawTranslatedLines, { fileType, tagMaps, softFilled, removeChars });
 
-        // Generate file name base
-        const langLabel = currentTargetLang;
-
-        // Handle different export modes
-        if (exportMode === "both") {
-          // Generate and download both translated-only and bilingual versions
-          const translatedOnlySubtitle = generateSubtitle(false, translatedLines, currentTargetLang, softFilled, emptiedSlots);
-          const bilingualSubtitle = generateSubtitle(true, translatedLines, currentTargetLang, softFilled, emptiedSlots);
-          history.enqueue(translatedOnlySubtitle);
-          const translatedOnlyExt = getOutputFileExtension(fileType, false, bilingualFormat, sourceExt);
-          const bilingualExt = getOutputFileExtension(fileType, true, bilingualFormat, sourceExt, assNativeRebuild);
-
-          const translatedOnlyFileName = generateFileName(fileName, langLabel, translatedOnlyExt, multiLanguageMode);
-          // bilingual 文件在扩展名前插 .bilingual 后缀,避免跟 translatedOnly 文件同名冲突
-          // (ASS/LRC 源、SRT+format=srt 三种场景下两个 ext 相同,不区分会被浏览器覆盖下载)
-          const bilingualFileName = appendBilingualSuffix(generateFileName(fileName, langLabel, bilingualExt, multiLanguageMode));
-
-          if (zipActive) {
-            zipEntries.push({ name: translatedOnlyFileName, content: translatedOnlySubtitle }, { name: bilingualFileName, content: bilingualSubtitle });
-            // ZIP 路径的记账推迟到【落盘成功】之后（见下方 finalizeBatchZip）——
-            // 打包失败时若现在就记，「已导出：xx、yy」会与「ZIP 打包失败」同屏对冲。
-            zipLangs.push(currentTargetLang);
-          } else {
-            // 记下实际写入名:导出目录下重跑会让路成 `x (1).srt`,toast 必须照实报
-            const writtenOnly = await downloadFile(translatedOnlySubtitle, translatedOnlyFileName);
-            const writtenBilingual = await downloadFile(bilingualSubtitle, bilingualFileName);
-
-            // Show success message for single file mode — 行级软失败时降级,
-            // 不跟失败面板唱反调
-            if (!multiLanguageMode && multipleFiles.length <= 1 && !hadRunFailures()) {
-              // 两个文件同一目录,合成一条:报的是实际写入名(可能带让路后缀)
-              message.success(describeExport(t, { fileName: `${writtenOnly.fileName}, ${writtenBilingual.fileName}`, dir: writtenOnly.dir }));
-            }
-            recordExportedLang(currentTargetLang);
-            recordBatchTarget(currentTargetLang);
+        const input = {
+          lines, contentIndices, contentLines, translatedLines, fileType, assContentStartIndex, tagMaps,
+          isBilingual: needsBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle,
+          sourceLanguage, exportLang: currentTargetLang, assAutoWrap, softFilledIndices: softFilled, emptiedIndices: emptiedSlots,
+        };
+        const result: SubtitleResult = {
+          language: currentTargetLang, sourceName: fileName, sourceText, multiLanguage: multiLanguageMode,
+          input, review: { edits: new Map() }, text: assembleSubtitleOutput(input),
+          extension: getOutputFileExtension(fileType, needsBilingual, bilingualFormat, sourceExt, assNativeRebuild),
+          translatedOnly: exportMode === "both" ? {
+            text: assembleSubtitleOutput({ ...input, isBilingual: false }),
+            extension: getOutputFileExtension(fileType, false, bilingualFormat, sourceExt),
+          } : undefined,
+        };
+        history.enqueue(result.translatedOnly?.text ?? result.text);
+        const previous = uploadMode === "single" || isCarriedFile() ? results[currentTargetLang] : undefined;
+        if (isScopedRetry() && previous?.sourceText === sourceText) {
+          result.review = previous.review;
+          if (previous.review.edits.size) {
+            const { edits, conflicts } = mergeSubtitleEdits(
+              pureMachineText(previous), pureMachineText(result), fileType, previous.review.edits,
+            );
+            result.review = { ...previous.review, edits, onlyEdited: previous.review.onlyEdited && edits.size > 0 };
+            if (conflicts) message.warning(tTranslation("retryKeptEdits"));
           }
-
-          // 多语言模式下只把 previewLang(常规跑 = 第一个语言)写入 translatedText
-          // 作 UI 预览;其它语言已落盘(或收进 zipEntries),UI 不再重复展示
-          if (currentTargetLang === previewLang) {
-            setTranslatedText(bilingualSubtitle);
-            setPreview({ extension: bilingualExt, language: currentTargetLang, bilingual: true, bilingualSuffix: true, sourceText, sourceFormat: fileType });
-            setPreferredView("review");
-            setReviewDraft(null);
-          }
+        }
+        if (uploadMode === "multiple") {
+          await saveBatchFiles(currentTargetLang, buildFiles(result));
         } else {
-          // Generate single version based on mode
-          const finalSubtitle = generateSubtitle(needsBilingual, translatedLines, currentTargetLang, softFilled, emptiedSlots);
-          history.enqueue(finalSubtitle);
-          const fileExt = getOutputFileExtension(fileType, needsBilingual, bilingualFormat, sourceExt, assNativeRebuild);
-          const downloadFileName = generateFileName(fileName, langLabel, fileExt, multiLanguageMode);
-
-          // Always download in multi-language mode
-          if (multiLanguageMode || multipleFiles.length > 1) {
-            if (zipActive) {
-              zipEntries.push({ name: downloadFileName, content: finalSubtitle });
-              zipLangs.push(currentTargetLang);
-            } else {
-              await downloadFile(finalSubtitle, downloadFileName);
-              recordExportedLang(currentTargetLang);
-              recordBatchTarget(currentTargetLang);
-            }
-          }
-
-          if (currentTargetLang === previewLang) {
-            setTranslatedText(finalSubtitle);
-            setPreview({ extension: fileExt, language: currentTargetLang, bilingual: needsBilingual, bilingualSuffix: false, sourceText, sourceFormat: fileType });
+          setResults((prev) => ({ ...prev, [currentTargetLang]: result }));
+          activeLanguage ??= currentTargetLang;
+          if (currentTargetLang === activeLanguage) {
+            setSelectedLanguage(currentTargetLang);
             setPreferredView("review");
-            setReviewDraft(null);
           }
         }
 
@@ -500,82 +457,77 @@ const SubtitleTranslator = () => {
       } catch (error: unknown) {
         // 双语产物失败时正文换成双语提示;级联中止不算失败(reportLangFailure 返回 false)。
         // 带上 fileName:整语言失败也要进重试的文件维范围,否则那个文件会被判成"没失败"而跳过。
-        if (reportLangFailure(error, currentTargetLang, needsBilingual ? `${describeError(error, tTranslation)} ${tSubtitle("bilingualError")}` : undefined, fileName)) hasFailedLang = true;
+        const detail = needsBilingual ? [describeError(error, tTranslation), tSubtitle("bilingualError")].join(" ") : undefined;
+        if (reportLangFailure(error, currentTargetLang, detail, fileName)) hasFailedLang = true;
       }
     }
 
-    if (zipActive && zipEntries.length > 0 && !isDisposed()) {
-      // 取消/有失败时仍把已完成部分导出（逐文件模式也是这个行为），但不用绿色
-      // 成功跟失败面板对冲。
-      const zipWritten = await finalizeBatchZip({
-        entries: zipEntries,
-        sourceFileName: fileName,
-        isRetry: isScopedRetry(),
-        hasFailures: isCancelRequested() || hasFailedLang || hadRunFailures(),
-        t,
-        tTranslation,
-        message,
-      });
-      if (!zipWritten) {
-        noteFileFailure(fileName, zipLangs);
-        return;
-      }
-      // 记账放在【落盘成功】之后：打包失败时「已导出：xx、yy」不该与
-      // 「ZIP 打包失败」同屏出现（界面声称的状态必须与真实状态一致）。
-      zipLangs.forEach((lang) => {
-        recordExportedLang(lang);
-        recordBatchTarget(lang);
-      });
-    }
     if (hasFailedLang) noteFileFailure(fileName);
-
-    // Show success message after all languages completed (for single file multi-language mode);
-    // 有任何 lang 失败时跳过此消息(per-lang error toast 已显示,避免红+绿对冲)
-    // isDisposed:中途导航离开时每个 lang 都按级联静默 continue,hasFailedLang
-    // 仍是 false —— 不挡会在用户切去的页面上弹"已导出 N 个文件"的假成功。
-    // 不设 length > 1 门槛:多语言模式必自动下载(哪怕只剩 1 个语言 —— 单语言
-    // scoped 重试就是这个形态),没有 toast 的话用户只看到面板消失 + 一次静默
-    // 下载,会误判重试没生效。
-    // 行级软失败也要挡住绿色成功：失败面板同屏说着「N 行没译出」，顶部再报
-    // 「翻译完成」就是对冲。both 分支早已用 !hadRunFailures()，这里此前只挡了
-    // 语言级失败。
-    if (!zipActive && multiLanguageMode && multipleFiles.length <= 1 && !hasFailedLang && !hadRunFailures() && !isDisposed() && !isCancelRequested()) {
-      const fileCount = exportMode === "both" ? targetLangs.length * 2 : targetLangs.length;
-      // 计数不能直接拼在「已导出」前面：zh 会读成「2 已导出」。用语言无关的
-      // ×N 后缀说明多份产物；只有 1 份时不显示（那时括号里的数字没有信息量）。
-      message.success(fileCount > 1 ? `${tTranslation("translationExported")} × ${fileCount}` : tTranslation("translationExported"));
-    }
   };
 
-  const handleExportFile = (contentOverride?: string, successToast?: string) => {
-    const uploadFileName = multipleFiles[0]?.name || "subtitle";
-    // 输出卡片只在 translatedText 非空时渲染,而 translatedText 写入必伴随 ext/lang
-    // 的同帧 setState,所以 handleExportFile 触发时两者必非 null —— ?? 仅作类型收窄兜底
-    const fileExt = preview?.extension ?? "srt";
-    const langLabel = translatedTextLang ?? targetLanguage;
-
-    // Use custom filename if set, otherwise use default pattern
-    let fileName = generateFileName(uploadFileName, langLabel, fileExt, multiLanguageMode);
-    // both 模式下的 bilingual 预览要加 .bilingual 后缀,跟翻译时下载的 bilingual 文件名一致
-    if (preview?.bilingualSuffix) {
-      fileName = appendBilingualSuffix(fileName);
-    }
-    void exportFile(contentOverride ?? translatedText, fileName, undefined, successToast);
-  };
-
-  const handleCopyResult = () => {
-    copyToClipboard(effectiveTranslatedText);
-  };
-
-  const handleExportResult = () => {
-    if (reviewDraft) {
-      const committed = reviewDraft.text;
-      setTranslatedText(committed);
-      setReviewDraft(null);
-      handleExportFile(committed, tSubtitle("reviewDownloaded"));
+  const handleCopyResult = () => preview && copyToClipboard(renderResult(preview));
+  const handleExportResult = (choice: "preview" | "translatedOnly" | "both" | "all" | "retry") => runExport(async () => {
+    if (!preview) return;
+    const languages = choice === "all" || choice === "retry" ? availableLanguages : [preview.language];
+    const entries = resultFiles(languages, choice === "retry" ? failedIds : undefined);
+    if (choice === "both" || choice === "all" || choice === "retry") {
+      await saveFiles({
+        entries, zip: zipFor(entries.length), warnOnZipSize: true, sourceFileName: preview.sourceName,
+        hasFailures: hadRunFailures(), t, tTranslation, message,
+      });
       return;
     }
-    handleExportFile();
+    const file = entries[choice === "translatedOnly" ? 0 : entries.length - 1];
+    try {
+      const written = await downloadFile(file.content, file.name);
+      rememberSaved(file.name, file.content);
+      markSaved([file.id]);
+      message.success(describeExport(t, written));
+    } catch {
+      if (fileCount > 1) markFailed(file.id);
+      message.error(t("exportFailed", { fileName: file.name }));
+    }
+  });
+
+  const exportDisabled = exporting || isTranslating || !preview;
+  const manyLanguages = availableLanguages.length > 1;
+  const fileCount = availableLanguages.reduce((count, lang) => count + (results[lang].translatedOnly ? 2 : 1), 0);
+  const exportButton = fileCount > 1 ? (
+    <Button
+      className={styles.exportButton}
+      type="primary"
+      size="small"
+      icon={<DownloadOutlined aria-hidden />}
+      disabled={exportDisabled}
+      loading={exporting}
+      onClick={() => handleExportResult("all")}>
+      {tTranslation("exportAllFile")} <bdi>({fileCount}){zipFor(fileCount) && " · ZIP"}</bdi>
+    </Button>
+  ) : (
+    <Button
+      className={styles.exportButton}
+      aria-label={preview?.input.isBilingual ? tSubtitle("exportBilingual") + " ." + preview.extension : undefined}
+      type="primary"
+      size="small"
+      icon={<DownloadOutlined aria-hidden />}
+      disabled={exportDisabled}
+      loading={exporting}
+      onClick={() => handleExportResult("preview")}>
+      <span>
+        {t("exportFile")}
+        {preview && <> <bdi dir="ltr">.{preview.extension}</bdi></>}
+      </span>
+    </Button>
+  );
+
+  const onAddToSingle = (file: File) => {
+    const languages = availableLanguages.filter((lang) => results[lang].sourceText === sourceText);
+    if (!languages.length) {
+      clearResults();
+      return true;
+    }
+    const completed = languages.filter((lang) => !results[lang].input.softFilledIndices?.size);
+    return continueAsBatch(file, sourceText, completed.map((lang) => ({ lang, entries: buildFiles(results[lang]) })), wasSaved, customFileName);
   };
 
   const handleExtractText = () => {
@@ -610,12 +562,10 @@ const SubtitleTranslator = () => {
   // TranslationProgressStrip 完成后常驻成 DONE 凭据,只认自己的 ✕(onDismiss) ——
   // 不清进度,Clear All 后它还顶着「翻译完成」。
   const clearResults = () => {
+    clearFailed();
     resetProgress();
-    setTranslatedText("");
-    setPreview(null);
-    setReviewDraft(null);
+    resetResults();
     setPreferredView("review");
-    setExportedLangs([]);
     clearLiveLines();
     clearFailures();
   };
@@ -625,22 +575,26 @@ const SubtitleTranslator = () => {
   if (hasVisibleResult) viewOptions.push({ label: tSubtitle("viewRawSubtitle"), value: "raw" });
   if (extractedText) viewOptions.push({ label: tTranslation("extractedText"), value: "extracted" });
 
-  const hasOutputCard = hasVisibleResult || canReview || Boolean(extractedText);
+  const hasOutputCard = hasVisibleResult || Boolean(extractedText);
 
   const singleViewTitle =
     effectiveView === "extracted" ? tTranslation("extractedText") : effectiveView === "review" ? tSubtitle("reviewTitle") : tTranslation("translationResult");
 
+  const setTargetLanguages = (next: string[]) =>
+    updateTargetLanguages(next, uploadMode === "multiple" ? multipleFiles : undefined, preview?.sourceText === sourceText);
+
   const handleStartTranslate = () => {
-    setExportedLangs([]);
-    return uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"));
+    if (!isScopedRetry()) clearFailed();
+    return uploadMode === "single"
+      ? runTranslation(performTranslation, sourceText)
+      : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"), zipPreferred, customFileName);
   };
 
-  const currentLangLabel =
-    runContext.targetLang && (multiLanguageMode && targetLanguages.length > 1 || (runContext.targetCount ?? 0) > 1)
-      ? (targetOptions.find((option) => option.value === runContext.targetLang)?.label ?? runContext.targetLang)
-      : undefined;
+  const retryTranslation = () => {
+    if (uploadMode === "single" && preview && preview.sourceText !== sourceText) return handleStartTranslate();
+    return runRetry(handleStartTranslate);
+  };
 
-  const isRunActiveOrStopped = isTranslating || runCancelled || (progressPercent > 0 && progressPercent < 100);
 
   return (
     <Spin spinning={isFileProcessing} description={t("pleaseWait")} size="large">
@@ -648,7 +602,7 @@ const SubtitleTranslator = () => {
         <div className={styles.workbenchGrid}>
           {/* Left Column: Upload, Inspection Strip, Primary Action & Live Stream */}
           <div className={styles.paneCol}>
-            <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating} onClear={clearResults} onSourceChange={clearResults}>
+            <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating || exporting} onClear={clearResults} onSourceChange={clearResults} onBatchChange={onBatchChange} onAddToSingle={onAddToSingle}>
               {uploadMode === "single" && sourceText.trim() && (
                 sourceFileType === "error" ? (
                   <Alert type="warning" showIcon title={tSubtitle("unsupportedSub")} className="!mt-3" />
@@ -689,39 +643,22 @@ const SubtitleTranslator = () => {
                   block
                   icon={<GlobalOutlined aria-hidden />}
                   className={styles.translateBtn}
+                  disabled={exporting}
                   onClick={handleStartTranslate}>
                   {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
                 </Button>
               </div>
             )}
 
-            <TranslationProgressStrip
-              cancelled={runCancelled}
-              isTranslating={isTranslating}
-              percent={progressPercent}
-              onCancel={requestCancel}
-              onResume={handleStartTranslate}
-              resumable={useCache}
-              onDismiss={resetProgress}
-              multiLanguageMode={multiLanguageMode}
-              targetLanguageCount={targetLanguages.length}
-              failed={failedCount > 0 || failedLangs.length > 0 || runHadFailures}
-              lineFailures={failedCount > 0}
-              currentCount={progressInfo.current}
-              totalCount={progressInfo.total}
-              runContext={runContext}
-              currentLangLabel={currentLangLabel}
-              batchSummary={uploadMode === "multiple" ? batchSummary : null}>
-              {isTranslating && uploadMode === "single" && (
-                <LiveTranslationResults
-                  storageKey="subtitle-translator-liveExpanded"
-                  waitingLabel={tSubtitle("liveWaiting")}
-                  noneSucceededLabel={tSubtitle("liveNoneSucceeded")}
-                  store={liveLinesStore}
-                  processedCount={progressInfo.current}
-                />
-              )}
-            </TranslationProgressStrip>
+            <TranslationRunProgress
+              tool="subtitle-translator"
+              batch={uploadMode === "multiple"}
+              languages={targetOptions}
+              onResume={retryTranslation}
+              onRestart={handleStartTranslate}
+              waitingLabel={tSubtitle("liveWaiting")}
+              noneSucceededLabel={tSubtitle("liveNoneSucceeded")}
+            />
           </div>
 
           {/* Right Column: Slimmed Craft Studio Configuration */}
@@ -880,13 +817,7 @@ const SubtitleTranslator = () => {
                   </Tooltip>
                 )}
 
-                {multiLanguageMode && (
-                  <div className={styles.zipRow}>
-                    <ToggleRow label={tTranslation("zipMultiLanguage")} tooltip={tTranslation("zipMultiLanguageTooltip")}>
-                      <Switch size="small" checked={zipMultiLanguage} onChange={setZipMultiLanguage} disabled={isTranslating} aria-label={tTranslation("zipMultiLanguage")} />
-                    </ToggleRow>
-                  </div>
-                )}
+                <TranslationExportOptions className={styles.zipRow} options={options} disabled={isTranslating || exporting} />
               </div>
 
               <Collapse
@@ -908,6 +839,7 @@ const SubtitleTranslator = () => {
                       <AdvancedTranslationSettings
                         disabled={isTranslating}
                         customFileName={customFileName}
+                        lockedBatchTemplate={lockedBatchTemplate}
                         setCustomFileName={setCustomFileName}
                         removeChars={removeChars}
                         setRemoveChars={setRemoveChars}
@@ -934,120 +866,156 @@ const SubtitleTranslator = () => {
           lines={failedLines}
           failedLangs={failedLangs}
           reason={failedReason}
-          disabled={isTranslating}
-          onRetry={() => runRetry(() => (uploadMode === "single" ? runTranslation(performTranslation, sourceText) : runBatchTranslation(performTranslation, multipleFiles, readFile, tSubtitle("noFileUploaded"))))}
+          disabled={isTranslating || exporting}
+          onRetry={retryTranslation}
         />
 
         {/* Unified Bottom Output Workbench */}
-        {uploadMode === "single" && (hasOutputCard || showExportedSummary) && (
-          <div className={styles.resultSection} ref={resultRef}>
-            {showExportedSummary && (
-              <div
-                className={styles.exportedBanner}
-                style={{
-                  borderColor: token.colorSuccessBorder,
-                  borderInlineStart: `3px solid ${token.colorSuccess}`,
-                }}>
-                <CheckCircleFilled aria-hidden style={{ color: token.colorSuccess, fontSize: 16, flexShrink: 0 }} />
-                <span className={styles.exportedSummary}>
-                  {`${t("exportedFile")}: `}
-                  {exportedSummaryLangs.map((code) => (
-                    <Tag key={code} color="success" className={styles.exportedLangChip}>
-                      {targetOptions.find((option) => option.value === code)?.label ?? code}
-                    </Tag>
-                  ))}
-                </span>
+        {uploadMode === "single" && hasOutputCard && (
+          <section className={styles.outputCard} ref={resultRef}>
+            <div className={styles.outputHeader}>
+              <div className={styles.outputTitleGroup}>
+                <span aria-hidden className={styles.accentDot} />
+                {viewOptions.length > 1 ? (
+                  <Segmented
+                    size="small"
+                    value={effectiveView}
+                    onChange={(v) => setPreferredView(v as OutputView)}
+                    options={viewOptions}
+                  />
+                ) : (
+                  <span className={styles.outputTitle}>{singleViewTitle}</span>
+                )}
+                {effectiveView !== "extracted" && preview && !manyLanguages && multiLanguageMode && (
+                  <Tag style={{ margin: 0 }}>{languageLabel(preview.language)}</Tag>
+                )}
+                {canReview && preview && preview.review.edits.size > 0 && effectiveView !== "extracted" && (
+                  <Tag color="processing" style={{ margin: 0 }}>
+                    {tSubtitle("reviewEditedCount", { count: preview.review.edits.size })}
+                  </Tag>
+                )}
+              </div>
+
+              <div className={styles.outputActions}>
+                {effectiveView === "extracted" ? (
+                  <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={() => copyToClipboard(extractedText)}>
+                    {t("copy")}
+                  </Button>
+                ) : (
+                  <>
+                    <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={handleCopyResult}>
+                      {t("copy")}
+                    </Button>
+                    {preview && failedIds.length > 0 && (
+                      <RetryFailedExports disabled={exportDisabled} onRetry={() => handleExportResult("retry")} />
+                    )}
+                    {preview && (manyLanguages || preview.translatedOnly) ? (
+                      <Space.Compact size="small" className={styles.exportGroup}>
+                        {exportButton}
+                        <Dropdown
+                          trigger={["click"]}
+                          disabled={exportDisabled}
+                          autoFocus
+                          menu={{
+                            items: [
+                              {
+                                key: "current",
+                                label: <>{preview.translatedOnly ? tSubtitle("exportBilingual") : tTranslation("exportCurrentLanguage")} <bdi dir="ltr">.{preview.extension}</bdi></>,
+                                onClick: () => handleExportResult("preview"),
+                              },
+                              preview.translatedOnly ? {
+                                key: "translatedOnly",
+                                label: <>{tSubtitle("exportTranslatedOnly")} <bdi dir="ltr">.{preview.translatedOnly.extension}</bdi></>,
+                                onClick: () => handleExportResult("translatedOnly"),
+                              } : null,
+                              manyLanguages && preview.translatedOnly ? {
+                                key: "both",
+                                label: <>{tTranslation("exportCurrentLanguage")} (2){zipFor(2) && " · ZIP"}</>,
+                                onClick: () => handleExportResult("both"),
+                              } : null,
+                            ],
+                          }}>
+                          <Button
+                            type="primary"
+                            disabled={exportDisabled}
+                            aria-label={tTranslation("exportOptions")}
+                            aria-haspopup="menu"
+                            title={tTranslation("exportOptions")}
+                            icon={<DownOutlined aria-hidden />}
+                          />
+                        </Dropdown>
+                      </Space.Compact>
+                    ) : exportButton}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {effectiveView !== "extracted" && manyLanguages && (
+              <div className={styles.langTabStrip} role="group" aria-label={tTranslation("targetLanguage")}>
+                {availableLanguages.map((lang) => {
+                  const active = lang === selectedLanguage;
+                  const count = results[lang].review.edits.size;
+                  return (
+                    <button
+                      type="button"
+                      key={lang}
+                      className={`${styles.langTab} ${active ? styles.langTabActive : ""}`}
+                      aria-pressed={active}
+                      disabled={isTranslating}
+                      onClick={() => setSelectedLanguage(lang)}>
+                      <span>{languageLabel(lang)}</span>
+                      {count > 0 && <span aria-label={tSubtitle("reviewEditedCount", { count })}>•</span>}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {hasOutputCard && (
-              <section className={styles.outputCard}>
-                <div className={styles.outputHeader}>
-                  <div className={styles.outputTitleGroup}>
-                    <span aria-hidden className={styles.accentDot} />
-                    {viewOptions.length > 1 ? (
-                      <Segmented
-                        size="small"
-                        value={effectiveView}
-                        onChange={(v) => setPreferredView(v as OutputView)}
-                        options={viewOptions}
-                      />
-                    ) : (
-                      <span className={styles.outputTitle}>{singleViewTitle}</span>
-                    )}
-                    {reviewLanguageLabel && effectiveView !== "extracted" && (
-                      <Tag style={{ margin: 0 }}>{reviewLanguageLabel}</Tag>
-                    )}
-                    {canReview && reviewDraft && effectiveView !== "extracted" && (
-                      <Tag color="processing" style={{ margin: 0 }}>
-                        {tSubtitle("reviewEditedCount", { count: reviewDraft.editedCount })}
-                      </Tag>
-                    )}
-                  </div>
-
-                  <div className={styles.outputActions}>
-                    {effectiveView === "extracted" ? (
-                      <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={() => copyToClipboard(extractedText)}>
-                        {t("copy")}
-                      </Button>
-                    ) : (
-                      <>
-                        <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={handleCopyResult}>
-                          {t("copy")}
-                        </Button>
-                        <Button type="primary" size="small" icon={<DownloadOutlined aria-hidden />} onClick={handleExportResult}>
-                          {reviewDraft ? tSubtitle("reviewApplyDownload") : t("exportFile")}
-                        </Button>
-                      </>
-                    )}
-                  </div>
+            <div className={styles.outputBody}>
+              {canReview && preview && (
+                <div style={{ display: effectiveView === "review" ? undefined : "none" }}>
+                  <BilingualReviewPanel
+                    key={preview.language}
+                    embedded
+                    sourceText={preview.sourceText}
+                    sourceFormat={preview.input.fileType}
+                    translatedText={reviewText}
+                    translatedFormat={preview.input.fileType}
+                    review={preview.review}
+                    onReviewChange={(review) => setResults((prev) => ({
+                      ...prev, [preview.language]: { ...preview, review },
+                    }))}
+                  />
                 </div>
+              )}
 
-                <div className={styles.outputBody}>
-                  {canReview && preview && (
-                    <div style={{ display: effectiveView === "review" ? undefined : "none" }}>
-                      <BilingualReviewPanel
-                        embedded
-                        sourceText={preview.sourceText}
-                        sourceFormat={preview.sourceFormat}
-                        translatedText={translatedText}
-                        translatedFormat={preview.extension}
-                        onApply={setTranslatedText}
-                        languageLabel={reviewLanguageLabel}
-                        languageCode={reviewLanguageLabel ? reviewLangCode : undefined}
-                        onDraftChange={setReviewDraft}
-                      />
-                    </div>
-                  )}
+              {effectiveView === "raw" && hasVisibleResult && (
+                <>
+                  <TextArea
+                    value={resultStats.isTooLong ? resultStats.displayText : effectiveTranslatedText}
+                    dir="auto"
+                    rows={10}
+                    readOnly
+                    aria-label={tTranslation("translationResult")}
+                    className={styles.rawTextarea}
+                  />
+                  <StatsFooter charCount={resultStats.charCount} lineCount={resultStats.lineCount} isReadOnly={resultStats.isTooLong} />
+                </>
+              )}
 
-                  {effectiveView === "raw" && hasVisibleResult && (
-                    <>
-                      <TextArea
-                        value={resultStats.isTooLong ? resultStats.displayText : effectiveTranslatedText}
-                        dir="auto"
-                        rows={10}
-                        readOnly
-                        aria-label={tTranslation("translationResult")}
-                        className={styles.rawTextarea}
-                      />
-                      <StatsFooter charCount={resultStats.charCount} lineCount={resultStats.lineCount} isReadOnly={resultStats.isTooLong} />
-                    </>
-                  )}
-
-                  {effectiveView === "extracted" && extractedText && (
-                    <TextArea
-                      value={extractedText}
-                      dir="auto"
-                      rows={10}
-                      readOnly
-                      aria-label={tTranslation("extractedText")}
-                      className={styles.rawTextarea}
-                    />
-                  )}
-                </div>
-              </section>
-            )}
-          </div>
+              {effectiveView === "extracted" && extractedText && (
+                <TextArea
+                  value={extractedText}
+                  dir="auto"
+                  rows={10}
+                  readOnly
+                  aria-label={tTranslation("extractedText")}
+                  className={styles.rawTextarea}
+                />
+              )}
+            </div>
+          </section>
         )}
       </div>
 

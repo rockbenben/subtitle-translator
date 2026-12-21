@@ -449,6 +449,14 @@ const translateSingle = async (
   const subtitleIndex = taggedSubtitle ? getStandaloneSubtitleIndex(text) : 0;
   const decode = (response: string) => {
     if (!taggedSubtitle) {
+      // translate-pa returns one entry per nonblank line. An independent JSON
+      // value bypasses chunk-level checks, including when read from cache.
+      if (validateValue && text.includes("\n") && config.translationMethod === "gtxFreeAPI" && !isGtxLegacyEndpoint(config.url)) {
+        const lines = response.split("\n");
+        if (text.split("\n").some((line, i) => line.trim() && !lines[i]?.trim())) {
+          throw new Error("Invalid response format from Google Translate (gtx) — missing translation for a sent line");
+        }
+      }
       validateValue?.(text, response);
       return response;
     }

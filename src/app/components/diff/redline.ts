@@ -1,4 +1,5 @@
 import { diffArrays } from "diff";
+import { buildDisplay } from "./displayRows";
 import type { DiffRow } from "./diffEngine";
 
 export interface RedlineSegment {
@@ -181,7 +182,11 @@ function escapeHtml(text: string): string {
 export function formatRedlineHtml(
   rows: DiffRow[],
   meta: RedlineExportMeta,
-  opts?: { ignoreCase?: boolean },
+  opts?: {
+    ignoreCase?: boolean;
+    view?: "split" | "unified" | "redline";
+    fold?: { context: number; label: (count: number) => string };
+  },
 ): string {
   const ignoreCase = !!opts?.ignoreCase;
   const lang = escapeHtml(meta.lang || "en");
@@ -195,8 +200,26 @@ export function formatRedlineHtml(
     ? `<span class="stats">${escapeHtml(meta.labels.statsSummary)}</span>`
     : "";
 
-  const bodyLines = rows
-    .map((row) => {
+  const view = opts?.view ?? "redline";
+  const cell = (text: string | undefined, number: number | undefined, kind: "same" | "del" | "add", spans?: DiffRow["aSpans"]) => {
+    const isGap = number === undefined && text === undefined;
+    const cellKind = isGap ? "gap" : kind;
+    const sign = cellKind === "del" ? "−" : cellKind === "add" ? "+" : "";
+    const content = spans && cellKind !== "same" && cellKind !== "gap"
+      ? spans.map((span) => !span.changed ? escapeHtml(span.text) : cellKind === "del"
+        ? `<del class="deletion">${escapeHtml(span.text)}</del>`
+        : `<ins class="insertion">${escapeHtml(span.text)}</ins>`).join("")
+      : escapeHtml(text ?? "");
+    return `<div class="diff-cell line-${cellKind}"><span class="line-no">${number ?? ""}</span><span class="line-sign" aria-hidden="true">${sign}</span><span class="line-text" dir="auto">${content}</span></div>`;
+  };
+  const comparisonLine = (row: DiffRow) => {
+    const left = cell(row.aText, row.aLine, row.kind === "del" || row.kind === "mod" ? "del" : "same", row.aSpans);
+    const right = cell(row.bText, row.bLine, row.kind === "add" || row.kind === "mod" ? "add" : "same", row.bSpans);
+    if (view === "split") return `<div class="diff-pair">${left}${right}</div>`;
+    if (row.kind === "same" || row.kind === "add") return right;
+    return row.kind === "del" ? left : left + right;
+  };
+  const redline = (row: DiffRow) => {
       const segs = rowToRedlineSegments(row, ignoreCase);
       const lineCls = row.kind === "del" ? "line line-del" : row.kind === "add" ? "line line-add" : "line";
       const hasText = segs.some((s) => s.text !== "");
@@ -212,17 +235,25 @@ export function formatRedlineHtml(
         })
         .join("");
       return `<p class="${lineCls}" dir="auto">${inner}</p>`;
-    })
-    .join("\n");
+  };
+  const renderRow = view === "redline" ? redline : comparisonLine;
+  const fold = opts?.fold;
+  const bodyLines = fold
+    ? buildDisplay(rows, true, new Set(), fold.context).map(item => item.kind === "fold"
+        ? `<p class="fold">${escapeHtml(fold.label(item.foldCount ?? 0))}</p>`
+        : renderRow(item.row!)).join("\n")
+    : rows.map(renderRow).join("\n");
 
   return `<!doctype html>
 <html lang="${lang}" dir="${dir}">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>
   :root {
+    color-scheme: light dark;
     --bg: #ffffff;
     --surface: #f8fafc;
     --text: #111827;
@@ -305,8 +336,28 @@ export function formatRedlineHtml(
     overflow-wrap: anywhere;
     border-radius: 4px;
   }
-  .line-del { background: var(--del-line); }
-  .line-add { background: var(--ins-line); }
+  .fold { text-align: center; color: var(--muted); background: var(--surface); font-size: 12px; padding: 5px 10px; margin: 4px 0; border-block: 1px solid var(--border); }
+  .content-diff { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .content-diff .fold { margin: 0; border-block-start: 0; }
+  .doc-split { max-width: 1200px; }
+  .diff-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+  .diff-pair:last-child { border-bottom: 0; }
+  .diff-pair > :first-child { border-inline-end: 1px solid var(--border); }
+  .diff-cell { display: flex; align-items: baseline; gap: 6px; padding: 2px 8px; break-inside: avoid; }
+  .content-diff > .diff-cell { border-bottom: 1px solid var(--border); }
+  .content-diff > .diff-cell:last-child { border-bottom: 0; }
+  .line-no { flex: 0 0 auto; min-width: 3.5ch; color: var(--muted); text-align: end; font-variant-numeric: tabular-nums; user-select: none; }
+  .line-sign { flex: 0 0 1ch; text-align: center; font-weight: 700; font-family: ui-monospace, monospace; user-select: none; }
+  .line-del .line-sign { color: var(--del); }
+  .line-add .line-sign { color: var(--ins); }
+  .line-text { min-width: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+  .diff-head { padding: 6px 10px; font-weight: 600; font-size: 13px; color: var(--muted); background: var(--surface); overflow-wrap: anywhere; }
+  .line-del { background: var(--del-line); box-shadow: inset 3px 0 0 var(--del); }
+  .line-add { background: var(--ins-line); box-shadow: inset 3px 0 0 var(--ins); }
+  .line-gap { background: repeating-linear-gradient(45deg, transparent, transparent 5px, var(--border) 5px, var(--border) 6px); opacity: 0.45; }
+  html[dir="rtl"] .line-del { box-shadow: inset -3px 0 0 var(--del); }
+  html[dir="rtl"] .line-add { box-shadow: inset -3px 0 0 var(--ins); }
+  html[dir="rtl"] .arrow { display: inline-block; transform: scaleX(-1); }
   del.deletion {
     color: var(--del);
     background: var(--del-bg);
@@ -322,11 +373,15 @@ export function formatRedlineHtml(
     padding: 0 2px;
     border-radius: 2px;
   }
+  @media screen and (max-width: 640px) {
+    body { padding: 16px 10px; }
+  }
   @page {
     margin: 16mm;
   }
   @media print {
     :root {
+      color-scheme: light;
       --bg: #ffffff;
       --surface: #f8fafc;
       --text: #111827;
@@ -348,16 +403,16 @@ export function formatRedlineHtml(
     }
     .doc { max-width: none; }
     .header { break-inside: avoid; }
-    .line { break-inside: avoid; }
+    .line, .diff-pair, .fold { break-inside: avoid; }
   }
 </style>
 </head>
 <body>
-<main class="doc">
+<main class="doc${view === "split" ? " doc-split" : ""}">
   <header class="header">
     <div class="sides">
       <span>${aLabel}</span>
-      <span aria-hidden="true">→</span>
+      <span class="arrow" aria-hidden="true">→</span>
       <span>${bLabel}</span>
     </div>
     <div class="meta">
@@ -368,7 +423,8 @@ export function formatRedlineHtml(
       </span>
     </div>
   </header>
-  <article class="content">
+  <article class="content${view === "redline" ? "" : " content-diff"}">
+${view === "split" ? `<div class="diff-pair"><div class="diff-head">${aLabel}</div><div class="diff-head">${bLabel}</div></div>` : ""}
 ${bodyLines}
   </article>
 </main>
@@ -378,7 +434,7 @@ ${bodyLines}
 
 // A zero-sized hidden iframe can produce blank PDFs in WebKit and Firefox.
 // Keep the report open for manual printing if the browser suppresses the dialog.
-export async function printRedlineHtml(html: string): Promise<boolean> {
+export async function printRedlineHtml(html: string, printTitle?: string): Promise<boolean> {
   if (typeof window === "undefined") return false;
   try {
     const report = window.open("", "_blank");
@@ -390,6 +446,7 @@ export async function printRedlineHtml(html: string): Promise<boolean> {
     doc.close();
     await doc.fonts.ready;
     if (report.closed || report.document !== doc) return false;
+    if (printTitle) doc.title = printTitle;
     report.focus();
     report.print();
     return true;

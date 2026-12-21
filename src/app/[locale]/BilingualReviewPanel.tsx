@@ -11,6 +11,13 @@ import { useIsMobile } from "@/app/hooks/useIsMobile";
 const { Text } = Typography;
 const { TextArea } = Input;
 
+export interface ReviewState {
+  edits: Map<number, string>;
+  searchQuery?: string;
+  onlyEdited?: boolean;
+  page?: number;
+}
+
 interface Props {
   sourceText: string;
   /** 源字幕格式(sourceFileType) */
@@ -29,6 +36,8 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
   /** 嵌入一体化结果工作台时去掉外层卡片和重复下载按钮 */
   embedded?: boolean;
+  review?: ReviewState;
+  onReviewChange?: (review: ReviewState) => void;
   /** 实时回传校对草稿内容与修改条数，供一体化工作台统一复制/导出/切换源码视图 */
   onDraftChange?: (draft: { text: string; editedCount: number } | null) => void;
 }
@@ -49,16 +58,18 @@ const BilingualReviewPanel = ({
   languageCode,
   onDirtyChange,
   embedded = false,
+  review: controlledReview,
+  onReviewChange,
   onDraftChange,
 }: Props) => {
   const t = useTranslations("SubtitleTranslator");
   const { token } = theme.useToken();
   const exportFile = useFileExport();
   const isMobile = useIsMobile();
-  const [edits, setEdits] = useState<Map<number, string>>(new Map());
-  const [searchQuery, setSearchQuery] = useState("");
-  const [onlyEdited, setOnlyEdited] = useState(false);
-  const [page, setPage] = useState(1);
+  const [localReview, setLocalReview] = useState<ReviewState>(() => ({ edits: new Map() }));
+  const review = controlledReview ?? localReview;
+  const setReview = onReviewChange ?? setLocalReview;
+  const { edits, searchQuery = "", onlyEdited = false, page = 1 } = review;
 
   useEffect(() => {
     onDirtyChange?.(edits.size > 0);
@@ -71,10 +82,7 @@ const BilingualReviewPanel = ({
   const [prevTrans, setPrevTrans] = useState(translatedText);
   if (translatedText !== prevTrans) {
     setPrevTrans(translatedText);
-    setEdits(new Map());
-    setSearchQuery("");
-    setOnlyEdited(false);
-    setPage(1);
+    setLocalReview({ edits: new Map() });
   }
 
   const pairs = useMemo<ReviewPair[]>(
@@ -83,8 +91,8 @@ const BilingualReviewPanel = ({
   );
 
   const draftText = useMemo(
-    () => (edits.size > 0 ? replaceReviewText(translatedText, translatedFormat ?? "srt", edits) : null),
-    [edits, translatedText, translatedFormat],
+    () => (onDraftChange && edits.size > 0 ? replaceReviewText(translatedText, translatedFormat ?? "srt", edits) : null),
+    [onDraftChange, edits, translatedText, translatedFormat],
   );
   const editedCount = edits.size;
 
@@ -109,15 +117,12 @@ const BilingualReviewPanel = ({
   if (pairs.length === 0) return null;
 
   const valueOf = (p: ReviewPair) => edits.get(p.index) ?? p.trg;
-  // 改回原文就不算待应用编辑：留着会让 dirty 永远为真，上方复制/导出
-  // 一直被「请先应用」拦住，而 apply 产出的文本其实与原文一致。
-  const setEdit = (index: number, val: string, original: string) =>
-    setEdits((prev) => {
-      const next = new Map(prev);
-      if (val === original) next.delete(index);
-      else next.set(index, val);
-      return next;
-    });
+  const setEdit = (index: number, val: string, original: string) => {
+    const next = new Map(edits);
+    if (val === original) next.delete(index);
+    else next.set(index, val);
+    setReview({ ...review, edits: next, onlyEdited: onlyEdited && next.size > 0 });
+  };
 
   const handleApplyDownload = () => {
     const fmt = translatedFormat ?? "srt";
@@ -126,8 +131,7 @@ const BilingualReviewPanel = ({
     onApply?.(out);
     // 编辑已写进下载稿与主结果；不依赖父组件回写 translatedText 后才由
     // prop 变化清空（父组件没刷新时 dirty 会一直停在 true）。
-    setEdits(new Map());
-    setOnlyEdited(false);
+    setReview({ ...review, edits: new Map(), onlyEdited: false });
     void exportFile(out, `${base}.${fmt}`, undefined, t("reviewDownloaded"));
   };
 
@@ -228,8 +232,7 @@ const BilingualReviewPanel = ({
           aria-label={t("reviewSearchPlaceholder")}
           value={searchQuery}
           onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setPage(1);
+            setReview({ ...review, searchQuery: e.target.value, page: 1 });
           }}
           style={{ maxWidth: 300 }}
         />
@@ -241,8 +244,7 @@ const BilingualReviewPanel = ({
               type={showOnlyEdited ? "primary" : "default"}
               aria-pressed={showOnlyEdited}
               onClick={() => {
-                setOnlyEdited(!showOnlyEdited);
-                setPage(1);
+                setReview({ ...review, onlyEdited: !showOnlyEdited, page: 1 });
               }}>
               {t("reviewOnlyEdited", { count: edits.size })}
             </Button>
@@ -256,7 +258,7 @@ const BilingualReviewPanel = ({
         columns={columns}
         dataSource={visiblePairs}
         onRow={(p) => (edits.has(p.index) ? { style: { background: "var(--accent-soft)" } } : {})}
-        pagination={visiblePairs.length > 30 ? { current: currentPage, pageSize: 30, size: "small", onChange: setPage } : false}
+        pagination={visiblePairs.length > 30 ? { current: currentPage, pageSize: 30, size: "small", onChange: (page) => setReview({ ...review, page }) } : false}
         scroll={isMobile ? undefined : { x: "max-content" }}
         tableLayout={isMobile ? "fixed" : undefined}
       />

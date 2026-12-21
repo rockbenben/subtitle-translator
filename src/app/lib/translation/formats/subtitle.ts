@@ -573,7 +573,8 @@ export const buildAssBilingualBody = (
   // 宽度自适应换行(#69):对最终 Dialogue 正文按角色包折(译文/原文字号不同,
   // 见 wrapAssDialogueText)。时机必须在最终 map —— 多行 cue 以字面 \N 聚合,
   // 包折器按它分段;放回聚合循环会把两半的换行插错位。排在末位,避免位置实参错位。
-  wrapText?: (text: string, role: "translation" | "original") => string
+  wrapText?: (text: string, role: "translation" | "original") => string,
+  reviewed?: ReadonlyMap<number, string>
 ): string => {
   type CueEntry = { assStart: string; assEnd: string; translation: string; original: string; originalOnly: boolean };
   // Map key = 时间码行的【行号】(findTimeLineIndexBefore):文本 key 会把时间码
@@ -610,8 +611,13 @@ export const buildAssBilingualBody = (
     }
   });
 
-  return Array.from(subtitles.values())
-    .map(({ assStart, assEnd, translation, original, originalOnly }) => {
+  return Array.from(subtitles)
+    .map(([timeIndex, { assStart, assEnd, translation, original, originalOnly }]) => {
+      const edit = reviewed?.get(timeIndex);
+      if (edit !== undefined) {
+        translation = edit.replace(/\n/g, "\\N");
+        originalOnly = !translation.trim();
+      }
       // 宽度自适应换行在最终成文上做:译文/原文按各自字号(29 vs 38 字容量)独立包折。
       const transText = wrapText ? wrapText(translation, "translation") : translation;
       const origText = wrapText ? wrapText(original, "original") : original;
@@ -691,7 +697,7 @@ const groupCues = (lines: string[], contentIndices: number[], translatedLines: s
  * 拼 SRT,绝不重扫正文。对规范输入与旧 vttToSrt 路径逐字节一致(时间码 .→,、
  * 丢弃 cue settings / WEBVTT / NOTE / cue id、剥 VTT 内联标签、cue 间一个空行)。
  */
-export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], translatedLines: string[], isOriginalFirst: boolean, softFilled?: ReadonlySet<number>, emptied?: ReadonlySet<number>): string => {
+export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], translatedLines: string[], isOriginalFirst: boolean, softFilled?: ReadonlySet<number>, emptied?: ReadonlySet<number>, reviewed?: ReadonlyMap<number, string>): string => {
   let seq = 0;
   const cues: string[] = [];
   for (const [timeIdx, group] of groupCues(lines, contentIndices, translatedLines, softFilled, emptied)) {
@@ -701,7 +707,8 @@ export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], 
     // 会在时间轴后紧跟一个空行,而空行是 SRT 的 cue 分隔符 —— 整条 cue 被截断。
     // 有意清空的槽位除外:填空格(不断 cue、视觉空白),整条 cue 全空时只出原文。
     const trans = fillEmptyTranslations(group.trans.map((line) => stripVttInline(line)), origs, group.emptiedFlags);
-    const body = joinBilingualHalves(origs.join("\n"), trans.join("\n"), isOriginalFirst, "\n", group.originalOnly);
+    const edit = reviewed?.get(timeIdx);
+    const body = joinBilingualHalves(origs.join("\n"), edit ?? trans.join("\n"), isOriginalFirst, "\n", edit === undefined ? group.originalOnly : !edit.trim());
     cues.push(`${seq}\n${normalizeVttTimeLine(lines[timeIdx].trim())}\n${body}`);
   }
   // 与 vttToSrt 收尾一致:合并 3+ 连续空行(空译文留下的尾随空行 + cue 间空行)
@@ -1465,6 +1472,8 @@ export const buildNativeAssRebuild = (
  * quirks). removeChars/ASS-tag-restore happen BEFORE this (see callers).
  */
 export const assembleSubtitleOutput = (input: {
+  /** Reviewed timed cues keyed by source timecode line. Edits may change the number of text lines. */
+  reviewedTimedCues?: ReadonlyMap<number, string>;
   /** All physical lines of the source file. */
   lines: string[];
   /** Physical index of each translatable content line (from filterSubLines). */
@@ -1511,6 +1520,10 @@ export const assembleSubtitleOutput = (input: {
 }): string => {
   const { lines, contentIndices, contentLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, softFilledIndices: softFilled, emptiedIndices: emptied, assAutoWrap } = input;
   // 每个槽位装配为一个物理行;ASS 的硬换行已由 restore 转成字面 \\N。
+  let reviewed = input.reviewedTimedCues;
+  if (reviewed && fileType === "vtt") {
+    reviewed = new Map(Array.from(reviewed, ([i, text]) => [i, stripVttInline(text)]));
+  }
   const convertVttToAss = isBilingual && fileType === "vtt" && bilingualFormat === "ass";
   const translatedLines = input.translatedLines.map((line) => (convertVttToAss ? stripVttInline(line) : line).replace(/\r\n?|\n/g, " "));
   if (isBilingual && fileType === "ass" && assNativeRebuild) {
@@ -1523,11 +1536,11 @@ export const assembleSubtitleOutput = (input: {
       : undefined;
     // 同时导出原生 VTT 时，contentLines 仍保有说话人标注。
     const originals = fileType === "vtt" ? contentLines.map((line) => stripVttInline(line)) : contentLines;
-    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText)}`;
+    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText, reviewed)}`;
   }
   if (isBilingual && fileType === "vtt" && bilingualFormat === "srt") {
     // 按源 cue 结构生成 SRT，正文里形似时间码的行也属于当前 cue。
-    return buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied);
+    return buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied, reviewed);
   }
 
   // null = "drop from final join" sentinel,用于 SRT/VTT 多行 cue 聚合后跳过补位行
@@ -1632,13 +1645,14 @@ export const assembleSubtitleOutput = (input: {
   // 同一个 cue 的原文和译文各自成组，避免多行字幕逐行交错。
   if (isBilingual && (fileType === "srt" || fileType === "vtt" || fileType === "sbv")) {
     const cueGroups = groupCues(lines, contentIndices, translatedLines, softFilled, emptied, fileType === "sbv" ? SBV_TIME_REGEX : undefined);
-    cueGroups.forEach((group) => {
+    cueGroups.forEach((group, timeIndex) => {
       // cue 内非首行从输出中移除:内容并进首行的双语体。
       for (const idx of group.indices.slice(1)) outputLines[idx] = null;
       // 空译文回退原文以保持行对齐。removeChars 主动清空的行用空格占位，整组清空时只出原文。
       const allOrig = group.origs.join("\n");
       const allTrans = fillEmptyTranslations(group.trans, group.origs, group.emptiedFlags).join("\n");
-      outputLines[group.firstIndex] = joinBilingualHalves(allOrig, allTrans, isOriginalFirst, "\n", group.originalOnly);
+      const edit = reviewed?.get(timeIndex);
+      outputLines[group.firstIndex] = joinBilingualHalves(allOrig, edit ?? allTrans, isOriginalFirst, "\n", edit === undefined ? group.originalOnly : !edit.trim());
     });
   }
 

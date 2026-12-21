@@ -10,6 +10,7 @@
   padding: 0;
   max-height: 16rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .timingRow {
@@ -227,6 +228,8 @@
 .actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 8px;
   margin-inline-start: auto;
   flex-shrink: 0;

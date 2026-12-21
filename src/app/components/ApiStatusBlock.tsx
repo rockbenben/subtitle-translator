@@ -292,7 +292,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
           icon={<SettingOutlined aria-hidden />}
           disabled={disabled}
           onClick={() => setApiSettingsOpen(true)}
-          style={{ padding: 0, fontWeight: 500 }}>
+          style={{ padding: 0, fontWeight: 500, maxWidth: "100%", height: "auto", minHeight: 24, whiteSpace: "normal", overflowWrap: "anywhere" }}>
           {t("translationServiceSettings")}
         </Button>
       </Flex>

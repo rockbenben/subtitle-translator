@@ -20,6 +20,7 @@ interface SourceAreaProps {
   sourceText: string;
   /** Callback that receives the new text on edit. */
   setSourceText: (value: string) => void;
+  onFullPaste?: () => void;
   /** useTextStats result for the same sourceText. SourceArea auto-handles isTooLong (read-only + truncated displayText + 只读模式 hint). */
   stats: TextStats;
   placeholder?: string;
@@ -44,7 +45,7 @@ interface SourceAreaProps {
  * 只读模式 hint alongside the char/line counters — same affordance the user
  * already sees on the result side.
  */
-const SourceArea = ({ sourceText, setSourceText, stats, placeholder, ariaLabel, rows = 8, autoSize, className, locked = false, textDirection = "ltr", variant = "outlined" }: SourceAreaProps) => {
+const SourceArea = ({ sourceText, setSourceText, onFullPaste, stats, placeholder, ariaLabel, rows = 8, autoSize, className, locked = false, textDirection = "ltr", variant = "outlined" }: SourceAreaProps) => {
   const editable = stats.isEditable && !locked;
   return (
     <>
@@ -53,6 +54,10 @@ const SourceArea = ({ sourceText, setSourceText, stats, placeholder, ariaLabel, 
         placeholder={placeholder}
         value={stats.isEditable ? sourceText : stats.displayText}
         onChange={editable ? (e) => setSourceText(e.target.value) : undefined}
+        onPaste={editable && onFullPaste ? (e) => {
+          const { selectionStart, selectionEnd, value } = e.currentTarget;
+          if (selectionStart === 0 && selectionEnd === value.length && e.clipboardData.getData("text/plain")) onFullPaste();
+        } : undefined}
         rows={rows}
         autoSize={autoSize}
         // allowClear 的 ✕ 走的也是 onChange —— 锁上时一并撤掉,免得留一个看着能点的清空入口

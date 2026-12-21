@@ -1,5 +1,6 @@
 "use client";
 
+import { splitFileName } from "@/app/utils/fileUtils";
 import { languages } from "@/app/lib/translation/languages-data";
 import { useLocalStorage } from "./useLocalStorage";
 
@@ -33,7 +34,7 @@ interface ExportFilenameConfig {
  * - {date} - current date (YYYY-MM-DD)
  * - {time} - current time (HHMMss)
  */
-export const useExportFilename = (toolKey: string = "default"): ExportFilenameConfig => {
+export const useExportFilename = (toolKey: string = "default", getBatchSource?: () => { stem: string; order: number; template?: string; startedAt?: Date } | undefined): ExportFilenameConfig => {
   const storageKey = `${toolKey}-exportFileName`;
   // Default is the CLEAN `{name}.{ext}` — most exports are single-language and
   // users expect the original name. Multi-language collisions are handled by the
@@ -42,24 +43,10 @@ export const useExportFilename = (toolKey: string = "default"): ExportFilenameCo
   const [customFileName, setCustomFileName] = useLocalStorage<string>(storageKey, "{name}.{ext}");
 
   const generateFileName = (originalFileName: string, langCode: string, defaultExt?: string, disambiguateLang = false): string => {
-    // Extract name and extension from original filename
-    const lastDotIndex = originalFileName.lastIndexOf(".");
-    let baseName: string;
-    let originalExt: string;
-
-    if (lastDotIndex !== -1 && lastDotIndex > 0) {
-      baseName = originalFileName.slice(0, lastDotIndex);
-      originalExt = originalFileName.slice(lastDotIndex + 1);
-    } else {
-      baseName = originalFileName || "translated";
-      originalExt = "txt";
-    }
-
-    // Use defaultExt if provided (e.g., forced 'ass' for bilingual subtitles)
-    const ext = defaultExt || originalExt;
-
-    // Generate date and time strings
-    const now = new Date();
+    const { nameWithoutExt, ext: originalExt } = splitFileName(originalFileName);
+    const ext = defaultExt || originalExt.slice(1);
+    const source = getBatchSource?.();
+    const now = source?.startedAt ?? new Date();
     // en-CA 给出本地日历日的 YYYY-MM-DD:toISOString 是 UTC 日期,与下面的
     // 本地 {time} 错位 —— UTC+8(本站主用户群)在 0-8 点导出时 {date} 落在
     // 【昨天】,{date}_{time} 组合自相矛盾。
@@ -71,14 +58,14 @@ export const useExportFilename = (toolKey: string = "default"): ExportFilenameCo
     // 单趟替换:链式 replace 会把【上一步展开文本里】的字面占位符再展开 ——
     // 文件名本身含 "{lang}"/"{date}"(i18n 模板文件 strings_{lang}.json、
     // 媒体名 "Movie {2023}")时 {name} 展开出的 token 被二次替换,下载名被改写。
-    const pattern = customFileName.trim() || "{name}.{ext}";
+    const pattern = (source?.template ?? customFileName).trim() || "{name}.{ext}";
     // 语言名固定取 master 的 name（稳定英文），不取 i18n languages.{code}：
     // 后者随界面语言变，同一个文件在不同界面语言下会得到不同文件名。
     // master 的 name 保持 Google 风格（Chinese (Simplified)），供 prompt / 搜索 /
     // 错误提示使用；{langName} 是文件名段，把空格与括号折成下划线（Chinese_Simplified）。
     const langName = languages.find((l) => l.value === langCode)?.name ?? langCode;
     const langNameFile = langName.replace(/[\s()]+/g, "_").replace(/^_+|_+$/g, "");
-    const tokens: Record<string, string> = { name: baseName, langname: langNameFile, lang: langCode, ext, date: dateStr, time: timeStr };
+    const tokens: Record<string, string> = { name: source?.stem ?? (nameWithoutExt || "translated"), langname: langNameFile, lang: langCode, ext, date: dateStr, time: timeStr };
     let result = pattern.replace(/\{(name|langName|lang|ext|date|time)\}/gi, (_, p: string) => tokens[p.toLowerCase()]);
 
     // Ensure the result has an extension. 是否"已带扩展名"必须基于【用户的
@@ -94,27 +81,12 @@ export const useExportFilename = (toolKey: string = "default"): ExportFilenameCo
       result = `${result}.${ext}`;
     }
 
-    // Multi-language collision guard: when several target languages are exported
-    // from ONE source, their names would otherwise be identical (browser appends
-    // " (1)"/" (2)"). Inject .{lang} before the extension — but ONLY when the
-    // pattern doesn't already carry {lang} (else double-tag), so a user who wrote
-    // their own {lang} pattern, and every single-language export, are untouched.
-    // ⚠ 分隔符必须是点号:MKVToolNix / Plex / Jellyfin 都按点分语言后缀识别语种,
-    // 下划线不在 MKVToolNix 的分界字符集([](){}.+-=#)里,name_en.srt 会被认成 und。
-    // ⚠ 幂等:最后一段已经是 .{lang} 就不再叠 —— 源文件名自带语言段
-    // (movie.zh.srt 再导成 zh)、或字面 pattern 写了 .i18n 时,否则得到
-    // movie.zh.zh.srt / data.i18n.i18n.json。只看最后一段,文件名中间的
-    // .zh 不算(movie.zh.part2.srt 仍要注入)。不会制造同名:两个语种各自的
-    // 名字末段本就不同。
-    if (disambiguateLang && !/\{(?:lang|langName)\}/i.test(pattern)) {
-      const dot = result.lastIndexOf(".");
-      const stem = dot > 0 ? result.slice(0, dot) : result;
-      if (!stem.toLowerCase().endsWith(`.${langCode.toLowerCase()}`)) {
-        result = dot > 0 ? `${result.slice(0, dot)}.${langCode}${result.slice(dot)}` : `${result}.${langCode}`;
-      }
-    }
-
-    return result;
+    const { nameWithoutExt: stem, ext: suffix } = splitFileName(result, "");
+    const number = source?.order && !/\{name\}/i.test(pattern) ? ` (${source.order})` : "";
+    const numbered = stem + number;
+    const appendLanguage = disambiguateLang && !/\{(?:lang|langName)\}/i.test(pattern)
+      && !numbered.toLowerCase().endsWith(`.${langCode.toLowerCase()}`);
+    return numbered + (appendLanguage ? `.${langCode}` : "") + suffix;
   };
 
   return {

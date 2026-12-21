@@ -20,11 +20,9 @@ interface TranslationProgressStripProps {
   onResume?: () => void;
   /** Dismiss the held DONE / STOPPED state (resets progress so the strip closes) */
   onDismiss?: () => void;
-  /**
-   * Whether an interrupted run can be resumed from the line cache. Pass the
-   * tool's `useCache` — with the cache off there is no checkpoint, and
-   * promising "会从断点继续" would be a lie.
-   */
+  /** Batches skip finished files and languages even without a line cache. */
+  batch?: boolean;
+  /** Whether the line cache is enabled. */
   resumable?: boolean;
   /** Whether multi-language mode is enabled */
   multiLanguageMode?: boolean;
@@ -83,6 +81,7 @@ const TranslationProgressStrip = ({
   onCancel,
   onResume,
   onDismiss,
+  batch = false,
   resumable = true,
   multiLanguageMode = false,
   targetLanguageCount = 0,
@@ -225,12 +224,16 @@ const TranslationProgressStrip = ({
                 </span>
               )}
               {batchSummary && batchSummary.totalFiles > 1 && (
-                <span className={styles.contextPill}>{tTranslation("batchFilesExported", { count: batchSummary.succeededFiles })}</span>
+                <span className={styles.contextPill}>{tTranslation("batchProcessed", { count: batchSummary.succeededFiles })}</span>
               )}
             </span>
           )}
         </span>
-        {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} style={{ flexShrink: 0 }} />}
+        {onDismiss && (
+          <Tooltip title={tTranslation("dismiss")}>
+            <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} style={{ flexShrink: 0 }} />
+          </Tooltip>
+        )}
       </div>
       {timingDetails}
     </>);
@@ -359,10 +362,14 @@ const TranslationProgressStrip = ({
                 <>
                   {onResume && (
                     <Button type="primary" size="small" icon={<PlayCircleOutlined aria-hidden />} onClick={onResume}>
-                      {resumable ? tTranslation("resumeTranslation") : tTranslation("retranslate")}
+                      {batch || (multiLanguageMode && targetLanguageCount > 1) || resumable ? tTranslation("resumeTranslation") : tTranslation("retranslate")}
                     </Button>
                   )}
-                  {onDismiss && <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} />}
+                  {onDismiss && (
+                    <Tooltip title={tTranslation("dismiss")}>
+                      <Button size="small" type="text" icon={<CloseOutlined aria-hidden />} onClick={onDismiss} aria-label={tTranslation("dismiss")} />
+                    </Tooltip>
+                  )}
                 </>
               )}
             </span>

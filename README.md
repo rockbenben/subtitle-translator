@@ -41,13 +41,16 @@ All six are detected from the file content, and all six support bilingual output
 
 ## What it does
 
-- **Whole-season batches** — drop hundreds of files; each translates and downloads on its own under its original name, and the run ends with an aggregated success/failure summary.
+- **Whole-season batches** — batches save automatically and report how many source files succeeded or failed. If saving fails, use **Retry export** while the results are still available.
+- **Single-file preview** — switch languages to review translations before saving. Turn on **Auto export** to save immediately and keep the preview.
+- **ZIP export** — Translation batches save files separately by default. Turn on **Download as ZIP** to package multiple outputs. A single output saves directly. Large batches can span multiple ZIP files, and oversized outputs save separately. The export folder only controls where files are saved.
+- **Retrying saves** — Use **Resume translation** to continue an interrupted translation. If only saving failed, use **Retry export** to save the pending output without translating again. Bilingual and translated-only versions count as separate outputs when both are selected. Review edits are reflected in the exported subtitles.
 - **About a second per episode** — chunked compression plus parallel requests; the free GTX endpoint is a little slower.
 - **Several targets in one pass** — pick multiple target languages and get one file each (`movie.zh.srt`, `movie.fr.srt`).
 - **Timing never reaches the model** — timecodes, cue numbers, ASS headers and VTT cue IDs are stripped locally and re-inserted afterwards, so prompts only have to cover style.
 - **Bilingual subtitles** — translation above or below the original; SRT and VTT sources export to ASS with separate styles per language; native ASS keeps its own styles or gets re-laid out.
 - **ASS style presets** — seven presets (default, dual-tone, cinematic, anime, streaming, boxed, large) plus your own font, size, colours, outline and box.
-- **Line-by-line review** — single-file runs open a side-by-side source/translation view: search, edit one line, reset it, then apply and download.
+- **Line-by-line review** — search, edit and reset lines side by side with the original. When both versions are enabled, save bilingual subtitles, the translation alone or both files.
 - **Glossary** — term pairs per target language, saved as presets and imported or exported as TSV, so names stay consistent across a season.
 - **Live results** — translated lines stream into the result panel during the run, with failed lines flagged for a retry.
 - **History and comparisons** — every tool keeps a local history; the same file and language can be compared across models and runs.
@@ -61,7 +64,7 @@ Starting with audio or video and no subtitles? Transcribe it on Windows with [Fu
 
 1. Open <https://tools.newzone.top/en/subtitle-translator>, or install the [desktop app](https://github.com/rockbenben/subtitle-translator/releases/latest).
 2. Drop in one file, a whole season, or just paste the subtitle text.
-3. Pick the target language(s) and press **Translate**; each file downloads as it finishes, keeping its original name.
+3. Choose your target languages and output mode, then press **Translate**. Bilingual filenames include `.bilingual` before the extension.
 
 ![Bilingual review: source and translation side by side](./public/img/subtitle-translator-en-result.webp)
 

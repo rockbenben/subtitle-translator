@@ -5,41 +5,10 @@ import { ColumnHeightOutlined } from "@ant-design/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import styles from "./diffPane.module.css";
 import type { DiffResult, DiffRow, InlineSpan } from "./diffEngine";
+import { buildDisplay } from "./displayRows";
 import { rowToRedlineSegments } from "./redline";
 
 export type DiffViewMode = "split" | "unified" | "redline";
-
-interface DisplayItem { kind: "row" | "fold"; row?: DiffRow; index?: number; foldCount?: number; foldKey?: number; }
-
-/** Collapse runs of same rows into a fold marker, keeping `context` unchanged
- *  lines above/below each change. A fold whose key is in `expanded` is rendered
- *  in full (user clicked to expand it). */
-function buildDisplay(rows: DiffRow[], diffOnly: boolean, expanded: Set<number>, context: number): DisplayItem[] {
-  if (!diffOnly) return rows.map((row, index) => ({ kind: "row", row, index }));
-  const out: DisplayItem[] = [];
-  let i = 0;
-  while (i < rows.length) {
-    if (rows[i].kind !== "same") {
-      out.push({ kind: "row", row: rows[i], index: i });
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < rows.length && rows[j].kind === "same") j++;
-    const runLen = j - i;
-    const head = i === 0 ? 0 : context;
-    const tail = j === rows.length ? 0 : context;
-    if (runLen <= head + tail || expanded.has(i)) {
-      for (let k = i; k < j; k++) out.push({ kind: "row", row: rows[k], index: k });
-    } else {
-      for (let k = i; k < i + head; k++) out.push({ kind: "row", row: rows[k], index: k });
-      out.push({ kind: "fold", foldCount: runLen - head - tail, foldKey: i });
-      for (let k = j - tail; k < j; k++) out.push({ kind: "row", row: rows[k], index: k });
-    }
-    i = j;
-  }
-  return out;
-}
 
 function spans(list: InlineSpan[] | undefined, fallback: string | undefined, side: "a" | "b", first: boolean) {
   if (!list) return fallback ?? "";
@@ -328,10 +297,10 @@ const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, act
                   onClick={selectable ? () => onPickHunk?.(hunkI) : undefined}
                   style={{ transform: `translateY(${vi.start}px)` }}>
                   {it.kind === "fold" ? (
-                    <div className={styles.fold} onClick={() => setExpanded((prev) => new Set(prev).add(it.foldKey!))}>
+                    <button type="button" className={styles.fold} onClick={() => setExpanded((prev) => new Set(prev).add(it.foldKey!))}>
                       <ColumnHeightOutlined aria-hidden />
                       <span>{labels?.foldHidden ? labels.foldHidden(it.foldCount ?? 0) : String(it.foldCount ?? 0)}</span>
-                    </div>
+                    </button>
                   ) : view === "unified" ? (
                     unifiedLines(it.row!, isActive)
                   ) : view === "redline" ? (

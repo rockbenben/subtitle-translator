@@ -9,6 +9,7 @@ import ToggleRow from "@/app/components/styled/ToggleRow";
 interface AdvancedTranslationSettingsProps {
   // Export filename
   customFileName: string;
+  lockedBatchTemplate?: string;
   setCustomFileName: (value: string) => void;
   // Remove chars
   removeChars: string;
@@ -33,6 +34,7 @@ interface AdvancedTranslationSettingsProps {
 
 const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = ({
   customFileName,
+  lockedBatchTemplate,
   setCustomFileName,
   removeChars,
   setRemoveChars,
@@ -96,7 +98,7 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
             <Input placeholder={`${t("example")}: ♪ <i> </i>`} value={removeChars} onChange={(e) => setRemoveChars(e.target.value)} allowClear aria-label={tTranslation("removeCharsAfterTranslation")} spellCheck={false} />
           </Form.Item>
           <Form.Item label={tTranslation("customExportFilename")} tooltip={tTranslation("customExportFilenameTooltip")} className="!mb-0">
-            <Input value={customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={tTranslation("customExportFilename")} spellCheck={false} />
+            <Input disabled={lockedBatchTemplate !== undefined || undefined} value={lockedBatchTemplate ?? customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={tTranslation("customExportFilename")} spellCheck={false} />
           </Form.Item>
         </Form>
       </Section>

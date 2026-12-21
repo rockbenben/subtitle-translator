@@ -1,7 +1,7 @@
 /* Craft Studio surface for Subtitle Translator:
    Tier 1 — Balanced two-column workbench (.workbenchGrid: Source+Live | Slimmed Config)
    Tier 2 — Partial failure panel (TranslateFailurePanel)
-   Tier 3 — Unified Output Workbench (.resultSection: Multi-lang summary + single .outputCard) */
+   Tier 3 — Unified Output Workbench (.outputCard) */
 
 .workspace {
   display: flex;
@@ -160,38 +160,8 @@
 
 /* ── Unified Bottom Output Workbench ────────────────────────────────── */
 
-.resultSection {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.exportedBanner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--bg-surface);
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
-}
-
-.exportedSummary {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.exportedLangChip {
-  margin: 0;
-}
-
 .outputCard {
+  scroll-margin-block-start: 68px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg, 12px);
@@ -232,12 +202,92 @@
   color: var(--text-primary);
 }
 
+.exportGroup,
+.outputActions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.outputActions .exportButton {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 24px;
+  min-width: 0;
+}
+
+.exportGroup > button:last-child {
+  min-width: 28px;
+  height: auto;
+  align-self: stretch;
+  flex-shrink: 0;
+  border-inline-start: 1px solid var(--border-default);
+}
+
+.exportGroup > button:last-child:not(:disabled) {
+  border-inline-start-color: rgb(255 255 255 / 45%);
+}
+
 .outputActions {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin-inline-start: auto;
+}
+
+.langTabStrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  background: var(--bg-surface);
+}
+
+.langTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.langTab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.langTab:disabled {
+  cursor: not-allowed;
+}
+
+.langTab:enabled:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.langTabActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .langTab {
+    transition: none;
+  }
 }
 
 .outputBody {

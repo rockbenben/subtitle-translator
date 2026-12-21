@@ -170,6 +170,18 @@ export const inspectSubtitleSource = (text: string, format: string | null): { cu
 
 // ─── 译文回写(对照校对编辑后导出)────────────────────────────────────────
 
+export const reviewedTimedCues = (lines: string[], format: string, edits: Map<number, string>) => {
+  const byTimeLine = new Map<number, string>();
+  let index = 0;
+  for (const { timeLine, timeIndex } of groupTimedCues(lines, format)) {
+    const [s, e] = splitTimeLine(timeLine, format);
+    if (parseSrtVttTimeToMs(s) === null || parseSrtVttTimeToMs(e) === null) continue;
+    const text = edits.get(++index);
+    if (text !== undefined) byTimeLine.set(timeIndex, splitTextIntoLines(text).filter((line) => line.trim()).join("\n"));
+  }
+  return byTimeLine;
+};
+
 /** srt / vtt / sbv:把第 n 个 cue 的内容行替换为新文本(首行位置放全部新行,
  *  其余原内容行删除);时间码/序号/空行保留。index 与 parseCues 严格对齐。 */
 const replaceTimedCueText = (lines: string[], format: string, newTextByIndex: Map<number, string>, includeEmpty: boolean): string => {

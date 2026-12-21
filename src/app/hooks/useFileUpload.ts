@@ -9,7 +9,6 @@ import type { UploadFile, UploadProps } from "antd";
 type UploadItem = UploadFile & { localFile?: File; encoding?: string };
 
 // toolKey = 调用方的工具 slug,只用来给 singleFileMode 分键(同 useExportFilename)。
-// 16 个调用方里只有 4 个渲染那个开关,其余传不传都一样。
 const useFileUpload = (toolKey?: string) => {
   const { message } = App.useApp();
   const t = useTranslations("common");
@@ -18,16 +17,9 @@ const useFileUpload = (toolKey?: string) => {
   // antd 会在同一批次内为每个文件派发 onChange。回调读最近写入的列表，不依赖 React 渲染时机。
   const latestItems = useRef<UploadItem[]>([]);
   const localUid = useRef(0);
-  const uploadMode = fileList.length > 1 ? "multiple" : "single";
+  const [keepBatch, setKeepBatch] = useState(false);
+  const uploadMode = fileList.length > 1 || keepBatch ? "multiple" : "single";
   const multipleFiles = useMemo(() => fileList.flatMap(({ localFile }) => localFile ? [localFile] : []), [fileList]);
-  // 落盘,且【按工具分键】:这是用户的工作习惯("这个工具我一次只处理一个文件"),
-  // 重启回默认没道理 —— 但它不是全站偏好。渲染这个开关的四个工具(字幕翻译 /
-  // Markdown 翻译 / 小说处理 / 简繁转换)互不相干:共享一个键的话,在简繁转换里开过
-  // 单文件模式,之后到字幕翻译拖 5 个文件只有 1 个进得去,而那一刻界面上没有任何
-  // 东西提示这是别处的设置在起作用(开关本身在折叠面板里)。键名与 useExportFilename
-  // 同一套:工具 slug + camelCase 字段。
-  // 不传 toolKey 的调用方都不渲染这个开关(useTranslationState 只取 readFile),
-  // 落在共用兜底键上无人读写。
   const [singleFileMode, setSingleFileMode] = useLocalStorage<boolean>(`${toolKey ?? "upload"}-singleFileMode`, false);
   const [pendingReads, setPendingReads] = useState(0);
   // 读取序号守卫:FileReader.onload / decodeFileBytes 都是异步,一次读取尚未完成时
@@ -75,6 +67,7 @@ const useFileUpload = (toolKey?: string) => {
   };
 
   const publishItems = (next: UploadItem[]) => {
+    if (next.length !== 1) setKeepBatch(false);
     latestItems.current = next;
     setFileList(next);
   };
@@ -114,6 +107,12 @@ const useFileUpload = (toolKey?: string) => {
     }, undefined, encoding);
   };
 
+  // Let the browser insert the pasted text and preserve its undo history.
+  const detachFile = () => {
+    if (!latestItems.current.length) return;
+    loadSeq.current++;
+    publishItems([]);
+  };
   const resetUpload = () => replaceItems([]);
 
   const addFiles = (files: File[], options?: { replace?: boolean }) => {
@@ -162,7 +161,8 @@ const useFileUpload = (toolKey?: string) => {
     return false;
   };
 
-  const handleUploadRemove: UploadProps["onRemove"] = (file: UploadFile) => {
+  const handleUploadRemove = (file: UploadFile, stayInBatch = false) => {
+    if (stayInBatch && latestItems.current.length === 2) setKeepBatch(true);
     replaceItems(latestItems.current.filter((item) => item.uid !== file.uid));
   };
 
@@ -180,6 +180,7 @@ const useFileUpload = (toolKey?: string) => {
     handleFileUpload,
     handleUploadRemove,
     handleUploadChange,
+    detachFile,
     resetUpload,
     addFiles,
   };

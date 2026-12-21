@@ -33,7 +33,7 @@ export const useFileExport = () => {
     /**
      * @param successText 覆盖默认的「已导出 {fileName}」提示（个别工具有自己的说法）
      */
-    async (content: string | Blob | ArrayBuffer, fileName: string, mimeType?: string, successText?: string): Promise<void> => {
+    async (content: string | Blob | ArrayBuffer, fileName: string, mimeType?: string, successText?: string, onFailure?: () => void): Promise<void> => {
       try {
         // 照【实际落点】说话，不是复述请求的名字:写进导出目录时同名会让路改名，
         // 而那条路径没有下载栏，这句提示是唯一的反馈。
@@ -42,6 +42,7 @@ export const useFileExport = () => {
       } catch (error) {
         console.error("Export failed: ", error);
         message.error(t("exportFailed", { fileName }));
+        onFailure?.();
       }
     },
     [message, t],

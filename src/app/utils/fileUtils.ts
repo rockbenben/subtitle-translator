@@ -71,8 +71,6 @@ export const describeExport = (
  * 无后缀的文件名，不是扩展名），无后缀时回落到 `.txt`。
  *
  * 同一份文件名在同一个工具的不同导出按钮下必须得到相同后缀，所以规则只留一处。
- * 注：useExportFilename / subtitleUtils 里还有各自的历史实现（返回值形状不同、
- * 回落值不同），归并它们要动翻译系列工具，未一并处理。
  */
 export const splitFileName = (fileName: string, defaultExt = ".txt"): { nameWithoutExt: string; ext: string } => {
   const dotIndex = fileName.lastIndexOf(".");

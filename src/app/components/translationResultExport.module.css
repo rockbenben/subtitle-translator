@@ -1,0 +1,25 @@
+.controls {
+  flex: none;
+  max-width: 100%;
+}
+
+.controls :global(.ant-btn),
+.single,
+.retry {
+  max-width: 100%;
+  min-height: 24px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.controls :global(.ant-btn-icon-only) {
+  min-width: 28px;
+  align-self: stretch;
+  flex-shrink: 0;
+  border-inline-start: 1px solid var(--border-default);
+}
+
+.controls :global(.ant-btn-icon-only:not(:disabled)) {
+  border-inline-start-color: rgb(255 255 255 / 45%);
+}
