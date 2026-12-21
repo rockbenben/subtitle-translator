@@ -185,7 +185,7 @@ export function formatRedlineHtml(
   opts?: {
     ignoreCase?: boolean;
     view?: "split" | "unified" | "redline";
-    fold?: { context: number; label: (count: number) => string };
+    fold?: { context: number; expanded?: ReadonlySet<number>; label: (count: number) => string };
   },
 ): string {
   const ignoreCase = !!opts?.ignoreCase;
@@ -239,9 +239,13 @@ export function formatRedlineHtml(
   const renderRow = view === "redline" ? redline : comparisonLine;
   const fold = opts?.fold;
   const bodyLines = fold
-    ? buildDisplay(rows, true, new Set(), fold.context).map(item => item.kind === "fold"
-        ? `<p class="fold">${escapeHtml(fold.label(item.foldCount ?? 0))}</p>`
-        : renderRow(item.row!)).join("\n")
+    ? buildDisplay(rows, true, fold.expanded ?? new Set(), fold.context).map((item) => {
+        if (item.kind !== "fold") return renderRow(item.row!);
+        const start = item.foldStart ?? 0;
+        const count = item.foldCount ?? 0;
+        const hidden = rows.slice(start, start + count).map(renderRow).join("\n");
+        return `<details class="fold-group"><summary class="fold">${escapeHtml(fold.label(count))}</summary>\n${hidden}\n</details>`;
+      }).join("\n")
     : rows.map(renderRow).join("\n");
 
   return `<!doctype html>
@@ -336,16 +340,21 @@ export function formatRedlineHtml(
     overflow-wrap: anywhere;
     border-radius: 4px;
   }
-  .fold { text-align: center; color: var(--muted); background: var(--surface); font-size: 12px; padding: 5px 10px; margin: 4px 0; border-block: 1px solid var(--border); }
+  .fold { display: block; list-style: none; cursor: pointer; user-select: none; text-align: center; color: var(--muted); background: var(--surface); font-size: 12px; padding: 5px 10px; margin: 4px 0; border-block: 1px solid var(--border); }
+  .fold::-webkit-details-marker { display: none; }
+  .fold:hover { color: var(--text); }
+  .fold:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
+  .fold-group[open] > .fold { display: none; }
   .content-diff { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .content-diff .fold { margin: 0; border-block-start: 0; }
+  .content-diff > .fold-group:last-child > .fold { border-block-end: 0; }
   .doc-split { max-width: 1200px; }
   .diff-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-  .diff-pair:last-child { border-bottom: 0; }
+  .content-diff > .diff-pair:last-child, .content-diff > .fold-group:last-child > .diff-pair:last-child { border-bottom: 0; }
   .diff-pair > :first-child { border-inline-end: 1px solid var(--border); }
   .diff-cell { display: flex; align-items: baseline; gap: 6px; padding: 2px 8px; break-inside: avoid; }
-  .content-diff > .diff-cell { border-bottom: 1px solid var(--border); }
-  .content-diff > .diff-cell:last-child { border-bottom: 0; }
+  .content-diff > .diff-cell, .content-diff .fold-group > .diff-cell { border-bottom: 1px solid var(--border); }
+  .content-diff > .diff-cell:last-child, .content-diff > .fold-group:last-child > .diff-cell:last-child { border-bottom: 0; }
   .line-no { flex: 0 0 auto; min-width: 3.5ch; color: var(--muted); text-align: end; font-variant-numeric: tabular-nums; user-select: none; }
   .line-sign { flex: 0 0 1ch; text-align: center; font-weight: 700; font-family: ui-monospace, monospace; user-select: none; }
   .line-del .line-sign { color: var(--del); }

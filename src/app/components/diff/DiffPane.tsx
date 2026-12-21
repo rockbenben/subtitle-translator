@@ -150,21 +150,26 @@ interface Props {
   onPickHunk?: (hunkIndex: number) => void;
   /** Fullscreen mode: the pane flex-fills its container instead of the 72vh cap. */
   maximized?: boolean;
+  /** Optional controlled set of expanded fold keys. */
+  expanded?: ReadonlySet<number>;
+  /** Called when a user clicks a collapsed fold marker in controlled mode. */
+  onExpand?: (foldKey: number) => void;
   ref?: React.Ref<DiffPaneHandle>;
 }
 
-const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, ref }: Props) => {
+const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, expanded, onExpand, ref }: Props) => {
   // Folds the user has clicked to expand. Reset during render (React's
   // "adjust state when a prop changes" pattern) whenever the diff changes, since
   // row indices (the fold keys) no longer correspond to the previous result.
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [localExpanded, setLocalExpanded] = useState<Set<number>>(new Set());
   const [prevResult, setPrevResult] = useState(result);
   if (prevResult !== result) {
     setPrevResult(result);
-    setExpanded(new Set());
+    if (!expanded) setLocalExpanded(new Set());
   }
 
-  const items = useMemo(() => buildDisplay(result.rows, diffOnly, expanded, context), [result.rows, diffOnly, expanded, context]);
+  const activeExpanded = expanded ?? localExpanded;
+  const items = useMemo(() => buildDisplay(result.rows, diffOnly, activeExpanded, context), [result.rows, diffOnly, activeExpanded, context]);
 
   // rows[] index → position in the (possibly folded) display list, for scroll-to
   // and for placing overview-ruler ticks against the actual scrollable content.
@@ -297,7 +302,13 @@ const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, act
                   onClick={selectable ? () => onPickHunk?.(hunkI) : undefined}
                   style={{ transform: `translateY(${vi.start}px)` }}>
                   {it.kind === "fold" ? (
-                    <button type="button" className={styles.fold} onClick={() => setExpanded((prev) => new Set(prev).add(it.foldKey!))}>
+                    <button
+                      type="button"
+                      className={styles.fold}
+                      onClick={() => {
+                        if (onExpand) onExpand(it.foldKey!);
+                        else setLocalExpanded((prev) => new Set(prev).add(it.foldKey!));
+                      }}>
                       <ColumnHeightOutlined aria-hidden />
                       <span>{labels?.foldHidden ? labels.foldHidden(it.foldCount ?? 0) : String(it.foldCount ?? 0)}</span>
                     </button>
