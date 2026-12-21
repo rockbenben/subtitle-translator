@@ -1,36 +1,24 @@
 import { auto, fixed, optional, required, toggle, unsupported, LOW_HIGH_MAX, STANDARD, WITH_MAX, WITH_XHIGH, type Levels } from "./thinking";
 import type { CatalogProvider, CustomProviderSpec, ManualModel, ProviderModel } from "./types";
 
-// 【本地运行时芯片，三家共用一份】—— llm / translategemma / milmmt 都是
-// URL_IS_PRIMARY_CRED，同一个用户会在它们之间来回切，某一家少一个运行时是
-// “加的时候忘了”而不是判断过。顺序大致按流行度。
-//
-// ⚠ 【派生而不是抄三遍】。这四条曾经在三个 provider 里各抄一份，靠一条不变量
-// 测试盯着 —— 而那条测试按硬编码的主机名过滤，只给 milmmt 加一个新运行时
-// （vLLM :8000）会被两边一起滤掉、测试照样绿，它自己引的 koboldcpp 遗漏事故
-// 可以原样重演。派生后漂移在结构上不可能，那条测试也就一并删了（同 llm.ts 的
-// “派生而不是再抄一遍字面量，三处就不可能漂移”）。
-//
-// docs 逐条写而不用 provider 级那一条：芯片背后是五个独立产品，而 provider 级
-// docs（Custom 根本没有，两个 MT 是 HF 模型卡）只讲模型，答不了“怎么把这个服务
-// 跑起来”—— 而那正是这条路的第一道坑。链接 2026-08-22 实测。
+// 运行时地址和文档链接只定义一次。Custom 走 Chat；两个本地 MT 只推荐能原样
+// 接收预渲染提示词的运行时。预设链接指向运行时文档，不是模型卡。
 const LM_STUDIO = { label: "LM Studio", url: "http://127.0.0.1:1234/v1/chat/completions", docs: "https://lmstudio.ai/docs/developer/openai-compat" } as const;
 const OLLAMA = { label: "Ollama", url: "http://127.0.0.1:11434/v1/chat/completions", docs: "https://docs.ollama.com/api/openai-compatibility" } as const;
-const LLAMA_CPP = { label: "llama.cpp", url: "http://127.0.0.1:9931/v1/chat/completions", docs: "https://github.com/ggml-org/llama.cpp/tree/master/tools/server" } as const;
 // ⚠ 2026-10-21 复核更正：端口 8080 → 9931。上游默认端口已是 9931(源码 common/common.h
 //   `port = 9931`,README 的 --port 选项表同);8080 只出现在官方 Docker 示例里
 //   (docker run -p 8080:8080 … --port 8080)—— 照芯片点进去 = 连接被拒。
-//   ⚠ 这张表被 llm / translategemma / milmmt 三家共用，改一处三处生效。
+const LLAMA_CPP = { label: "llama.cpp", url: "http://127.0.0.1:9931/v1/chat/completions", docs: "https://github.com/ggml-org/llama.cpp/tree/master/tools/server" } as const;
 const KOBOLDCPP = { label: "koboldcpp", url: "http://127.0.0.1:5001/v1/chat/completions", docs: "https://github.com/LostRuins/koboldcpp/wiki" } as const;
 
-// Rapid-MLX（Apple Silicon 上的 MLX 推理服务）：`rapid-mlx serve <model> --port 8000`。
-// 文档里统一显式写 --port 8000；不写时 8000 被占用会顺延到 8001–8009。
-// 默认拒绝浏览器跨域：网页版直连要加 `--cors-origins <本站 origin>`（CLI 无此限制）。
-// /v1/completions 原样透传 prompt、不套聊天模板（2026-12-21 实测："Hello" →
-// usage.prompt_tokens = 1），所以也进 RAW_PROMPT_RUNTIME_ENDPOINTS。
+// Rapid-MLX（Apple Silicon）：rapid-mlx serve <model> --port 8000。
+// 显式指定端口才能与预设一致；省略时会在 8000–8009 内选第一个可用端口。
+// 浏览器跨域默认不放行，直连须通过 --cors-origins <网页 origin> 明确授权；CLI 不受 CORS 限制。
+// 官方 routes/completions.py 将 prompt 直接交给生成引擎，不套聊天模板；
+// 贡献者也在 subtitle-translator#103 用单词提示词核实过。故 Chat 与裸补全两张表都收录。
 const RAPID_MLX = { label: "Rapid-MLX", url: "http://127.0.0.1:8000/v1/chat/completions", docs: "https://github.com/raullenchai/Rapid-MLX" } as const;
 
-/** Custom (llm) —— 走 /v1/chat/completions，五个本地运行时都合适。 */
+/** Custom (llm) uses /v1/chat/completions. */
 const LOCAL_RUNTIME_ENDPOINTS = [LM_STUDIO, OLLAMA, LLAMA_CPP, KOBOLDCPP, RAPID_MLX] as const;
 
 /**
@@ -48,7 +36,7 @@ const LOCAL_RUNTIME_ENDPOINTS = [LM_STUDIO, OLLAMA, LLAMA_CPP, KOBOLDCPP, RAPID_
  * 等于一键把用户送上一条保证不成立的路，还没有任何提示。
  *
  * 想在 Ollama 上跑这两个模型的用户仍可手填地址（url 字段没堵死），但那是用户
- * 的显式选择，不是我们的推荐。加新的运行时时，请分别判断它属于哪张表 ——
+ * 的显式选择，不是我们的推荐。添加新运行时时，请分别判断它属于哪张表 ——
  * 判据就一条：它的 /v1/completions 是不是真的原样透传。
  */
 const RAW_PROMPT_RUNTIME_ENDPOINTS = [LM_STUDIO, LLAMA_CPP, KOBOLDCPP, RAPID_MLX] as const;
@@ -219,9 +207,8 @@ const translategemma = {
   // (notably LM Studio's OpenAI-compat layer).
   label: "TranslateGemma",
   docs: "https://huggingface.co/collections/google/translategemma",
-  // Optional apiKey — TranslateGemma is a model (weights) self-hosted on
-  // LM Studio / llama.cpp / koboldcpp / vLLM, usually keyless. But gated setups
-  // DO need a key: LM Studio's "require API key" toggle, vLLM `--api-key`, or
+  // Local runtimes (see RAW_PROMPT_RUNTIME_ENDPOINTS) usually don't require
+  // an API key. Gated setups do: LM Studio's "require API key" toggle, vLLM `--api-key`, or
   // an auth reverse proxy. URL stays the primary credential (URL_IS_PRIMARY_CRED),
   // apiKey is offered as optional — the service attaches `Authorization: Bearer`
   // only when it's set, so leaving it blank keeps the keyless local flow intact.
@@ -231,9 +218,8 @@ const translategemma = {
   // so LM Studio's UI default (typically 0.7-1.0) doesn't bleed in.
   //
   // `defaults.url` stays empty intentionally — same as Custom (OpenAI-compat).
-  // Users self-host on heterogeneous runtimes (LM Studio :1234, llama.cpp :9931,
-  // koboldcpp :5001, Rapid-MLX :8000 —— 不含 Ollama，见 RAW_PROMPT_RUNTIME_ENDPOINTS); shipping any
-  // one as the default would mislead users on the others. Empty default
+  // Local runtimes use different ports (see RAW_PROMPT_RUNTIME_ENDPOINTS);
+  // shipping any one as the default would mislead users on the others. Empty default
   // → status starts as "needs-config" and forces
   // an explicit endpoint pick from the chips below.
   defaults: { url: "", apiKey: "", model: "translategemma-4b-it", batchSize: 10, delayTime: 200 },
@@ -271,9 +257,7 @@ const milmmt = {
   label: "MiLMMT",
   docs: "https://huggingface.co/xiaomi-research/MiLMMT-46-12B-v1.0",
   // URL_IS_PRIMARY_CRED, empty by default — identical reasoning to
-  // translategemma: users self-host on LM Studio :1234 / llama.cpp :9931 /
-  // koboldcpp :5001 / Rapid-MLX :8000 (不含 Ollama —— 见 RAW_PROMPT_RUNTIME_ENDPOINTS), and shipping
-  // any one as the default would mislead everyone on the others.
+  // translategemma: users choose a runtime from RAW_PROMPT_RUNTIME_ENDPOINTS.
   //
   // No temperature field: the model card's only documented recipe is
   // greedy (temperature 0, top_k 1). The service hardcodes it so a runtime's
@@ -1181,7 +1165,9 @@ const llm = {
   endpoints: [
     ...LOCAL_RUNTIME_ENDPOINTS,
     { label: "LiteLLM", url: "http://127.0.0.1:4000/v1/chat/completions", docs: "https://docs.litellm.ai/docs/" },
-    { label: "9Router", url: "http://127.0.0.1:20127/v1/chat/completions", docs: "https://github.com/decolua/9router" },
+    // Both installed gateways use 20128, but their products and docs are separate.
+    // The 9Router source checkout's 20127 still works when entered manually.
+    { label: "9Router", url: "http://127.0.0.1:20128/v1/chat/completions", docs: "https://github.com/decolua/9router" },
     { label: "OmniRoute", url: "http://127.0.0.1:20128/v1/chat/completions", docs: "https://github.com/cheaper-inference/OmniRoute" },
     { label: "Together AI", url: "https://api.together.ai/v1/chat/completions", docs: "https://docs.together.ai/docs/inference/openai-compatibility" },
     { label: "Fireworks AI", url: "https://api.fireworks.ai/inference/v1/chat/completions", docs: "https://docs.fireworks.ai/tools-sdks/openai-compatibility" },

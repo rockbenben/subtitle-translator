@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type KeyboardEvent, type ReactNode } from "react";
 import {
   App,
   AutoComplete,
@@ -54,6 +54,7 @@ import {
   isValidRelayBase,
 } from "@/app/lib/translation";
 import type { ThinkingDirective } from "@/app/lib/translation/types";
+import { getLocalModelListUrl, readLocalModels, type LocalModelListResult } from "@/app/lib/translation/localModels";
 import { translationCache } from "@/app/lib/storage/indexedDBStorage";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
@@ -169,18 +170,50 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
 
   const defaultConfig = getDefaultConfig(service);
   const config = migrateConfig(translationConfigs?.[service], defaultConfig);
+  const modelListUrl = ["llm", "translategemma", "milmmt"].includes(service) ? getLocalModelListUrl(config?.url) : undefined;
+  const modelListKey = config?.apiKey?.trim();
+  const modelListRequest = useRef<AbortController | null>(null);
+  const modelInput = useRef<ComponentRef<typeof AutoComplete>>(null);
+  const [modelList, setModelList] = useState<{ url: string; key?: string; result: LocalModelListResult | { status: "loading" } }>();
+  const [modelOpen, setModelOpen] = useState(false);
+  const [showAllModels, setShowAllModels] = useState(false);
+  // Ignore stale responses/options after an address or credential change.
+  useEffect(() => () => {
+    modelListRequest.current?.abort();
+    setModelList(undefined);
+  }, [modelListUrl, modelListKey]);
+  const localModels = modelList?.url === modelListUrl && modelList?.key === modelListKey ? modelList?.result : undefined;
+  const loadLocalModels = async () => {
+    if (!modelListUrl || !config?.url) return;
+    modelListRequest.current?.abort();
+    const request = new AbortController();
+    modelListRequest.current = request;
+    const source = { url: modelListUrl, key: modelListKey };
+    setModelList({ ...source, result: { status: "loading" } });
+    const result = await readLocalModels(config.url, modelListKey, request.signal);
+    if (request.signal.aborted) return;
+    setModelList({ ...source, result });
+    if (result.status === "ready") {
+      setShowAllModels(true);
+      setModelOpen(true);
+      modelInput.current?.focus();
+    }
+  };
+  const [preferredEndpoint, setPreferredEndpoint] = useState<{ url: string; label: string }>();
   const endpoints = getProviderEndpoints(service);
   const endpointClass = classifyEndpointUrl(service, config?.url);
   // Azure OpenAI uses a resource-specific hostname supplied by the user.
   const showProviderResources = endpointClass.kind !== "custom" || service === "azureopenai";
-  const endpointDocs = endpoints?.find((endpoint) => endpoint.url === endpointClass.url)?.docs;
-  const docs = endpointDocs ?? (showProviderResources ? currentService?.docs : undefined);
-  const apiKeyUrl = showProviderResources ? currentService?.apiKeyUrl : undefined;
-  const docsLink = docs && (
-    <Link underline href={docs} target="_blank" rel="noreferrer">
-      {`API ${t("docs")}`}
-    </Link>
+  const matchingEndpoints = endpoints?.filter((ep) => ep.url === endpointClass.url) ?? [];
+  // A saved address by itself cannot tell which product uses a shared port.
+  const activeEndpoint = matchingEndpoints.length === 1 ? matchingEndpoints[0]
+    : matchingEndpoints.find((ep) => ep.url === preferredEndpoint?.url && ep.label === preferredEndpoint?.label);
+  const docCandidates = (activeEndpoint ? [activeEndpoint] : matchingEndpoints).flatMap((ep) =>
+    ep.docs ? [{ url: ep.docs, name: matchingEndpoints.length > 1 ? ep.label : "" }] : [],
   );
+  const docs = docCandidates.length ? docCandidates
+    : showProviderResources && currentService?.docs ? [{ url: currentService.docs, name: "" }] : [];
+  const apiKeyUrl = showProviderResources ? currentService?.apiKeyUrl : undefined;
   const relayWouldRoute = relayWouldServe(service, { url: config?.url as string | undefined, relayBase });
   const relayExtra = relayWouldRoute ? t("useRelayTooltip") : isPrivateRelayTarget(service, config?.url as string | undefined) ? t("useRelayLocalOnly") : t("useRelayCustomUrl");
   const relayBaseInvalid = relayBase.trim() !== "" && !isValidRelayBase(relayBase);
@@ -210,6 +243,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
   };
 
   const handleResetToDefault = () => {
+    setPreferredEndpoint(undefined);
     resetTranslationConfig(service);
     if (isLLMModel) loadPromptPreset(DEFAULT_PROMPT_PRESET_ID);
     if (service === "llm") loadLlmPreset("");
@@ -283,9 +317,15 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       style={{ flex: 1, minWidth: 0 }}
       placeholder={llmPresetPlaceholder}
       value={activeLlmPresetId || undefined}
-      onChange={(value) => loadLlmPreset(value)}
+      onChange={(value) => {
+        setPreferredEndpoint(undefined);
+        loadLlmPreset(value);
+      }}
       allowClear
-      onClear={() => loadLlmPreset("")}
+      onClear={() => {
+        setPreferredEndpoint(undefined);
+        loadLlmPreset("");
+      }}
       options={llmPresets.map((p) => ({ label: p.name, value: p.id }))}
     />
   );
@@ -390,7 +430,11 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
       <div className={styles.detailBody}>
         <div className={styles.serviceBanner}>
           <span className={styles.serviceTitle}>{currentService?.label}</span>
-          {docsLink}
+          {docs.map(({ url, name }) => (
+            <Link key={url} underline href={url} target="_blank" rel="noreferrer">
+              {name ? `${name} · API ${t("docs")}` : `API ${t("docs")}`}
+            </Link>
+          ))}
         </div>
 
         {service === "llm" && (
@@ -444,11 +488,15 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                       return (
                         <Space wrap size={[4, 8]}>
                           {endpoints.map((ep) => {
-                            const isActive = endpointClass.url === ep.url;
-                            const nextUrl = !URL_IS_PRIMARY_CRED.has(service) && classifyEndpointUrl(service, ep.url).kind === "default" ? "" : ep.url;
+                            const isActive = activeEndpoint === ep;
+                            const pickEndpoint = () => {
+                              setPreferredEndpoint({ url: ep.url, label: ep.label });
+                              const nextUrl = !URL_IS_PRIMARY_CRED.has(service) && classifyEndpointUrl(service, ep.url).kind === "default" ? "" : ep.url;
+                              handleConfigChange(service, "url", nextUrl);
+                            };
                             return (
                               <Tag
-                                key={ep.url}
+                                key={JSON.stringify([ep.url, ep.label])}
                                 data-endpoint-chip="true"
                                 role="button"
                                 tabIndex={0}
@@ -464,11 +512,11 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                                       }
                                     : {}),
                                 }}
-                                onClick={() => handleConfigChange(service, "url", nextUrl)}
+                                onClick={pickEndpoint}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter" || e.key === " ") {
                                     e.preventDefault();
-                                    handleConfigChange(service, "url", nextUrl);
+                                    pickEndpoint();
                                   }
                                 }}>
                                 {ep.label}
@@ -481,7 +529,10 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                     <Input
                       placeholder={getUrlPlaceholder(service)}
                       value={config?.url}
-                      onChange={(e) => handleConfigChange(service, "url", e.target.value)}
+                      onChange={(e) => {
+                        setPreferredEndpoint(undefined);
+                        handleConfigChange(service, "url", e.target.value);
+                      }}
                       onBlur={(e) => {
                         if ((e.relatedTarget as HTMLElement | null)?.dataset?.endpointChip) return;
                         const value = e.target.value.trim();
@@ -591,58 +642,86 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
             <Form layout="vertical">
               {config?.model !== undefined &&
                 (() => {
-                  const models = getProviderModels(service) as Array<{ label: string; value: string }>;
+                  const presets = getProviderModels(service) as Array<{ label: string; value: string }>;
+                  const ids = localModels?.status === "ready" ? localModels.ids : [];
+                  const listedIds = new Set(ids);
+                  const models = [
+                    ...ids.map((id) => presets.find((preset) => preset.value === id) ?? { label: id, value: id }),
+                    ...presets.filter((preset) => !listedIds.has(preset.value)),
+                  ];
                   const knownValues = new Set(models.map((m) => m.value.toLowerCase()));
+                  const modelListMessage = localModels?.status === "empty" ? t("localModelListEmpty")
+                    : localModels?.status === "auth" ? t("localModelListAuth")
+                    : localModels?.status === "unavailable" ? t("localModelListUnavailable") : undefined;
                   const defaultModel = (getDefaultConfig(service)?.model as string | undefined) ?? "";
                   return (
                     <Form.Item label={`LLM ${tTranslation("model")}`} extra={t("modelExtra")} style={!hasModelParamsGrid && config?.domains === undefined && config?.sendSystemPrompt === undefined ? { marginBottom: 0 } : undefined}>
-                      <AutoComplete
-                        options={models}
-                        value={config.model as string | undefined}
-                        onChange={(value) => handleConfigChange(service, "model", value ?? "")}
-                        defaultActiveFirstOption={false}
-                        showSearch={{
-                          filterOption: (input, option) => {
-                            const i = input.trim().toLowerCase();
-                            if (!i || knownValues.has(i)) return true;
-                            return String(option?.value ?? "").toLowerCase().includes(i) || String(option?.label ?? "").toLowerCase().includes(i);
-                          },
-                        }}
-                        optionRender={(oriOption) => {
-                          const value = String(oriOption.value ?? "");
-                          const label = String(oriOption.label ?? value);
-                          const isDefault = value === defaultModel;
-                          return (
-                            <div className={styles.modelOption}>
-                              <Flex wrap align="center" gap={6}>
-                                <span style={{ fontWeight: isDefault ? 600 : 400 }}>{label}</span>
-                                {isDefault && (
-                                  <Tag
-                                    style={{
-                                      margin: 0,
-                                      fontSize: 10,
-                                      lineHeight: "16px",
-                                      padding: "0 4px",
-                                      color: token.colorPrimary,
-                                      background: token.colorPrimaryBg,
-                                      borderColor: token.colorPrimaryBorder,
-                                    }}>
-                                    default
-                                  </Tag>
-                                )}
-                              </Flex>
-                              {value !== label && <div style={{ fontSize: 12, opacity: 0.55, marginTop: 2 }}>{value}</div>}
-                            </div>
-                          );
-                        }}
-                        aria-label={`LLM ${tTranslation("model")}`}
-                      >
-                        <Input
-                          allowClear
-                          placeholder={service === "llm" ? `${tCommon("example")}: llama3.2, gpt-3.5-turbo, meta-llama/Llama-3.3-70B-Instruct-Turbo` : undefined}
-                          spellCheck={false}
-                        />
-                      </AutoComplete>
+                      <Flex vertical gap={4}>
+                        <AutoComplete
+                          ref={modelInput}
+                          options={models}
+                          open={modelOpen}
+                          onOpenChange={(open) => {
+                            setModelOpen(open);
+                            if (!open) setShowAllModels(false);
+                          }}
+                          value={config.model as string | undefined}
+                          onChange={(value) => {
+                            setShowAllModels(false);
+                            handleConfigChange(service, "model", value ?? "");
+                          }}
+                          defaultActiveFirstOption={false}
+                          showSearch={{
+                            filterOption: (input, option) => {
+                              const i = input.trim().toLowerCase();
+                              if ((showAllModels && ids.length > 0) || !i || knownValues.has(i)) return true;
+                              return String(option?.value ?? "").toLowerCase().includes(i) || String(option?.label ?? "").toLowerCase().includes(i);
+                            },
+                          }}
+                          optionRender={(oriOption) => {
+                            const value = String(oriOption.value ?? "");
+                            const label = String(oriOption.label ?? value);
+                            const isDefault = value === defaultModel;
+                            return (
+                              <div className={styles.modelOption}>
+                                <Flex wrap align="center" gap={6}>
+                                  <span style={{ fontWeight: isDefault ? 600 : 400 }}>{label}</span>
+                                  {isDefault && (
+                                    <Tag
+                                      style={{
+                                        margin: 0,
+                                        fontSize: 10,
+                                        lineHeight: "16px",
+                                        padding: "0 4px",
+                                        color: token.colorPrimary,
+                                        background: token.colorPrimaryBg,
+                                        borderColor: token.colorPrimaryBorder,
+                                      }}>
+                                      default
+                                    </Tag>
+                                  )}
+                                </Flex>
+                                {value !== label && <div style={{ fontSize: 12, opacity: 0.55, marginTop: 2 }}>{value}</div>}
+                              </div>
+                            );
+                          }}
+                          aria-label={`LLM ${tTranslation("model")}`}
+                        >
+                          <Input
+                            allowClear
+                            placeholder={service === "llm" ? `${tCommon("example")}: llama3.2, gpt-3.5-turbo, meta-llama/Llama-3.3-70B-Instruct-Turbo` : undefined}
+                            spellCheck={false}
+                          />
+                        </AutoComplete>
+                        {modelListUrl && (
+                          <Flex align="center" wrap gap={8}>
+                            <Button size="small" aria-label={t("readLocalModels")} loading={localModels?.status === "loading"} onClick={loadLocalModels}>
+                              {t("readLocalModels")}
+                            </Button>
+                            {modelListMessage && <Text type="secondary" role="status">{modelListMessage}</Text>}
+                          </Flex>
+                        )}
+                      </Flex>
                     </Form.Item>
                   );
                 })()}

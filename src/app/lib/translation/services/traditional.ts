@@ -440,9 +440,9 @@ const getTranslategemmaLangInfo = (code: string): { code: string; name: string }
 // it ourselves so we can POST to /v1/completions instead of /v1/chat/completions
 // — bypassing servers (notably LM Studio) that flatten our multimodal content
 // array per OpenAI's text-model spec, stripping `source_lang_code`/`target_lang_code`
-// before the model's jinja runs. Runtimes that DO preserve the structure
-// (vLLM, llama.cpp server, HF TGI) accept this same pre-rendered prompt
-// equivalently, so this single path works everywhere.
+// before the model's jinja runs. The pre-rendered prompt is for runtimes that
+// accept raw completions without templating; OpenAI compatibility alone is not
+// enough. See RAW_PROMPT_RUNTIME_ENDPOINTS in catalog.ts.
 const buildTranslategemmaPrompt = (source: { code: string; name: string }, target: { code: string; name: string }, text: string): string => {
   return `<bos><start_of_turn>user
 You are a professional ${source.name} (${source.code}) to ${target.name} (${target.code}) translator. Your goal is to accurately convey the meaning and nuances of the original ${source.name} text while adhering to ${target.name} grammar, vocabulary, and cultural sensitivities.
@@ -482,10 +482,9 @@ export const firstTranslationCandidate = (raw: string): string => {
   );
 };
 
-// /v1/chat/completions → /v1/completions. The two are siblings on every
-// OpenAI-compat server we care about (LM Studio, koboldcpp, vLLM, llama.cpp,
-// HF TGI, Rapid-MLX); the user's URL points at chat, and we need the legacy endpoint where
-// the prompt passes through untouched (no chat template applied server-side).
+// Endpoint chips store a Chat URL. For raw-compatible runtimes such as
+// Rapid-MLX, use its sibling /v1/completions, where the pre-rendered prompt is
+// passed through instead of being wrapped in a chat template.
 //
 // ⚠ 【改 pathname,别对整串做 $ 锚定的正则替换】。completeOpenAICompatUrl 刻意
 // 把路径插在 search 之前(见 shared.ts 的注释),所以一个带查询串的自建网关
@@ -505,14 +504,10 @@ const toCompletionsEndpoint = (u: string): string => {
 };
 
 // ─── Local self-hosted MT weights: shared /v1/completions path ───────────────
-// TranslateGemma and MiLMMT are the same animal: translation-specialized
-// weights the user runs themselves (LM Studio / llama.cpp / koboldcpp / vLLM /
-// Rapid-MLX
-// —— 【不含 Ollama】，它在 /v1/completions 上仍然套 Modelfile 模板，把下面
-// 预渲染好的提示词再包一层；源码出处见 registry 的
-// RAW_PROMPT_RUNTIME_ENDPOINTS), documented with a FIXED prompt string and
-// greedy decoding, invoked
-// one source segment per request. Both must pre-render that prompt and POST to
+// TranslateGemma and MiLMMT each use a fixed prompt and greedy decoding, one
+// source segment per request. See catalog.ts for the raw completion presets
+// (including Rapid-MLX but not Ollama, whose Modelfile would wrap the prompt).
+// Both must pre-render that prompt and POST to
 // /v1/completions rather than /v1/chat/completions — each for its own reason,
 // see the two builders — after which everything (URL rewrite, optional bearer,
 // input-scaled max_tokens, truncation guard, candidate collapsing) is

@@ -519,7 +519,8 @@ export const getRelayAllowlist = (service: string): readonly string[] => {
   const spec = PROVIDERS[service as ProviderKey] as ProviderSpec | undefined;
   const eps = spec?.endpoints?.map((e) => e.url);
   const base = eps?.length ? eps : spec?.kind === "openai-compat" ? [spec.endpoint] : [];
-  return spec?.relayAdditionalEndpoints?.length ? [...base, ...spec.relayAdditionalEndpoints] : base;
+  // Separate products can advertise the same local address; wire targets are a set.
+  return [...new Set([...base, ...(spec?.relayAdditionalEndpoints ?? [])])];
 };
 
 // wire 层对 config.url 的补全器 —— 【与各 service 实际做的完全一致】,这是
@@ -607,8 +608,7 @@ export const classifyEndpointUrl = (service: string, url: string | undefined): E
  *
  * ⚠ 这里最容易画错的一条线是【Custom 整体进不进内置中转】。答案是**按芯片分**,
  *   不是按 provider 分 —— Custom 的 endpoints[] 里两类东西混在一起:
- *     · 八个本地运行时 (LM Studio / Ollama / llama.cpp / koboldcpp / Rapid-MLX /
- *       LiteLLM / 9Router / OmniRoute，全是 127.0.0.1):结构上【永远】不能中转，远端够不着，
+ *     · 环回端点 (例如 LM Studio / Ollama / Rapid-MLX):结构上【永远】不能中转，远端够不着，
  *       转发过去就是把请求变成探测 Worker 自身内网的探针;
  *     · 两个第三方聚合 (Together AI / Fireworks AI):固定、公开、HTTPS，与
  *       siliconflow / groq / cerebras 同型，理应和它们一样拿到逃生口
@@ -622,9 +622,8 @@ export const BUILTIN_RELAY_PROVIDERS: ReadonlySet<string> = new Set<string>([...
  * 内置中转对某个 provider【允许转发到哪里】—— getRelayAllowlist 再滤掉
  * 「中转结构上到不了」的地址 (环回/内网，见 isPrivateEndpoint)。
  *
- * 对既有 provider 这层过滤是恒等的 (它们的 endpoints[] 全是公开 HTTPS 端点),
- * 所以它不改变任何现有行为 —— 它只为 Custom 的芯片表而存在：那 10 条里 8 条是
- * 本地运行时，进了 allowlist 就是把不可达的目标声明给中转。
+ * 公开端点不受这层过滤影响。Custom 同时列出公开聚合服务和本地运行时；
+ * 例如 Rapid-MLX 可以出现在芯片列表中，但环回地址不能进入内置中转 allowlist。
  *
  * ⚠ 这【不是】安全边界本身：真正的边界是 worker 侧那份【部署者声明的、有限的、
  *   精确匹配】的 PROVIDER_URLS(调用方只能从集合里挑，不能自带)。本函数是它的
