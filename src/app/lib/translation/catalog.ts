@@ -11,7 +11,7 @@ import type { CatalogProvider, CustomProviderSpec, ManualModel, ProviderModel } 
 // 可以原样重演。派生后漂移在结构上不可能，那条测试也就一并删了（同 llm.ts 的
 // “派生而不是再抄一遍字面量，三处就不可能漂移”）。
 //
-// docs 逐条写而不用 provider 级那一条：芯片背后是四个独立产品，而 provider 级
+// docs 逐条写而不用 provider 级那一条：芯片背后是五个独立产品，而 provider 级
 // docs（Custom 根本没有，两个 MT 是 HF 模型卡）只讲模型，答不了“怎么把这个服务
 // 跑起来”—— 而那正是这条路的第一道坑。链接 2026-08-22 实测。
 const LM_STUDIO = { label: "LM Studio", url: "http://127.0.0.1:1234/v1/chat/completions", docs: "https://lmstudio.ai/docs/developer/openai-compat" } as const;
@@ -23,8 +23,15 @@ const LLAMA_CPP = { label: "llama.cpp", url: "http://127.0.0.1:9931/v1/chat/comp
 //   ⚠ 这张表被 llm / translategemma / milmmt 三家共用，改一处三处生效。
 const KOBOLDCPP = { label: "koboldcpp", url: "http://127.0.0.1:5001/v1/chat/completions", docs: "https://github.com/LostRuins/koboldcpp/wiki" } as const;
 
-/** Custom (llm) —— 走 /v1/chat/completions，四个本地运行时都合适。 */
-const LOCAL_RUNTIME_ENDPOINTS = [LM_STUDIO, OLLAMA, LLAMA_CPP, KOBOLDCPP] as const;
+// Rapid-MLX（Apple Silicon 上的 MLX 推理服务）：`rapid-mlx serve <model> --port 8000`。
+// 文档里统一显式写 --port 8000；不写时 8000 被占用会顺延到 8001–8009。
+// 默认拒绝浏览器跨域：网页版直连要加 `--cors-origins <本站 origin>`（CLI 无此限制）。
+// /v1/completions 原样透传 prompt、不套聊天模板（2026-12-21 实测："Hello" →
+// usage.prompt_tokens = 1），所以也进 RAW_PROMPT_RUNTIME_ENDPOINTS。
+const RAPID_MLX = { label: "Rapid-MLX", url: "http://127.0.0.1:8000/v1/chat/completions", docs: "https://github.com/raullenchai/Rapid-MLX" } as const;
+
+/** Custom (llm) —— 走 /v1/chat/completions，五个本地运行时都合适。 */
+const LOCAL_RUNTIME_ENDPOINTS = [LM_STUDIO, OLLAMA, LLAMA_CPP, KOBOLDCPP, RAPID_MLX] as const;
 
 /**
  * TranslateGemma / MiLMMT —— 它们把提示词【预渲染】后打 /v1/completions，整条
@@ -41,10 +48,10 @@ const LOCAL_RUNTIME_ENDPOINTS = [LM_STUDIO, OLLAMA, LLAMA_CPP, KOBOLDCPP] as con
  * 等于一键把用户送上一条保证不成立的路，还没有任何提示。
  *
  * 想在 Ollama 上跑这两个模型的用户仍可手填地址（url 字段没堵死），但那是用户
- * 的显式选择，不是我们的推荐。加第 5 个运行时时，请分别判断它属于哪张表 ——
+ * 的显式选择，不是我们的推荐。加新的运行时时，请分别判断它属于哪张表 ——
  * 判据就一条：它的 /v1/completions 是不是真的原样透传。
  */
-const RAW_PROMPT_RUNTIME_ENDPOINTS = [LM_STUDIO, LLAMA_CPP, KOBOLDCPP] as const;
+const RAW_PROMPT_RUNTIME_ENDPOINTS = [LM_STUDIO, LLAMA_CPP, KOBOLDCPP, RAPID_MLX] as const;
 
 const QWEN_SG = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
 const QWEN_US = "https://dashscope-us.aliyuncs.com/compatible-mode/v1/chat/completions";
@@ -225,7 +232,7 @@ const translategemma = {
   //
   // `defaults.url` stays empty intentionally — same as Custom (OpenAI-compat).
   // Users self-host on heterogeneous runtimes (LM Studio :1234, llama.cpp :9931,
-  // koboldcpp :5001 —— 不含 Ollama，见 RAW_PROMPT_RUNTIME_ENDPOINTS); shipping any
+  // koboldcpp :5001, Rapid-MLX :8000 —— 不含 Ollama，见 RAW_PROMPT_RUNTIME_ENDPOINTS); shipping any
   // one as the default would mislead users on the others. Empty default
   // → status starts as "needs-config" and forces
   // an explicit endpoint pick from the chips below.
@@ -265,7 +272,7 @@ const milmmt = {
   docs: "https://huggingface.co/xiaomi-research/MiLMMT-46-12B-v1.0",
   // URL_IS_PRIMARY_CRED, empty by default — identical reasoning to
   // translategemma: users self-host on LM Studio :1234 / llama.cpp :9931 /
-  // koboldcpp :5001 (不含 Ollama —— 见 RAW_PROMPT_RUNTIME_ENDPOINTS), and shipping
+  // koboldcpp :5001 / Rapid-MLX :8000 (不含 Ollama —— 见 RAW_PROMPT_RUNTIME_ENDPOINTS), and shipping
   // any one as the default would mislead everyone on the others.
   //
   // No temperature field: the model card's only documented recipe is
