@@ -3,6 +3,33 @@ import { inspectJsonNumbers } from "./jsonNumbers";
 // 统一换行符为 \n（将 Windows 的 \r\n 和旧 Mac 的 \r 规范为 \n），对已为 \n 的内容不做多余替换
 export const normalizeNewlines = (text: string): string => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
 
+// Count logical lines without allocating one string per line or a normalized copy.
+export function countTextLines(text: string) {
+  if (!text) return 0;
+  let count = 1;
+  if (!text.includes("\r")) {
+    let pos = -1;
+    while ((pos = text.indexOf("\n", pos + 1)) !== -1) count++;
+  } else {
+    const breaks = /\r\n?|\n/g;
+    while (breaks.test(text)) count++;
+  }
+  return count;
+}
+
+// Same boundaries as splitTextIntoLines, without retaining an array of slices.
+export function* textLines(text: string): Generator<string> {
+  if (!text) return;
+  const breaks = /\r\n?|\n/g;
+  let start = 0;
+  let match;
+  while ((match = breaks.exec(text))) {
+    yield text.slice(start, match.index);
+    start = breaks.lastIndex;
+  }
+  yield text.slice(start);
+}
+
 interface SplitOptions {
   removeEmptyLines?: boolean; // 如果为 true, 将移除结果数组中的所有严格空字符串行 ("")
 }
@@ -21,10 +48,14 @@ export const splitTextIntoLines = (text: string, options: SplitOptions = {}): st
 };
 
 // 过滤掉只包含空白的行，并根据 shouldTrim 参数决定是否去掉每行的首尾空白
-export const cleanLines = (text: string, shouldTrim: boolean = false): string[] =>
-  splitTextIntoLines(text)
-    .filter((line) => line.trim())
-    .map((line) => (shouldTrim ? line.trim() : line));
+export const cleanLines = (text: string, shouldTrim: boolean = false): string[] => {
+  const lines: string[] = [];
+  for (const line of textLines(text)) {
+    const trimmed = line.trim();
+    if (trimmed) lines.push(shouldTrim ? trimmed : line);
+  }
+  return lines;
+};
 
 /**
  * 多行合并为一行：丢弃空白行后用 separator 连接。
@@ -35,9 +66,7 @@ export const cleanLines = (text: string, shouldTrim: boolean = false): string[] 
  */
 export const joinLines = (text: string, separator: string = "", shouldTrim: boolean = true): string => cleanLines(text, shouldTrim).join(separator);
 
-// 截断字符串到指定长度，默认长度为 100K
-const MAX_DISPLAY_LENGTH = 100000;
-export const truncate = (str: string, num: number = MAX_DISPLAY_LENGTH): string => (str.length <= num ? str : `${str.slice(0, num)}...`);
+export { truncate } from "../lib/largeTextPolicy";
 
 export const splitChineseParagraph = (text: string): string => {
   // ⚠ 正则【字面量】,转义必须是单反斜杠。此前整条正则是字符串形式粘贴过来

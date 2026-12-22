@@ -1,67 +1,40 @@
 "use client";
 
 import { useMemo, useDeferredValue } from "react";
-import { truncate } from "@/app/utils/textUtils";
-
-const MAX_CHAR_LENGTH = 1000000;
+import { countTextLines } from "@/app/utils/textUtils";
+import { getTextPreview, MAX_CHAR_LENGTH, shouldComputeInWorker } from "@/app/lib/largeTextPolicy";
 
 const compactFormatter = new Intl.NumberFormat("en-US", {
   notation: "compact",
   compactDisplay: "short",
 });
 
-/**
- * Custom hook for deferred text statistics with editing state.
- * Uses useDeferredValue for non-blocking updates instead of manual debounce.
- *
- * @param text - The source text to analyze
- * @param maxChars - Optional max character limit before becoming read-only (default: 1,000,000)
- * @returns Object containing stats, deferred text, displayText, and isEditable flag
- */
-export const useTextStats = (text: string, maxChars: number = MAX_CHAR_LENGTH) => {
-  const deferredText = useDeferredValue(text);
+// Keep the deferred value separate from the stats passed to child components.
+// A previous render of a preview must not keep the entire document alive.
+export function useDeferredTextStats(text: string, maxChars = MAX_CHAR_LENGTH) {
+  const large = shouldComputeInWorker(text);
+  const deferred = useDeferredValue(large ? null : text);
+  const deferredText = large || !text ? text : deferred ?? text;
 
-  // Critical: Calculate layout-related flags from ACTUAL text immediately, not deferred text
-  // This prevents rendering 25MB text into the DOM while waiting for the deferred update
-  const isTooLong = text.length > maxChars;
-
-  // If text is too long, strictly force truncated display regardless of deferred state
-  // truncate() is cheap (slice), so it's safe to run on every render
-  const displayText = isTooLong ? truncate(text) : text;
+  // Preview the current value immediately so the full document never reaches the DOM.
+  const { isTooLong, displayText } = useMemo(() => getTextPreview(text, maxChars), [text, maxChars]);
 
   const stats = useMemo(() => {
-    const targetText = deferredText;
-    const totalChars = targetText.length;
-    let totalLines = 0;
-
-    if (totalChars > 0) {
-      let index = -1;
-      while ((index = targetText.indexOf("\n", index + 1)) !== -1) {
-        totalLines++;
-      }
-
-      // Fallback for old Mac line endings (\r) if no \n exists
-      // If the text contains \n, we assume it uses standard or windows endings and ignore standalone \r to avoid double counting \r\n
-      if (totalLines === 0 && targetText.includes("\r")) {
-        let rIndex = -1;
-        while ((rIndex = targetText.indexOf("\r", rIndex + 1)) !== -1) {
-          totalLines++;
-        }
-      }
-
-      totalLines++; // Add the last line
-    }
+    const totalChars = deferredText.length;
+    const totalLines = countTextLines(deferredText);
 
     return {
+      totalLines,
       charCount: compactFormatter.format(totalChars),
       lineCount: compactFormatter.format(totalLines),
     };
   }, [deferredText]);
 
   return {
-    ...stats,
-    isTooLong,
-    displayText,
-    isEditable: !isTooLong,
+    deferredText,
+    stats: { ...stats, isTooLong, displayText, isEditable: !isTooLong },
   };
-};
+}
+
+export const useTextStats = (text: string, maxChars = MAX_CHAR_LENGTH) =>
+  useDeferredTextStats(text, maxChars).stats;

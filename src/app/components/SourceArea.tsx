@@ -1,10 +1,8 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { Input } from "antd";
-import StatsFooter from "@/app/components/StatsFooter";
-
-const { TextArea } = Input;
+import type { Input } from "antd";
+import PreviewTextArea from "./PreviewTextArea";
 
 /** Subset of useTextStats return value that SourceArea consumes. */
 interface TextStats {
@@ -18,6 +16,7 @@ interface TextStats {
 interface SourceAreaProps {
   /** Source text state value. */
   sourceText: string;
+  documentId?: unknown;
   /** Callback that receives the new text on edit. */
   setSourceText: (value: string) => void;
   onFullPaste?: () => void;
@@ -26,7 +25,7 @@ interface SourceAreaProps {
   placeholder?: string;
   ariaLabel?: string;
   rows?: number;
-  autoSize?: ComponentProps<typeof TextArea>["autoSize"];
+  autoSize?: ComponentProps<typeof Input.TextArea>["autoSize"];
   className?: string;
   /**
    * 翻译进行中锁住编辑。用 readOnly 而非 disabled:当前轮跑在点击那一刻的源文
@@ -36,7 +35,7 @@ interface SourceAreaProps {
   locked?: boolean;
   /** 书写方向,语义与 ResultCard.textDirection 一致(默认 "ltr",自由文本传 "auto")。 */
   textDirection?: "ltr" | "rtl" | "auto";
-  variant?: ComponentProps<typeof TextArea>["variant"];
+  variant?: ComponentProps<typeof Input.TextArea>["variant"];
 }
 
 /**
@@ -45,30 +44,24 @@ interface SourceAreaProps {
  * 只读模式 hint alongside the char/line counters — same affordance the user
  * already sees on the result side.
  */
-const SourceArea = ({ sourceText, setSourceText, onFullPaste, stats, placeholder, ariaLabel, rows = 8, autoSize, className, locked = false, textDirection = "ltr", variant = "outlined" }: SourceAreaProps) => {
-  const editable = stats.isEditable && !locked;
+const SourceArea = ({ documentId, sourceText, setSourceText, onFullPaste, stats, placeholder, ariaLabel, rows = 8, autoSize, className, locked = false, textDirection = "ltr", variant = "outlined" }: SourceAreaProps) => {
   return (
-    <>
-      <TextArea
-        variant={variant}
-        placeholder={placeholder}
-        value={stats.isEditable ? sourceText : stats.displayText}
-        onChange={editable ? (e) => setSourceText(e.target.value) : undefined}
-        onPaste={editable && onFullPaste ? (e) => {
-          const { selectionStart, selectionEnd, value } = e.currentTarget;
-          if (selectionStart === 0 && selectionEnd === value.length && e.clipboardData.getData("text/plain")) onFullPaste();
-        } : undefined}
-        rows={rows}
-        autoSize={autoSize}
-        // allowClear 的 ✕ 走的也是 onChange —— 锁上时一并撤掉,免得留一个看着能点的清空入口
-        allowClear={editable}
-        readOnly={!editable}
-        dir={textDirection}
-        aria-label={ariaLabel}
-        className={className}
-      />
-      {sourceText && <StatsFooter charCount={stats.charCount} lineCount={stats.lineCount} isReadOnly={!stats.isEditable} />}
-    </>
+    <PreviewTextArea
+      documentId={documentId}
+      stats={stats}
+      variant={variant}
+      placeholder={placeholder}
+      value={sourceText}
+      onEdit={setSourceText}
+      onFullPaste={onFullPaste}
+      rows={rows}
+      autoSize={autoSize}
+      allowClear
+      readOnly={locked}
+      dir={textDirection}
+      aria-label={ariaLabel}
+      className={className}
+    />
   );
 };
 

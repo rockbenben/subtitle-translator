@@ -1,13 +1,13 @@
 "use client";
 
+import PreviewTextArea from "@/app/components/PreviewTextArea";
 import { useState } from "react";
-import { Modal, Input, Button, Flex, Space, App, Typography, theme } from "antd";
+import { Modal, Button, Flex, Space, App, Typography, theme } from "antd";
 import { useTranslations, useLocale } from "next-intl";
 import { getQwenMtLiteLanguageError, isMethodSupportedForLanguage, isQwenMtLite, languages, LANGUAGE_PRESETS } from "@/app/lib/translation";
 import { getDocUrl, isChineseLocale } from "@/app/utils/localeUtils";
 import { collidesWithSource } from "@/app/utils/sourceLanguageRule";
 
-const { TextArea } = Input;
 const { Text, Link } = Typography;
 
 // Extract valid language codes (excluding 'auto')
@@ -173,9 +173,9 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
           ))}
         </Flex>
 
-        <TextArea
+        <PreviewTextArea
           value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
+          onEdit={setInputValue}
           placeholder="en, zh, ja, ko, de, fr, es"
           rows={3}
           style={{ fontFamily: token.fontFamilyCode, fontSize: 13 }}

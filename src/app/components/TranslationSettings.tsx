@@ -1,5 +1,7 @@
 "use client";
 
+import PreviewTextArea from "@/app/components/PreviewTextArea";
+import { textAreaSizing } from "@/app/lib/largeTextPolicy";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type KeyboardEvent, type ReactNode } from "react";
 import {
   App,
@@ -66,7 +68,6 @@ import { useShowHiddenProviders } from "@/app/hooks/translation/useShowHiddenPro
 import styles from "./translationSettings.module.css";
 
 const { Text, Link } = Typography;
-const { TextArea } = Input;
 const { CheckableTag } = Tag;
 
 type ThinkingControl = NonNullable<ReturnType<typeof getThinkingControl>>;
@@ -767,10 +768,10 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
                   label={t("qwenMtDomains")}
                   extra={`${tCommon("example")}: The sentence is from Ali Cloud IT domain. It mainly involves computer-related software development and usage methods, including many terms related to computer software and hardware. Pay attention to professional troubleshooting terminologies and sentence patterns when translating. Translate into this IT domain style.`}
                   style={{ marginBottom: config?.sendSystemPrompt !== undefined ? 14 : 0 }}>
-                  <TextArea
-                    value={config.domains as string | undefined}
-                    onChange={(e) => handleConfigChange(service, "domains", e.target.value)}
-                    autoSize={{ minRows: 2, maxRows: 6 }}
+                  <PreviewTextArea
+                    value={String(config.domains ?? "")}
+                    onEdit={(text) => handleConfigChange(service, "domains", text)}
+                    {...textAreaSizing(String(config.domains ?? ""), 2, 6)}
                     aria-label={t("qwenMtDomains")}
                   />
                 </Form.Item>
