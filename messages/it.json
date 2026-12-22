@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Formato file non supportato: {files} (formati supportati: {formats})",
     "configuration": "Configurazione",
     "optional": "Opzionale",
+    "computationTimeout": "Tempo scaduto. Elaborazione interrotta. Semplifica l’espressione regolare o riduci i dati di ingresso e riprova.",
+    "computationFailed": "Elaborazione in background non riuscita. Riprova o riduci le dimensioni dei dati.",
     "pleaseWait": "Attendere prego...",
     "batchProcessing": "Elaborazione {current}/{total}: {fileName}",
     "batchResult": "Elaborazione in blocco completata. Prodotti {exported} file su {total}.",

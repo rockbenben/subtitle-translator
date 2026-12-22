@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Formato de archivo no compatible: {files} (compatibles: {formats})",
     "configuration": "Configuración",
     "optional": "Opcional",
+    "computationTimeout": "El procesamiento se detuvo al agotarse el tiempo. Simplifica la expresión regular o reduce la entrada e inténtalo de nuevo.",
+    "computationFailed": "Falló el procesamiento en segundo plano. Vuelve a intentarlo o reduce la entrada.",
     "pleaseWait": "Por favor espera...",
     "batchProcessing": "Procesando {current}/{total}: {fileName}",
     "batchResult": "Lote completado. Se generaron {exported} de {total} archivos.",

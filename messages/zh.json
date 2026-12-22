@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "不支持的文件格式：{files}（支持的格式：{formats}）",
     "configuration": "配置选项",
     "optional": "可选",
+    "computationTimeout": "处理超时，已停止。请简化正则表达式或减小输入后重试。",
+    "computationFailed": "后台处理失败，请重试或减小输入。",
     "pleaseWait": "请稍等…",
     "batchProcessing": "正在处理第 {current}/{total} 个：{fileName}",
     "batchResult": "批量处理完成，已输出 {exported}/{total} 个文件。",

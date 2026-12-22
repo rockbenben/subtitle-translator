@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "未対応のファイル形式です：{files}（対応フォーマット：{formats}）",
     "configuration": "設定",
     "optional": "任意",
+    "computationTimeout": "タイムアウトのため処理を停止しました。正規表現を簡略化するか入力を減らして、再試行してください。",
+    "computationFailed": "バックグラウンド処理に失敗しました。再試行するか、入力を短くしてください。",
     "pleaseWait": "お待ちください…",
     "batchProcessing": "処理中 {current}/{total}: {fileName}",
     "batchResult": "一括処理が完了しました。{total} 件中 {exported} 件を出力しました。",

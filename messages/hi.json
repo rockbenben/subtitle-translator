@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "असमर्थित फ़ाइल प्रारूप: {files} (समर्थित प्रारूप: {formats})",
     "configuration": "कॉन्फ़िगरेशन",
     "optional": "वैकल्पिक",
+    "computationTimeout": "समय सीमा पूरी होने पर प्रोसेसिंग रोक दी गई। रेगुलर एक्सप्रेशन को सरल बनाएं या इनपुट कम करके फिर से कोशिश करें।",
+    "computationFailed": "बैकग्राउंड प्रोसेसिंग विफल रही। फिर से कोशिश करें या छोटा इनपुट दें।",
     "pleaseWait": "कृपया प्रतीक्षा करें...",
     "batchProcessing": "प्रोसेसिंग {current}/{total}: {fileName}",
     "batchResult": "बैच पूरा हुआ। {total} में से {exported} फ़ाइलें आउटपुट हुईं।",

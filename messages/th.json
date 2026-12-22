@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "ไม่รองรับรูปแบบไฟล์: {files} (รูปแบบที่รองรับ: {formats})",
     "configuration": "การตั้งค่า",
     "optional": "ไม่บังคับ",
+    "computationTimeout": "หมดเวลาประมวลผลและหยุดทำงานแล้ว โปรดลดความซับซ้อนของนิพจน์ทั่วไปหรือลดขนาดข้อมูลแล้วลองอีกครั้ง",
+    "computationFailed": "การประมวลผลเบื้องหลังล้มเหลว โปรดลองอีกครั้งหรือลดขนาดข้อมูล",
     "pleaseWait": "กรุณารอสักครู่...",
     "batchProcessing": "กำลังประมวลผล {current}/{total}: {fileName}",
     "batchResult": "ประมวลผลชุดเสร็จแล้ว ส่งออก {exported} จาก {total} ไฟล์",

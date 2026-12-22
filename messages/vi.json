@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Định dạng tệp không được hỗ trợ: {files} (định dạng hỗ trợ: {formats})",
     "configuration": "Cấu hình",
     "optional": "Tùy chọn",
+    "computationTimeout": "Đã dừng xử lý do hết thời gian. Hãy đơn giản hóa biểu thức chính quy hoặc giảm dữ liệu đầu vào rồi thử lại.",
+    "computationFailed": "Xử lý nền thất bại. Hãy thử lại hoặc giảm kích thước dữ liệu.",
     "pleaseWait": "Vui lòng đợi...",
     "batchProcessing": "Đang xử lý {current}/{total}: {fileName}",
     "batchResult": "Đã xử lý xong lô. Đã xuất {exported}/{total} tệp.",

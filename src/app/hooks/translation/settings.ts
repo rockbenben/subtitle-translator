@@ -4,7 +4,8 @@
 // lib/translation/settingsSchema 导入,别让同一个类型有两条活的导入路径。
 // 本文件只留浏览器专属的导出下载与文件选择器。
 
-import { downloadFile, readTextFile } from "@/app/utils";
+import { readTextFile } from "@/app/utils/readTextFile";
+import { downloadFile } from "@/app/utils";
 import {
   isTranslationSettings,
   sanitizeSettings,

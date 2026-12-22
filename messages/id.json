@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Format file tidak didukung: {files} (format yang didukung: {formats})",
     "configuration": "Konfigurasi",
     "optional": "Opsional",
+    "computationTimeout": "Pemrosesan berhenti karena batas waktu terlampaui. Sederhanakan ekspresi reguler atau kurangi ukuran input lalu coba lagi.",
+    "computationFailed": "Pemrosesan di latar belakang gagal. Coba lagi atau kurangi ukuran input.",
     "pleaseWait": "Mohon tunggu...",
     "batchProcessing": "Memproses {current}/{total}: {fileName}",
     "batchResult": "Pemrosesan massal selesai. {exported} dari {total} file dihasilkan.",

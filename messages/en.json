@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Unsupported file format: {files} (supported: {formats})",
     "configuration": "Configuration",
     "optional": "Optional",
+    "computationTimeout": "Processing timed out and stopped. Simplify the regular expression or reduce the input and try again.",
+    "computationFailed": "Background processing failed. Retry or use a smaller input.",
     "pleaseWait": "Please wait...",
     "batchProcessing": "Processing {current}/{total}: {fileName}",
     "batchResult": "Batch complete. {exported} of {total} files output.",

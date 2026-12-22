@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Nem támogatott fájlformátum: {files} (támogatott: {formats})",
     "configuration": "Konfiguráció",
     "optional": "Opcionális",
+    "computationTimeout": "Időtúllépés miatt a feldolgozás leállt. Egyszerűsítsd a reguláris kifejezést vagy csökkentsd a bemenet méretét, majd próbáld újra.",
+    "computationFailed": "A háttérfeldolgozás sikertelen. Próbálja újra vagy csökkentse a bemenet méretét.",
     "pleaseWait": "Kérjük, várj...",
     "batchProcessing": "Feldolgozás {current}/{total}: {fileName}",
     "batchResult": "A kötegelt feldolgozás befejeződött. {exported}/{total} fájl készült el.",

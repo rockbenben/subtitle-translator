@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Desteklenmeyen dosya formatı: {files} (desteklenen: {formats})",
     "configuration": "Yapılandırma",
     "optional": "İsteğe bağlı",
+    "computationTimeout": "Zaman aşımı nedeniyle işlem durduruldu. Düzenli ifadeyi basitleştirin veya girdiyi küçültüp tekrar deneyin.",
+    "computationFailed": "Arka planda işleme başarısız oldu. Tekrar deneyin veya girdiyi küçültün.",
     "pleaseWait": "Lütfen bekleyin...",
     "batchProcessing": "İşleniyor {current}/{total}: {fileName}",
     "batchResult": "Toplu işlem tamamlandı. {total} dosyadan {exported} tanesi çıktı olarak hazırlandı.",

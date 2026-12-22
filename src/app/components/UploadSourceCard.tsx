@@ -2,7 +2,7 @@
 
 import "./uploadSourceCard.css";
 import { useRef, type ComponentProps, type ReactNode } from "react";
-import { App, Button, Card, Space, Tooltip, Upload } from "antd";
+import { App, Button, Card, Space, Spin, Tooltip, Upload } from "antd";
 import type { UploadProps } from "antd";
 import { ClearOutlined, UploadOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import type useFileUpload from "@/app/hooks/useFileUpload";
 import { formatRejectedFileNames, isAcceptedFile, partitionAcceptedFiles } from "@/app/utils";
 
 type UploadState = Pick<ReturnType<typeof useFileUpload>, "sourceText" | "setSourceText" | "fileList" | "uploadMode" | "singleFileMode" | "handleFileUpload" | "handleUploadRemove" | "handleUploadChange" | "resetUpload"> & {
+  isFileProcessing?: boolean;
   multipleFiles?: ReturnType<typeof useFileUpload>["multipleFiles"];
   addFiles?: ReturnType<typeof useFileUpload>["addFiles"];
 };
@@ -94,7 +95,9 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
       {...dropProps}
       title={
         <span className="upload-source-title">
-          <span className="upload-source-dot" aria-hidden />
+          {upload.isFileProcessing ? (
+            <span role="status" aria-label={t("pleaseWait")}><Spin size="small" /></span>
+          ) : <span className="upload-source-dot" aria-hidden />}
           <span>{t("sourceArea")}</span>
         </span>
       }
@@ -175,6 +178,7 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
       {upload.uploadMode === "single" && (
         <div className="upload-source-editor">
           <SourceArea
+            documentId={upload.fileList[0]?.uid}
             variant="borderless"
             textDirection={textDirection}
             locked={locked}

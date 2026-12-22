@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Format de fichier non pris en charge : {files} (formats pris en charge : {formats})",
     "configuration": "Configuration",
     "optional": "Optionnel",
+    "computationTimeout": "Le traitement a été interrompu car le délai a expiré. Simplifiez l’expression régulière ou réduisez la taille du texte et réessayez.",
+    "computationFailed": "Le traitement en arrière-plan a échoué. Réessayez ou réduisez la taille des données.",
     "pleaseWait": "Veuillez patienter...",
     "batchProcessing": "Traitement {current}/{total} : {fileName}",
     "batchResult": "Traitement par lot terminé. {exported} fichiers sur {total} ont été produits.",

@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "تنسيق ملف غير مدعوم: {files} (التنسيقات المدعومة: {formats})",
     "configuration": "التكوين",
     "optional": "اختياري",
+    "computationTimeout": "توقفت المعالجة لانتهاء المهلة. بسّط التعبير النمطي أو قلّل حجم الإدخال ثم أعد المحاولة.",
+    "computationFailed": "تعذّرت المعالجة في الخلفية. أعد المحاولة أو استخدم نصًا أصغر.",
     "pleaseWait": "يرجى الانتظار...",
     "batchProcessing": "جارٍ معالجة {current}/{total}: {fileName}",
     "batchResult": "اكتملت المعالجة الدفعية، وتم إخراج {exported} من {total} ملفًا.",

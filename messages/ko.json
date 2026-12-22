@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "지원되지 않는 파일 형식입니다: {files} (지원 형식: {formats})",
     "configuration": "설정",
     "optional": "선택사항",
+    "computationTimeout": "시간이 초과되어 처리를 중단했습니다. 정규식을 단순화하거나 입력량을 줄인 후 다시 시도하세요.",
+    "computationFailed": "백그라운드 처리에 실패했습니다. 다시 시도하거나 입력 크기를 줄이세요.",
     "pleaseWait": "잠시만 기다려 주세요…",
     "batchProcessing": "처리 중 {current}/{total}: {fileName}",
     "batchResult": "일괄 처리가 완료되었습니다. {total}개 중 {exported}개 파일을 출력했습니다.",

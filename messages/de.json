@@ -54,6 +54,8 @@
     "unsupportedFileFormat": "Nicht unterstütztes Dateiformat: {files} (unterstützt: {formats})",
     "configuration": "Konfiguration",
     "optional": "Optional",
+    "computationTimeout": "Zeitlimit erreicht. Die Verarbeitung wurde gestoppt. Vereinfache den regulären Ausdruck oder verkleinere die Eingabe und versuche es erneut.",
+    "computationFailed": "Hintergrundverarbeitung fehlgeschlagen. Erneut versuchen oder die Eingabe verkleinern.",
     "pleaseWait": "Bitte warten...",
     "batchProcessing": "Verarbeite {current}/{total}: {fileName}",
     "batchResult": "Stapelverarbeitung abgeschlossen. {exported} von {total} Dateien ausgegeben.",
