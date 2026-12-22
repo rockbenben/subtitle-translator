@@ -84,6 +84,15 @@
   min-width: 0;
 }
 
+/* Base wrapping on the available space, independent of the current language name. */
+.titleGroup:has(.langPill:only-child) {
+  flex: 1 1 18rem;
+}
+
+.titleGroup > .contextPills:has(.langPill:only-child) {
+  flex: 1 1 8rem;
+}
+
 .statusGroup {
   display: inline-flex;
   align-items: center;

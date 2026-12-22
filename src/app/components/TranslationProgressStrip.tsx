@@ -286,10 +286,10 @@ const TranslationProgressStrip = ({
                 {hasMultiLangIndex && currentLangLabel && (
                   <Tooltip title={currentLangLabel}>
                     <span className={`${styles.contextPill} ${styles.langPill}`}>
-                      <span className={styles.pillLabel}>{currentLangLabel}</span>
                       <span dir="ltr" className={styles.pillCount}>
                         {runContext?.targetIndex}/{runContext?.targetCount}
                       </span>
+                      <span className={styles.pillLabel}>{currentLangLabel}</span>
                     </span>
                   </Tooltip>
                 )}
