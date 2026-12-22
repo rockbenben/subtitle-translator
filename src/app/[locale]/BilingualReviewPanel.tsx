@@ -1,15 +1,16 @@
 "use client";
 
+import PreviewTextArea from "@/app/components/PreviewTextArea";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Flex, Input, Space, Table, Tag, Tooltip, Typography, theme } from "antd";
 import { DownloadOutlined, SearchOutlined, UndoOutlined } from "@ant-design/icons";
+import { textAreaSizing, getTextPreview } from "@/app/lib/largeTextPolicy";
 import { useTranslations } from "next-intl";
 import { formatCueRange, buildReviewPairs, replaceReviewText, type ReviewPair } from "./subtitleCues";
 import { useFileExport } from "@/app/hooks/useFileExport";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
 
 const { Text } = Typography;
-const { TextArea } = Input;
 
 export interface ReviewState {
   edits: Map<number, string>;
@@ -158,7 +159,7 @@ const BilingualReviewPanel = ({
               {edited && <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent)", display: "inline-block" }} />}
             </Space>
             {range && (
-              <span dir="ltr" className="font-mono" style={{ fontSize: 11, color: token.colorTextTertiary, whiteSpace: "nowrap" }}>
+              <span dir="ltr" className="font-mono" style={{ fontSize: 11, color: token.colorTextTertiary }}>
                 {range}
               </span>
             )}
@@ -169,7 +170,6 @@ const BilingualReviewPanel = ({
     {
       title: t("reviewColSource"),
       dataIndex: "src",
-      width: isMobile ? "45%" : undefined,
       // dir=auto 在 div 上只是 isolate(整块一个方向);多行 cue 要逐行判定得显式 plaintext
       render: (s: string, p: ReviewPair) => {
         const range = p.startMs !== undefined && p.endMs !== undefined ? formatCueRange(p.startMs, p.endMs) : p.timing;
@@ -180,8 +180,8 @@ const BilingualReviewPanel = ({
                 #{p.index}{range ? ` · ${range}` : ""}
               </span>
             )}
-            <div dir="auto" style={{ whiteSpace: "pre-wrap", unicodeBidi: "plaintext" }}>
-              <Text type="secondary">{s}</Text>
+            <div dir="auto" style={{ whiteSpace: "pre-wrap", unicodeBidi: "plaintext", overflowWrap: "anywhere" }}>
+              <Text type="secondary">{getTextPreview(s).displayText}</Text>
             </div>
           </Flex>
         );
@@ -190,17 +190,18 @@ const BilingualReviewPanel = ({
     {
       title: t("reviewColTarget"),
       dataIndex: "trg",
-      width: isMobile ? "55%" : undefined,
       render: (_: string, p: ReviewPair) => {
         const edited = edits.has(p.index);
+        const preview = getTextPreview(valueOf(p));
         return (
           <Flex align="start" gap={6}>
-            <TextArea
+            <PreviewTextArea
               value={valueOf(p)}
-              onChange={(e) => setEdit(p.index, e.target.value, p.trg)}
+              stats={preview}
+              onEdit={(text) => setEdit(p.index, text, p.trg)}
               disabled={!p.editable}
               dir="auto"
-              autoSize={{ minRows: 1, maxRows: 4 }}
+              {...textAreaSizing(preview.displayText, 1, 4)}
               aria-label={`${t("reviewColTarget")} #${p.index}`}
               style={{ flex: 1, minWidth: 0 }}
             />
@@ -259,8 +260,7 @@ const BilingualReviewPanel = ({
         dataSource={visiblePairs}
         onRow={(p) => (edits.has(p.index) ? { style: { background: "var(--accent-soft)" } } : {})}
         pagination={visiblePairs.length > 30 ? { current: currentPage, pageSize: 30, size: "small", onChange: (page) => setReview({ ...review, page }) } : false}
-        scroll={isMobile ? undefined : { x: "max-content" }}
-        tableLayout={isMobile ? "fixed" : undefined}
+        tableLayout="fixed"
       />
     </>
   );
