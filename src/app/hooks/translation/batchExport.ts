@@ -1,3 +1,4 @@
+import { contentBytes, prepareText } from "@/app/lib/output";
 import { exceedsZipPartLimit, reserveZipName } from "@/app/lib/buildBatchZip";
 import { downloadFile, splitFileName } from "@/app/utils";
 import { createExportDestinationTracker } from "@/app/utils/exportDir";
@@ -9,7 +10,6 @@ export type BatchArtifact = ZipEntry<string | Blob> & { file: File; lang: string
 export function batchArtifacts(file: File, lang: string, entries: ZipEntry[]): BatchArtifact[] {
   return entries.map((entry, version) => ({
     ...entry, file, lang, version, originalName: entry.name,
-    content: entry.content.length >= 1024 * 1024 ? new Blob([entry.content], { type: entry.mimeType }) : entry.content,
   }));
 }
 
@@ -134,8 +134,7 @@ export function createBatchExport<Entry extends ZipEntry<string | Blob> = ZipEnt
   let partNumber = 0;
   let blocked = false;
   let interrupted = false;
-  const encoder = new TextEncoder();
-  const sizeOf = ({ content }: Entry) => typeof content === "string" ? encoder.encode(content).length : content.size;
+  const sizes = new WeakMap<Entry, number>();
 
   const deferIfStopped = (delivery: SavePart<Entry>) => {
     if (isCancelled?.()) interrupted = true;
@@ -184,18 +183,22 @@ export function createBatchExport<Entry extends ZipEntry<string | Blob> = ZipEnt
       const name = partNumber === 1 ? "translations.zip" : `translations.${partNumber}.zip`;
       await save({ entries: current, name, size });
     } else {
-      for (const entry of current) await save({ entries: [entry], name: entry.name, size: sizeOf(entry) });
+      for (const entry of current) await save({ entries: [entry], name: entry.name, size: sizes.get(entry)! });
     }
   };
 
   const add = async (entries: Entry[]) => {
     for (const entry of entries) {
       if (isDisposed()) return;
-      const size = sizeOf(entry);
+      const prepared = prepareText(entry.content, entry.mimeType);
+      const content = prepared instanceof Promise ? await prepared : prepared;
+      if (isDisposed()) return;
+      const size = contentBytes(content);
       if (exceedsZipPartLimit(part.length, bytes + size, ZIP_MAX_ESTIMATED_BYTES)) {
         await flush();
       }
-      const named = { ...entry, name: reserveName(entry, names) };
+      const named = { ...entry, content, name: reserveName(entry, names) };
+      sizes.set(named, size);
       if (size > ZIP_MAX_ESTIMATED_BYTES) {
         await save({ entries: [named], name: named.name, size });
         continue;

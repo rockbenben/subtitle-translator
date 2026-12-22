@@ -1,3 +1,4 @@
+import { prepareText } from "@/app/lib/output";
 import { downloadFile } from "@/app/utils";
 import { checkZipSize, finalizeBatchZip, zipEntriesBytes, type ZipEntry } from "./batchZip";
 
@@ -11,13 +12,18 @@ type ExportOptions = Omit<Parameters<typeof finalizeBatchZip>[0], "entries"> & {
 /** Manual Export All uses the reviewed artifacts, including when the ZIP cannot be saved. */
 export async function exportTranslationFiles({ entries, zip, warnOnZipSize, mimeType, ...feedback }: ExportOptions) {
   const { message, t, tTranslation } = feedback;
-  if (zip && entries.length > 1 && checkZipSize(zipEntriesBytes(entries), warnOnZipSize ? feedback : undefined)) {
-    const written = await finalizeBatchZip({ ...feedback, entries });
+  const files: (Omit<typeof entries[number], "content"> & { content: string | Blob })[] = [];
+  for (const entry of entries) {
+    const prepared = prepareText(entry.content, mimeType);
+    files.push({ ...entry, content: prepared instanceof Promise ? await prepared : prepared });
+  }
+  if (zip && files.length > 1 && checkZipSize(zipEntriesBytes(files), warnOnZipSize ? feedback : undefined)) {
+    const written = await finalizeBatchZip({ ...feedback, entries: files });
     if (written) return [];
   }
   const saved: string[] = [];
-  const failed: typeof entries = [];
-  for (const entry of entries) {
+  const failed: typeof files = [];
+  for (const entry of files) {
     try {
       const written = await downloadFile(entry.content, entry.name, mimeType);
       saved.push(written.fileName);

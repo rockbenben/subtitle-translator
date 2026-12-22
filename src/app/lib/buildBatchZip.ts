@@ -1,4 +1,7 @@
-import { lazyImport } from "@/app/lib/autoReload";
+import { generateZip } from "./zipTask";
+import type { SplitterFormat } from "./outputEncoding";
+import { runWithLocalFallback, WorkerChannel } from "./computation/workerChannel";
+import { shouldExportInWorker, textBytes } from "./largeTextPolicy";
 
 export const AUTO_ZIP_COUNT = 4;
 // Cap uncompressed text per part while JSZip also holds the generated blob.
@@ -28,9 +31,15 @@ export interface ZipEntry<Content extends string | Blob = string> {
   mimeType?: string;
 }
 
-export const buildBatchZip = async (entries: readonly ZipEntry<string | Blob>[]): Promise<Blob> => {
-  const JSZip = (await lazyImport(() => import("jszip"))).default;
-  const zip = new JSZip();
-  for (const entry of entries) zip.file(entry.name, entry.content);
-  return zip.generateAsync({ type: "blob" });
-};
+export async function buildBatchZip(entries: readonly ZipEntry<string | Blob>[], format?: SplitterFormat) {
+  const size = entries.reduce((n, { content }) => n + (typeof content === "string" ? content.length : content.size), 0);
+  if (shouldExportInWorker(size, entries.length)) {
+    const channel = new WorkerChannel(() => new Worker(new URL("./zipWorker.ts", import.meta.url), { type: "module" }));
+    return runWithLocalFallback(channel, worker => {
+      const files = entries.map(({ name, content }) => ({ name, content }));
+      const bytes = files.reduce((n, { content }) => n + (typeof content === "string" ? textBytes(content) : content.size), 0);
+      return worker.request<Blob>("zip", [files, format], undefined, { size: bytes });
+    }, () => generateZip(entries, format));
+  }
+  return generateZip(entries, format);
+}

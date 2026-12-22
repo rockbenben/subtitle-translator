@@ -1,3 +1,4 @@
+import { contentBytes } from "@/app/lib/output";
 import type { MessageInstance } from "antd/es/message/interface";
 import { buildBatchZip, ZIP_MAX_ESTIMATED_BYTES, type ZipEntry } from "@/app/lib/buildBatchZip";
 import { describeError, describeExport, downloadFile, splitFileName } from "@/app/utils";
@@ -8,7 +9,7 @@ export function shouldZip(outputs: number, preferred: boolean) {
   return preferred && outputs > 1;
 }
 
-export const zipEntriesBytes = (entries: readonly ZipEntry[]): number => entries.reduce((sum, entry) => sum + new TextEncoder().encode(entry.content).length, 0);
+export const zipEntriesBytes = (entries: readonly ZipEntry<string | Blob>[]): number => entries.reduce((sum, entry) => sum + contentBytes(entry.content), 0);
 
 /** 检查预计或实际的未压缩体积。手动导出可静默回退到逐文件下载。 */
 export function checkZipSize(bytes: number, feedback?: {
@@ -36,7 +37,7 @@ export const finalizeBatchZip = async ({
   tTranslation,
   message,
 }: {
-  entries: readonly ZipEntry[];
+  entries: readonly ZipEntry<string | Blob>[];
   sourceFileName: string;
   hasFailures: boolean;
   t: (key: string, values?: Record<string, string | number | Date>) => string;

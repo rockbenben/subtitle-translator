@@ -6,6 +6,7 @@ import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import { useLlmPresets } from "@/app/hooks/useLlmPresets";
 import { usePromptPresets } from "@/app/hooks/usePromptPresets";
 import { useGlossaryPresets } from "@/app/hooks/useGlossaryPresets";
+import { prepareText } from "@/app/lib/output";
 import type { ZipEntry } from "./translation/batchZip";
 import { type BatchArtifact, batchArtifacts, createBatchArchive, createBatchExport, createBatchNames } from "./translation/batchExport";
 import { useTranslationProgress, type BatchRunSummary } from "@/app/hooks/useTranslationProgress";
@@ -1322,6 +1323,13 @@ const useTranslationState = () => {
     if (!batchExport.current || !file) throw new Error("No active batch");
     const { output, waiting } = batchExport.current;
     const fresh = batchArtifacts(file, lang, entries);
+    for (const artifact of fresh) {
+      const prepared = prepareText(artifact.content, artifact.mimeType);
+      if (prepared instanceof Promise) {
+        artifact.content = await prepared;
+        if (isDisposed() || batchExport.current?.waiting !== waiting) return;
+      }
+    }
     // Replace unsaved fallback text, preserving unique names unless the format
     // changed. A subtitle retry may also drop the second (bilingual) output.
     for (let i = waiting.length - 1; i >= 0; i--) {
