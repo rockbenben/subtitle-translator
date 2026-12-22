@@ -1,6 +1,10 @@
 "use client";
 
-import React, { useDeferredValue, useState, useMemo } from "react";
+import { run as extract } from "./extractTask";
+import { useComputation, useComputationAction } from "@/app/hooks/useComputation";
+import { run } from "./task";
+
+import React, { useState, useMemo } from "react";
 import { Card, Button, Typography, Form, Space, Dropdown, App, Tooltip, Segmented, Spin, Collapse, Alert, Tag, Input } from "antd";
 import {
   FileTextOutlined,
@@ -20,13 +24,13 @@ import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import useFileUpload from "@/app/hooks/useFileUpload";
 import { useResetOnSourceChange } from "@/app/hooks/useResetOnSourceChange";
 import { useLocalStorage } from "@/app/hooks/useLocalStorage";
-import { useTextStats } from "@/app/hooks/useTextStats";
+import { useDeferredTextStats, useTextStats } from "@/app/hooks/useTextStats";
 import { useExportFilename } from "@/app/hooks/useExportFilename";
 import { useRevealResult } from "@/app/hooks/useRevealResult";
 import type { ReviewState } from "./BilingualReviewPanel";
 import { mergeSubtitleEdits, renderReviewedSubtitle } from "./reviewedSubtitle";
-import { buildReviewPairs, formatSubtitleDuration, inspectSubtitleSource } from "./subtitleCues";
-import { deriveBilingualControlsVisibility, type DetectedSubtitleFormat } from "./bilingualControls";
+import { buildReviewPairs, formatSubtitleDuration } from "./subtitleCues";
+import { deriveBilingualControlsVisibility } from "./bilingualControls";
 
 import { splitTextIntoLines, downloadFile, describeError, describeExport, getFileTypePresetConfig, joinLanguageCount } from "@/app/utils";
 import {
@@ -175,7 +179,7 @@ const SubtitleTranslator = () => {
   const { targetOptions } = useLanguageOptions();
   const { message } = App.useApp();
 
-  const sourceStats = useTextStats(sourceText);
+  const { deferredText: deferredSourceText, stats: sourceStats } = useDeferredTextStats(sourceText);
   const { exporting, runExport, wasSaved, rememberSaved, failedIds, clearFailed, markFailed, saveFiles, markSaved } = useTranslationExport(isTranslating, sourceText);
 
   const [exportMode, setExportMode] = useLocalStorage<"translatedOnly" | "bilingual" | "both">("subtitle-translator-exportMode", "translatedOnly");
@@ -212,19 +216,13 @@ const SubtitleTranslator = () => {
   const needsBilingual = exportMode === "bilingual" || exportMode === "both";
 
   // 延迟大图与统计检视计算，避免粘贴大字幕时阻塞输入事件（改善 INP）。
-  const deferredSourceText = useDeferredValue(sourceText);
 
   // 单文件文本格式检测（供预览标牌、结构检查、提取纯文本与单文件模式控制显隐使用）。
-  const sourceFileType = useMemo<DetectedSubtitleFormat | null>(
-    () => (deferredSourceText.trim() ? detectSubtitleFormat(splitTextIntoLines(deferredSourceText)) : null),
-    [deferredSourceText],
+  const inspectionInput = useMemo(
+    () => ({ source: uploadMode === "single" ? deferredSourceText : "" }), [uploadMode, deferredSourceText],
   );
+  const { data: { sourceFileType, sourceInspection }, notice } = useComputation("subtitle", run, inspectionInput);
   const batchFileNames = useMemo(() => multipleFiles.map((f) => f.name), [multipleFiles]);
-
-  const sourceInspection = useMemo(
-    () => (uploadMode === "single" && deferredSourceText.trim() && sourceFileType && sourceFileType !== "error" ? inspectSubtitleSource(deferredSourceText, sourceFileType) : null),
-    [uploadMode, deferredSourceText, sourceFileType],
-  );
 
   // 未上传前在双语模式下预展示格式/ASS 样式入口；上传后按实际格式精准收口（批量模式检查全部文件）。
   const { showBilingualFormatChoice, showNativeRebuildChoice, showAssStyle } = deriveBilingualControlsVisibility({
@@ -296,6 +294,7 @@ const SubtitleTranslator = () => {
     () => effectiveView === "raw" && preview ? renderResult(preview) : "",
     [effectiveView, preview],
   );
+  const extractedStats = useTextStats(extractedText);
   const resultStats = useTextStats(effectiveTranslatedText);
 
   const buildFiles = (result: SubtitleResult) => {
@@ -530,30 +529,22 @@ const SubtitleTranslator = () => {
     return continueAsBatch(file, sourceText, completed.map((lang) => ({ lang, entries: buildFiles(results[lang]) })), wasSaved, customFileName);
   };
 
+  const extractInput = useMemo(() => ({ source: sourceText }), [sourceText]);
+  const { execute, busy: extracting, cancel: cancelExtraction } = useComputationAction("extractSubtitle", extract, extractInput);
   const handleExtractText = () => {
     if (!sourceText.trim()) {
       message.warning(tSubtitle("noSourceText"));
       return;
     }
-    const liveLines = splitTextIntoLines(sourceText);
-    const liveFileType = detectSubtitleFormat(liveLines);
-    if (!liveFileType || liveFileType === "error") {
-      message.error(tSubtitle("unsupportedSub"));
-      return;
-    }
-    // 裸秒 SRT 变体先归一时间码,否则 filterSubLines 找不到任何 cue 边界、预览为空
-    const extractLines = normalizeSrtVariantTimecodes(liveLines, liveFileType);
-    const { contentLines } = filterSubLines(extractLines, liveFileType);
-    const extracted = contentLines.join("\n").trim();
-
-    if (!extracted) {
-      message.error(tSubtitle("noExtractedText"));
-      return;
-    }
-
-    setExtractedText(extracted);
-    setPreferredView("extracted");
-    copyToClipboard(extracted, tSubtitle("textExtracted"));
+    execute((extracted) => {
+      if (!extracted) {
+        message.error(tSubtitle(extracted === null ? "unsupportedSub" : "noExtractedText"));
+        return;
+      }
+      setExtractedText(extracted);
+      setPreferredView("extracted");
+      copyToClipboard(extracted, tSubtitle("textExtracted"));
+    }, message.error);
   };
 
   // 作废上一轮翻译产物:Clear All 与换/删上传文件时调用,使译文结果、导出元数据、
@@ -584,6 +575,7 @@ const SubtitleTranslator = () => {
     updateTargetLanguages(next, uploadMode === "multiple" ? multipleFiles : undefined, preview?.sourceText === sourceText);
 
   const handleStartTranslate = () => {
+    cancelExtraction();
     if (!isScopedRetry()) clearFailed();
     return uploadMode === "single"
       ? runTranslation(performTranslation, sourceText)
@@ -597,12 +589,13 @@ const SubtitleTranslator = () => {
 
 
   return (
-    <Spin spinning={isFileProcessing} description={t("pleaseWait")} size="large">
+    <div aria-busy={isFileProcessing || undefined}>
       <div className={styles.workspace}>
         <div className={styles.workbenchGrid}>
           {/* Left Column: Upload, Inspection Strip, Primary Action & Live Stream */}
           <div className={styles.paneCol}>
             <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating || exporting} onClear={clearResults} onSourceChange={clearResults} onBatchChange={onBatchChange} onAddToSingle={onAddToSingle}>
+              {notice}
               {uploadMode === "single" && sourceText.trim() && (
                 sourceFileType === "error" ? (
                   <Alert type="warning" showIcon title={tSubtitle("unsupportedSub")} className="!mt-3" />
@@ -625,7 +618,7 @@ const SubtitleTranslator = () => {
                       type="text"
                       size="small"
                       disabled={isTranslating}
-                      onClick={handleExtractText}
+                      loading={extracting} onClick={handleExtractText}
                       icon={<FormatPainterOutlined aria-hidden />}
                       className={styles.extractBtn}>
                       {tTranslation("extractText")}
@@ -643,7 +636,7 @@ const SubtitleTranslator = () => {
                   block
                   icon={<GlobalOutlined aria-hidden />}
                   className={styles.translateBtn}
-                  disabled={exporting}
+                  disabled={exporting || isFileProcessing}
                   onClick={handleStartTranslate}>
                   {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
                 </Button>
@@ -1005,14 +998,17 @@ const SubtitleTranslator = () => {
               )}
 
               {effectiveView === "extracted" && extractedText && (
-                <TextArea
-                  value={extractedText}
-                  dir="auto"
-                  rows={10}
-                  readOnly
-                  aria-label={tTranslation("extractedText")}
-                  className={styles.rawTextarea}
-                />
+                <>
+                  <TextArea
+                    value={extractedStats.displayText}
+                    dir="auto"
+                    rows={10}
+                    readOnly
+                    aria-label={tTranslation("extractedText")}
+                    className={styles.rawTextarea}
+                  />
+                  <StatsFooter charCount={extractedStats.charCount} lineCount={extractedStats.lineCount} isReadOnly={extractedStats.isTooLong} />
+                </>
               )}
             </div>
           </section>
@@ -1047,7 +1043,7 @@ const SubtitleTranslator = () => {
           onAutoWrapChange={setAssAutoWrap}
         />
       )}
-    </Spin>
+    </div>
   );
 };
 
