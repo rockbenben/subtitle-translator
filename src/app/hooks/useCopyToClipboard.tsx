@@ -3,6 +3,11 @@
 import { App } from "antd";
 import { useTranslations } from "next-intl";
 
+import { shouldExportInWorker } from "@/app/lib/largeTextPolicy";
+import { runOutput } from "@/app/lib/output";
+
+type CopySource = string | { texts: string[]; separator: string };
+
 export const useCopyToClipboard = () => {
   const t = useTranslations("CopyToClipboard");
   const { message: appMessage } = App.useApp();
@@ -11,8 +16,12 @@ export const useCopyToClipboard = () => {
   // stacking — copy is the highest-frequency toast in the app.
   const KEY = "clipboard";
 
-  const copyToClipboard = async (text: string, targetText?: string) => {
-    if (!text || text.trim() === "") {
+  const copyToClipboard = async (source: CopySource, targetText?: string) => {
+    const { texts, separator } = typeof source === "string" ? { texts: [source], separator: "" } : source;
+    const length = texts.reduce((n, text) => n + text.length, Math.max(0, texts.length - 1) * separator.length);
+    const large = shouldExportInWorker(length, texts.length);
+    const joined = () => typeof source === "string" ? source : texts.join(separator);
+    if (!(texts.length > 1 && /\S/.test(separator)) && !texts.some(text => /\S/.test(text))) {
       const warningMsg = targetText ? `${targetText}${t("empty")}` : t("empty");
       appMessage.warning({ content: warningMsg, key: KEY });
       return;
@@ -23,28 +32,42 @@ export const useCopyToClipboard = () => {
     // 退回 execCommand("copy")(已废弃但所有目标浏览器仍实现)保住这条路。
     const copyViaExecCommand = (value: string) => {
       const ta = document.createElement("textarea");
-      ta.value = value;
+      // Select a sentinel only. Laying out the entire document can freeze the page.
+      let copied = false;
+      const onCopy = (event: ClipboardEvent) => {
+        if (!event.clipboardData) return;
+        event.clipboardData.setData("text/plain", value);
+        event.preventDefault();
+        copied = true;
+      };
+      ta.value = large ? " " : value;
       // 不能用 display:none —— 选区要求元素可渲染
       ta.setAttribute("readonly", "");
       ta.style.cssText = "position:fixed;top:0;left:-9999px;opacity:0";
       document.body.appendChild(ta);
       ta.select();
       try {
-        return document.execCommand("copy");
+        if (large) document.addEventListener("copy", onCopy, true);
+        return document.execCommand("copy") && (!large || copied);
       } finally {
+        document.removeEventListener("copy", onCopy, true);
         document.body.removeChild(ta);
       }
     };
 
-    if (!navigator?.clipboard) {
-      const ok = copyViaExecCommand(text);
-      const content = ok ? (targetText ? `${targetText}${t("success")}` : t("success")) : t("unsupported");
-      appMessage[ok ? "success" : "error"]({ content, key: KEY });
-      return;
-    }
-
     try {
-      await navigator.clipboard.writeText(text);
+      const clipboard = navigator.clipboard;
+      if (large && clipboard?.write && typeof ClipboardItem !== "undefined" && typeof Worker !== "undefined") {
+        // Start write in the click handler, while transient activation still applies.
+        const type = "text/plain";
+        const data = runOutput({ name: "encode", texts, separator, type });
+        await clipboard.write([new ClipboardItem({ [type]: data })]);
+      } else if (clipboard?.writeText) {
+        await clipboard.writeText(joined());
+      } else if (!copyViaExecCommand(joined())) {
+        appMessage.error({ content: t("unsupported"), key: KEY });
+        return;
+      }
       const successMsg = targetText ? `${targetText}${t("success")}` : t("success");
       appMessage.success({ content: successMsg, key: KEY });
     } catch (err) {

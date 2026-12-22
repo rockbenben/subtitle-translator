@@ -1,3 +1,4 @@
+import { prepareText } from "@/app/lib/output";
 import { saveAs } from "file-saver";
 import { writeToExportDir } from "./exportDir";
 /** 一次导出的落点。`dir` 有值 = 写进了用户选的导出目录（那时 `fileName` 是让路后
@@ -19,8 +20,9 @@ export const downloadFile = async (content: string | Blob | ArrayBuffer, fileNam
   // string length,而只要存在不 await / 漏接 reject 的调用路径，构造落在 try 外就是一条
   // 既无日志、又无干净 Error 的 unhandled rejection。
   try {
-    // 创建 Blob（如果内容不是 Blob）
-    const fileBlob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
+    const prepared = typeof content === "string" ? prepareText(content, mimeType) : content;
+    const data = prepared instanceof Promise ? await prepared : prepared;
+    const fileBlob = data instanceof Blob ? data : new Blob([data], { type: mimeType });
 
     // 用户设过导出目录（且仍有权限）就直接写进去，仅 Chromium 桌面。其余情况一律
     // 返回 false，落回浏览器下载目录 —— 见 exportDir.ts 的权限说明。它自己吞掉所有
