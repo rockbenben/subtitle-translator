@@ -1,25 +1,5 @@
-import { computeDiff, type DiffOptions, type DiffResult } from "./diffEngine";
+import { computeDiff, type DiffOptions } from "./diffEngine";
 
-export interface DiffWorkerRequest {
-  id: number;
-  a: string;
-  b: string;
-  opts: DiffOptions;
-  force?: boolean;
+export function run({ source, target, opts, force }: { source: string; target: string; opts: DiffOptions; force: boolean }) {
+  return computeDiff(source, target, opts, force);
 }
-
-export interface DiffWorkerResponse {
-  id: number;
-  result: DiffResult;
-}
-
-const workerScope = globalThis as unknown as {
-  addEventListener: (type: "message", listener: (event: MessageEvent<DiffWorkerRequest>) => void) => void;
-  postMessage: (message: DiffWorkerResponse) => void;
-};
-
-workerScope.addEventListener("message", (event) => {
-  const { id, a, b, opts, force } = event.data;
-  const result = computeDiff(a, b, opts, force);
-  workerScope.postMessage({ id, result });
-});

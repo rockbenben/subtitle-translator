@@ -1,5 +1,6 @@
+import { MAX_DIFF_PAIR_CHARS as CHAR_LEVEL_MAX_PAIR_LEN } from "@/app/lib/largeTextPolicy";
 import { diffArrays, diffChars } from "diff";
-import { detectFormat, guessDelimiter, parseDelimited, locateFirstField, type FormatKind, type FieldLocation } from "./formats";
+import { comparisonLine, guessDelimiter, parseDelimited, locateFirstField, type InputFormat, type FieldLocation } from "./formats";
 
 export type DiffRowKind = "same" | "add" | "del" | "mod";
 
@@ -32,13 +33,14 @@ export interface FirstDiff {
   rowIndex: number;
 }
 
-export interface DiffOptions {
-  format: FormatKind;
+export interface DiffOptions extends InputFormat {
   ignoreWhitespace: boolean;
   ignoreCase: boolean;
   charLevel: boolean;
   /** Optional deadline override in ms; defaults to DIFF_TIMEOUT_MS (3000ms). */
   timeoutMs?: number;
+  /** Keep the line diff on a forced main-thread retry without lifting its deadline. */
+  skipOversizedPairs?: boolean;
 }
 
 export interface DiffResult {
@@ -51,7 +53,11 @@ export interface DiffResult {
   aborted: boolean;
 }
 
-export { detectFormat }; // re-export for the UI's single import site
+export function abortedDiff(): DiffResult {
+  return { rows: [], hunks: [], stats: { mods: 0, adds: 0, dels: 0 }, first: { kind: "same", line: 0, rowIndex: -1 }, aborted: true };
+}
+
+export { detectFormat } from "./formats";
 
 // diffArrays is Myers O(n×d): cheap when the two sides are similar (the normal
 // case — milliseconds even at tens of thousands of lines) but quadratic when
@@ -69,10 +75,9 @@ const DIFF_TIMEOUT_MS = 3000;
 // can't finish in time (or a single pair is pathologically long), the whole result
 // is marked `aborted`, so the UI warns and the user can `force` a full, unbounded
 // run — nothing is silently dropped. A pathologically long single pair is skipped
-// only under force (where the deadline is off) so force can't hang forever.
+// on forced retries, including the time-bounded main-thread fallback.
 // Kept low because one diffChars call is uninterruptible (the deadline is only
 // checked between rows): combined ~5000 ≈ 0.6s, ~20000 ≈ 10s — so cap near 5000.
-const CHAR_LEVEL_MAX_PAIR_LEN = 5000;
 
 /** Normalize newlines and strip a leading BOM char. */
 export function normalize(text: string): string {
@@ -130,17 +135,11 @@ export function computeDiff(aRaw: string, bRaw: string, opts: DiffOptions, force
   const aOrigLines = splitLines(a);
   const bOrigLines = splitLines(b);
 
-  const normLine = (s: string) => {
-    let x = s;
-    if (opts.ignoreWhitespace) x = x.trim();
-    if (opts.ignoreCase) x = x.toLowerCase();
-    return x;
-  };
   // diff@9 has two native overloads: pass a `timeout` and it returns undefined on
   // abort; omit it and it always returns a result. Branch on `force` (which drops
   // the timeout for an opted-in full run) so each call hits the matching overload —
   // the union then types `parts` as `… | undefined`, which the guard below handles.
-  const comparator = (l: string, r: string) => normLine(l) === normLine(r);
+  const comparator = (l: string, r: string) => comparisonLine(l, opts) === comparisonLine(r, opts);
   const parts = force
     ? diffArrays(aOrigLines, bOrigLines, { comparator })
     : diffArrays(aOrigLines, bOrigLines, { comparator, timeout: timeoutMs });
@@ -150,13 +149,14 @@ export function computeDiff(aRaw: string, bRaw: string, opts: DiffOptions, force
   // result. Return an empty result flagged `aborted`; the UI shows a warning +
   // "force full compare" instead.
   if (!parts) {
-    return { rows: [], hunks: [], stats: { mods: 0, adds: 0, dels: 0 }, first: { kind: "same", line: 0, rowIndex: -1 }, aborted: true };
+    return abortedDiff();
   }
 
   // CSV/TSV header + delimiter context from side A's first line.
-  const aFirstLine = a.split("\n", 1)[0] ?? "";
-  const delimiter = opts.format === "tsv" ? "\t" : opts.format === "csv" ? (guessDelimiter(a.split("\n")) ?? ",") : undefined;
-  const header = opts.format === "csv" || opts.format === "tsv" ? parseDelimited(aFirstLine, delimiter ?? ",") : undefined;
+  const delimiter = opts.format === "tsv" ? "\t"
+    : opts.format === "csv" ? opts.delimiter ?? guessDelimiter(aOrigLines) ?? ","
+    : undefined;
+  const header = delimiter ? parseDelimited(aOrigLines[0] ?? "", delimiter) : undefined;
 
   const rows: DiffRow[] = [];
   let aIdx = 0;
@@ -228,8 +228,8 @@ export function computeDiff(aRaw: string, bRaw: string, opts: DiffOptions, force
     for (const row of rows) {
       if (row.kind !== "mod") continue;
       const pairLen = (row.aText?.length ?? 0) + (row.bText?.length ?? 0);
-      if (!force && (Date.now() > deadline || pairLen > CHAR_LEVEL_MAX_PAIR_LEN)) {
-        return { rows: [], hunks: [], stats: { mods: 0, adds: 0, dels: 0 }, first: { kind: "same", line: 0, rowIndex: -1 }, aborted: true };
+      if (!force && (Date.now() > deadline || (!opts.skipOversizedPairs && pairLen > CHAR_LEVEL_MAX_PAIR_LEN))) {
+        return abortedDiff();
       }
       if (pairLen > CHAR_LEVEL_MAX_PAIR_LEN) continue;
       const s = inlineSpans(row.aText ?? "", row.bText ?? "", opts.ignoreCase);
@@ -256,7 +256,7 @@ export function computeDiff(aRaw: string, bRaw: string, opts: DiffOptions, force
     const r = rows[firstIdx];
     r.first = true;
     if (r.kind === "mod") {
-      const field = locateFirstField(opts.format, r.aText ?? "", r.bText ?? "", { header, delimiter });
+      const field = locateFirstField(opts.format, r.aText ?? "", r.bText ?? "", { ...opts, header, delimiter });
       first = { kind: "mod", line: r.bLine ?? r.aLine ?? 0, field, before: field.before, after: field.after, rowIndex: firstIdx };
     } else if (r.kind === "del") {
       // Carry the removed line so the banner can show WHAT was deleted, not just where.

@@ -1,5 +1,6 @@
 "use client";
 
+import { readTextFile } from "@/app/utils/readTextFile";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import {
   Alert,
@@ -52,7 +53,10 @@ import {
 import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
 import { detectSubtitleFormat } from "@/app/lib/translation/formats/subtitle";
+import { runOutput } from "@/app/lib/output";
 import { describeExport, downloadFile, splitFileName } from "@/app/utils/fileUtils";
+import { useTextStats } from "@/app/hooks/useTextStats";
+import { previewDiff } from "@/app/components/diff/linePreview";
 import { computeDiffAsync } from "@/app/components/diff/computeDiffAsync";
 import type { DiffResult } from "@/app/components/diff/diffEngine";
 import DiffPane, { type DiffPaneHandle } from "@/app/components/diff/DiffPane";
@@ -111,13 +115,6 @@ function getExportExtension(entry: TranslationHistoryEntry, output: string): str
   return /^(?:\.mdx?|\.markdown)$/i.test(ext) ? ext : ".md";
 }
 
-function formatLineStats(text: string): { lines: number; chars: number } {
-  return {
-    lines: text ? text.split(/\r\n?|\n/).length : 0,
-    chars: text.length,
-  };
-}
-
 function HistoryOutputCard({
   entry,
   output,
@@ -166,7 +163,7 @@ function HistoryOutputCard({
     }
   }
 
-  const stats = typeof output === "string" ? formatLineStats(output) : null;
+  const stats = useTextStats(output ?? "");
   const isMono = entry.tool === "json" || entry.tool === "subtitle";
   const preDir = entry.tool === "json" ? "ltr" : "auto";
   const preClass = `${styles.outputPre}${isMono ? ` ${styles.outputPreMono}` : ""}${entry.tool === "json" ? "" : " [unicode-bidi:plaintext]"}`;
@@ -263,19 +260,20 @@ function HistoryOutputCard({
         <div className="p-3"><Alert type="error" title={tTranslation("translationHistoryUnavailable")} /></div>
       ) : (
         <pre tabIndex={0} aria-label={label} dir={preDir} className={preClass}>
-          {output}
+          {stats.displayText}
         </pre>
       )}
 
-      {(stats || entry.status === "incomplete") && (
+      {(typeof output === "string" || entry.status === "incomplete") && (
         <div className={styles.outputFooter}>
           <div>
             {entry.status === "incomplete" && (
               <Tag color="warning" style={{ margin: 0 }}>{tTranslation("translateDoneIncomplete")}</Tag>
             )}
           </div>
-          {stats && (
-            <span>{stats.lines.toLocaleString()} {t("lineLabel")} · {stats.chars.toLocaleString()} {t("charLabel")}</span>
+          {stats.isTooLong && <Tooltip title={t("readOnlyModeTooltip")}><span>{t("readOnlyMode")}</span></Tooltip>}
+          {typeof output === "string" && (
+            <span>{stats.totalLines.toLocaleString()} {t("lineLabel")} · {output.length.toLocaleString()} {t("charLabel")}</span>
           )}
         </div>
       )}
@@ -338,7 +336,7 @@ function HistoryDiffView({
     ).then(
       (result) => {
         if (!controller.signal.aborted) {
-          setDiffEntry({ textA, textB, tool, result });
+          setDiffEntry({ textA, textB, tool, result: previewDiff(result) });
         }
       },
       () => undefined,
@@ -664,7 +662,10 @@ export default function TranslationHistoryDrawer({
     setTransfer("export");
     try {
       const records = await readTranslationHistoryExport(entries);
-      const result = await downloadFile(JSON.stringify({ tool, records }, null, 2), fileName, "application/json;charset=utf-8");
+      const type = "application/json;charset=utf-8";
+      const value = { tool, records };
+      const content = await runOutput({ name: "json", value, type });
+      const result = await downloadFile(content, fileName, type);
       message.success(describeExport(t, result));
     } catch {
       message.error(t("exportFailed", { fileName }));
@@ -676,7 +677,7 @@ export default function TranslationHistoryDrawer({
   async function handleImportHistory(file: File) {
     setTransfer("import");
     try {
-      const result = await importTranslationHistory(tool, await file.text());
+      const result = await importTranslationHistory(tool, await readTextFile(file, { mode: "utf8" }));
       if (!result) {
         message.error(tTranslation("translationHistoryImportInvalid"));
         return;

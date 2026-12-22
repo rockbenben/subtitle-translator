@@ -24,25 +24,70 @@ export function parseDelimited(line: string, delimiter: string): string[] {
   return readDelimitedRows(line, delimiter, { quoteAnywhere: true }).next().value?.cells ?? [""];
 }
 
-/** Pick the delimiter whose column count is most consistent (and >1) across sample lines. */
-export function guessDelimiter(lines: string[]): string | null {
-  const sample = lines.filter((l) => l.trim() !== "").slice(0, 20);
-  if (sample.length === 0) return null;
-  let best: string | null = null;
-  let bestScore = 0;
-  for (const d of DELIMITERS) {
-    const counts = sample.map((l) => parseDelimited(l, d).length);
-    if (counts.every((c) => c < 2)) continue; // delimiter not present
-    const mode = counts.sort((a, b) => a - b)[Math.floor(counts.length / 2)];
-    const consistent = counts.filter((c) => c === mode).length;
-    // score: prefer high consistency, then more columns
-    const score = consistent * 100 + mode;
-    if (mode >= 2 && score > bestScore) {
-      bestScore = score;
-      best = d;
+const SAMPLE_SIZE = 20;
+const MIN_COVERAGE = 0.6;
+
+interface Candidate {
+  delimiter: string;
+  records: number;
+  supported: number;
+  consistent: number;
+  width: number;
+}
+
+// Evaluate each possible column count as a layout. Only the first record
+// can define optional trailing columns. Otherwise require an exact width.
+function scoreDelimiter(lines: string[], delimiter: string): Candidate | null {
+  const layouts = new Map<number, { count: number; hasFields: boolean }>();
+  let headerWidth = 0;
+  let compatible = 0;
+  let records = 0;
+  let hasData = false;
+  for (const line of lines) {
+    // A separator-only line can be a record of empty cells, even for TSV.
+    const present = line.includes(delimiter);
+    if (!present && !line.trim()) continue;
+    if (present && line.trim()) hasData = true;
+    const cells = present ? parseDelimited(line, delimiter) : [line];
+    const width = cells.length;
+    if (!records) headerWidth = width;
+    if (width > 1) {
+      if (width <= headerWidth) compatible++;
+      const layout = layouts.get(width) ?? { count: 0, hasFields: false };
+      layout.count++;
+      // A repeated trailing punctuation mark alone is weak evidence.
+      layout.hasFields ||= width > 2 || !cells[0].trim() || !!cells[1].trim();
+      layouts.set(width, layout);
     }
+    if (++records === SAMPLE_SIZE) break;
+  }
+  if (!hasData) return null;
+
+  let best: Candidate | null = null;
+  for (const [width, { count, hasFields }] of layouts) {
+    const supported = width === headerWidth ? compatible : count;
+    const candidate = { delimiter, records, supported: hasFields ? supported : 0, consistent: count, width };
+    if (!best || compareScores(candidate, best) > 0) best = candidate;
   }
   return best;
+}
+
+function compareScores(a: Candidate, b: Candidate): number {
+  return a.supported - b.supported || a.consistent - b.consistent || a.width - b.width;
+}
+
+// Both modes rank the same candidates. Only auto detection needs enough
+// evidence to opt into table mode. Explicit CSV keeps a deterministic choice.
+export function guessDelimiter(lines: string[], modeHint: "detect" | "csv" = "csv"): string | null {
+  const candidates = DELIMITERS.map((d) => scoreDelimiter(lines, d))
+    .filter((candidate) => candidate !== null)
+    .sort((a, b) => compareScores(b, a));
+  const [best, second] = candidates;
+  if (!best) return null;
+  if (modeHint === "detect" && (best.supported / best.records < MIN_COVERAGE || (second && compareScores(best, second) === 0))) {
+    return null;
+  }
+  return best.delimiter;
 }
 
 // NOTE: no `\s*` before `[=:]` — `[^=:]*` already consumes spaces, and adding a
@@ -50,30 +95,85 @@ export function guessDelimiter(lines: string[]): string | null {
 // whitespace runs (a line with no '='/':'). Keep the classes non-overlapping.
 const KV_RE = /^\s*[^#;\s][^=:]*[=:]\s*.*$/;
 
-/** Detect format by extension first, then content sniffing. */
-export function detectFormat(filename: string | null, text: string): FormatKind {
+export interface InputFormat {
+  format: FormatKind;
+  delimiter?: string;
+}
+
+export interface ComparisonOptions {
+  ignoreWhitespace?: boolean;
+  ignoreCase?: boolean;
+}
+
+export function comparisonLine(text: string, options: ComparisonOptions) {
+  const value = options.ignoreWhitespace ? text.trim() : text;
+  return options.ignoreCase ? value.toLowerCase() : value;
+}
+
+// The same normalized prefix can occupy different lengths on each side
+// (indentation or a lowercase expansion such as İ → i + combining dot).
+export function firstChangeOffsets(a: string, b: string, options: ComparisonOptions) {
+  const left = comparisonLine(a, options);
+  const right = comparisonLine(b, options);
+  let offset = 0;
+  while (offset < left.length && left.codePointAt(offset) === right.codePointAt(offset)) {
+    offset += left.codePointAt(offset)! > 0xffff ? 2 : 1;
+  }
+  function originalOffset(text: string, normalized: string) {
+    const start = options.ignoreWhitespace ? text.length - text.trimStart().length : 0;
+    const value = options.ignoreWhitespace ? text.trim() : text;
+    if (value.length === normalized.length) return start + offset;
+    let remaining = offset;
+    let index = start;
+    for (const char of value) {
+      remaining -= char.toLowerCase().length;
+      if (remaining < 0) break;
+      index += char.length;
+    }
+    return index;
+  }
+  return [originalOffset(a, left), originalOffset(b, right)] as const;
+}
+
+/** Preserve the detected separator for the diff engine. Explicit formats skip sniffing. */
+export function resolveFormat(filename: string | null, text: string, override: FormatKind | "auto" = "auto"): InputFormat {
+  if (override !== "auto") return { format: override };
   const ext = filename?.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
-  if (ext === "csv") return "csv";
-  if (ext === "tsv") return "tsv";
-  if (ext === "json") return "json";
-  if (ext === "ini" || ext === "conf" || ext === "properties") return "ini";
+  if (ext === "csv" || ext === "tsv" || ext === "json") return { format: ext };
+  if (ext === "ini" || ext === "conf" || ext === "properties") return { format: "ini" };
 
-  const lines = text.split("\n").filter((l) => l.trim() !== "");
-  if (lines.length === 0) return "plain";
+  if (ext === "html" || ext === "htm") return { format: "plain" };
 
-  const delim = guessDelimiter(lines);
-  if (delim) return delim === "\t" ? "tsv" : "csv";
+  const trimmed = text.trimStart();
+  if (!trimmed) return { format: "plain" };
+  // Structured JSON takes precedence over punctuation-based table detection.
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      JSON.parse(text);
+      return { format: "json" };
+    } catch {
+      // Continue with table and key-value detection.
+    }
+  }
 
-  const kvCount = lines.filter((l) => KV_RE.test(l)).length;
-  if (kvCount / lines.length > 0.6) return "ini";
+  const lines = text.split(/\r\n?|\n/);
+  const delimiter = guessDelimiter(lines, "detect");
+  if (delimiter) return { format: delimiter === "\t" ? "tsv" : "csv", delimiter };
+
+  const nonEmpty = lines.filter((line) => line.trim() !== "");
+  const kvCount = nonEmpty.filter((l) => KV_RE.test(l)).length;
+  if (kvCount / nonEmpty.length > 0.6) return { format: "ini" };
 
   try {
     JSON.parse(text);
-    return "json";
+    return { format: "json" };
   } catch {
-    /* not json */
+    return { format: "plain" };
   }
-  return "plain";
+}
+
+export function detectFormat(filename: string | null, text: string): FormatKind {
+  return resolveFormat(filename, text).format;
 }
 
 /** Parse "key = value" / "key: value"; returns null for non-kv lines. */
@@ -90,15 +190,23 @@ export function locateFirstField(
   format: FormatKind,
   aLine: string,
   bLine: string,
-  ctx: { header?: string[]; delimiter?: string },
+  ctx: ComparisonOptions & { header?: string[]; delimiter?: string },
 ): FieldLocation {
   if (format === "csv" || format === "tsv") {
     const delim = ctx.delimiter ?? (format === "tsv" ? "\t" : ",");
+    // Keep leading/trailing empty TSV columns and whitespace inside quoted fields.
     const a = parseDelimited(aLine, delim);
     const b = parseDelimited(bLine, delim);
+    const comparable = (cells: string[], line: string, index: number) => {
+      let value = cells[index];
+      if (value === undefined) return undefined;
+      if (ctx.ignoreWhitespace && index === 0 && /^\s/.test(line)) value = value.trimStart();
+      if (ctx.ignoreWhitespace && index === cells.length - 1 && /\s$/.test(line)) value = value.trimEnd();
+      return ctx.ignoreCase ? value.toLowerCase() : value;
+    };
     const max = Math.max(a.length, b.length);
     for (let i = 0; i < max; i++) {
-      if (a[i] !== b[i]) {
+      if (a[i] !== b[i] && comparable(a, aLine, i) !== comparable(b, bLine, i)) {
         return { col: i, name: ctx.header?.[i], before: a[i] ?? "", after: b[i] ?? "" };
       }
     }
@@ -108,20 +216,18 @@ export function locateFirstField(
   if (format === "ini") {
     const a = parseIniLine(aLine);
     const b = parseIniLine(bLine);
-    if (a && b && a.key === b.key) {
+    if (a && b && comparisonLine(a.key, ctx) === comparisonLine(b.key, ctx)) {
       return { name: a.key, before: a.value, after: b.value };
     }
     // key itself changed or unparseable — fall through to char diff
   }
 
   // plain / json / ini-fallback: first differing code point
-  const aChars = Array.from(aLine);
-  const bChars = Array.from(bLine);
-  const max = Math.max(aChars.length, bChars.length);
-  for (let i = 0; i < max; i++) {
-    if (aChars[i] !== bChars[i]) {
-      return { charIndex: i, before: aLine, after: bLine };
-    }
+  const [, end] = firstChangeOffsets(aLine, bLine, ctx);
+  let charIndex = 0;
+  for (let offset = 0; offset < end;) {
+    offset += bLine.codePointAt(offset)! > 0xffff ? 2 : 1;
+    charIndex++;
   }
-  return { charIndex: 0, before: aLine, after: bLine };
+  return { charIndex: aLine === bLine ? 0 : charIndex, before: aLine, after: bLine };
 }

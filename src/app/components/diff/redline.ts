@@ -1,6 +1,13 @@
+import { MAX_DIFF_PAIR_CHARS as REDLINE_MAX_PAIR_LEN } from "@/app/lib/largeTextPolicy";
 import { diffArrays } from "diff";
 import { buildDisplay } from "./displayRows";
 import type { DiffRow } from "./diffEngine";
+import {
+  SYNTAX_CLASS_SUFFIX,
+  sliceSyntaxTokens,
+  type DiffHighlightLines,
+  type SyntaxToken,
+} from "./syntaxTypes";
 
 export interface RedlineSegment {
   type: "same" | "del" | "ins";
@@ -20,7 +27,6 @@ export interface RedlineExportMeta {
   };
 }
 
-const REDLINE_MAX_PAIR_LEN = 5000;
 
 let cachedSegmenter: Intl.Segmenter | null | undefined;
 
@@ -178,6 +184,68 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function renderHtmlWithSyntax(
+  lineText: string,
+  tokens: readonly SyntaxToken[] | undefined,
+  start: number,
+  end: number,
+  fallbackText: string,
+): string {
+  if (!tokens || tokens.length === 0 || lineText.slice(start, end) !== fallbackText) {
+    return escapeHtml(fallbackText);
+  }
+  return sliceSyntaxTokens(lineText, tokens, start, end)
+    .map((part) => {
+      const escaped = escapeHtml(part.text);
+      return part.category
+        ? `<span class="hl-${SYNTAX_CLASS_SUFFIX[part.category]}">${escaped}</span>`
+        : escaped;
+    })
+    .join("");
+}
+
+const SYNTAX_LIGHT_VARS = `    --hl-cm: #57606a;
+    --hl-kw: #cf222e;
+    --hl-st: #0a3069;
+    --hl-cn: #0550ae;
+    --hl-fn: #6639ba;
+    --hl-ty: #6639ba;
+    --hl-vr: #953800;
+    --hl-pr: #0550ae;
+    --hl-tg: #116329;
+    --hl-sl: #6639ba;
+    --hl-in: #116329;
+    --hl-dl: #cf222e;`;
+
+const SYNTAX_DARK_VARS = `      --hl-cm: #8b949e;
+      --hl-kw: #ff7b72;
+      --hl-st: #a5d6ff;
+      --hl-cn: #79c0ff;
+      --hl-fn: #d2a8ff;
+      --hl-ty: #d2a8ff;
+      --hl-vr: #ffa657;
+      --hl-pr: #79c0ff;
+      --hl-tg: #7ee787;
+      --hl-sl: #d2a8ff;
+      --hl-in: #7ee787;
+      --hl-dl: #ff7b72;`;
+
+const SYNTAX_RULES_CSS = `
+  .hl-cm { color: var(--hl-cm); }
+  .hl-kw { color: var(--hl-kw); }
+  .hl-st { color: var(--hl-st); }
+  .hl-cn { color: var(--hl-cn); }
+  .hl-fn { color: var(--hl-fn); }
+  .hl-ty { color: var(--hl-ty); }
+  .hl-vr { color: var(--hl-vr); }
+  .hl-pr { color: var(--hl-pr); }
+  .hl-tg { color: var(--hl-tg); }
+  .hl-sl { color: var(--hl-sl); }
+  .hl-in { color: var(--hl-in); }
+  .hl-dl { color: var(--hl-dl); }
+  del.deletion [class^="hl-"], ins.insertion [class^="hl-"] { color: inherit; }
+  article.content[data-language] .line { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; }`;
+
 /** Export diff rows as a standalone HTML document with <del>/<ins> and print CSS. */
 export function formatRedlineHtml(
   rows: DiffRow[],
@@ -186,9 +254,11 @@ export function formatRedlineHtml(
     ignoreCase?: boolean;
     view?: "split" | "unified" | "redline";
     fold?: { context: number; expanded?: ReadonlySet<number>; label: (count: number) => string };
+    highlight?: DiffHighlightLines | null;
   },
 ): string {
   const ignoreCase = !!opts?.ignoreCase;
+  const highlight = opts?.highlight ?? null;
   const lang = escapeHtml(meta.lang || "en");
   const dir = meta.dir === "rtl" ? "rtl" : "ltr";
   const title = escapeHtml(meta.title);
@@ -201,20 +271,42 @@ export function formatRedlineHtml(
     : "";
 
   const view = opts?.view ?? "redline";
-  const cell = (text: string | undefined, number: number | undefined, kind: "same" | "del" | "add", spans?: DiffRow["aSpans"]) => {
+  const cell = (
+    text: string | undefined,
+    number: number | undefined,
+    kind: "same" | "del" | "add",
+    spans: DiffRow["aSpans"],
+    tokens: readonly SyntaxToken[] | undefined,
+  ) => {
     const isGap = number === undefined && text === undefined;
     const cellKind = isGap ? "gap" : kind;
     const sign = cellKind === "del" ? "−" : cellKind === "add" ? "+" : "";
-    const content = spans && cellKind !== "same" && cellKind !== "gap"
-      ? spans.map((span) => !span.changed ? escapeHtml(span.text) : cellKind === "del"
-        ? `<del class="deletion">${escapeHtml(span.text)}</del>`
-        : `<ins class="insertion">${escapeHtml(span.text)}</ins>`).join("")
-      : escapeHtml(text ?? "");
+    const lineText = text ?? "";
+    let content: string;
+    if (spans && cellKind !== "same" && cellKind !== "gap") {
+      let offset = 0;
+      content = spans.map((span) => {
+        const start = offset;
+        const end = start + span.text.length;
+        offset = end;
+        if (!span.changed) {
+          return renderHtmlWithSyntax(lineText, tokens, start, end, span.text);
+        }
+        const inner = escapeHtml(span.text);
+        return cellKind === "del"
+          ? `<del class="deletion">${inner}</del>`
+          : `<ins class="insertion">${inner}</ins>`;
+      }).join("");
+    } else {
+      content = renderHtmlWithSyntax(lineText, tokens, 0, lineText.length, lineText);
+    }
     return `<div class="diff-cell line-${cellKind}"><span class="line-no">${number ?? ""}</span><span class="line-sign" aria-hidden="true">${sign}</span><span class="line-text" dir="auto">${content}</span></div>`;
   };
   const comparisonLine = (row: DiffRow) => {
-    const left = cell(row.aText, row.aLine, row.kind === "del" || row.kind === "mod" ? "del" : "same", row.aSpans);
-    const right = cell(row.bText, row.bLine, row.kind === "add" || row.kind === "mod" ? "add" : "same", row.bSpans);
+    const aTokens = row.aLine !== undefined ? highlight?.aLines.get(row.aLine) : undefined;
+    const bTokens = row.bLine !== undefined ? highlight?.bLines.get(row.bLine) : undefined;
+    const left = cell(row.aText, row.aLine, row.kind === "del" || row.kind === "mod" ? "del" : "same", row.aSpans, aTokens);
+    const right = cell(row.bText, row.bLine, row.kind === "add" || row.kind === "mod" ? "add" : "same", row.bSpans, row.kind === "same" ? (bTokens ?? aTokens) : bTokens);
     if (view === "split") return `<div class="diff-pair">${left}${right}</div>`;
     if (row.kind === "same" || row.kind === "add") return right;
     return row.kind === "del" ? left : left + right;
@@ -226,12 +318,21 @@ export function formatRedlineHtml(
       if (!hasText) {
         return `<p class="${lineCls}" dir="auto"><br></p>`;
       }
+      const bLineText = row.bText ?? row.aText ?? "";
+      const bTokens = row.bLine !== undefined
+        ? highlight?.bLines.get(row.bLine)
+        : row.aLine !== undefined
+          ? highlight?.aLines.get(row.aLine)
+          : undefined;
+      let bPos = 0;
       const inner = segs
         .map((seg) => {
-          const escaped = escapeHtml(seg.text);
-          if (seg.type === "del") return `<del class="deletion">${escaped}</del>`;
-          if (seg.type === "ins") return `<ins class="insertion">${escaped}</ins>`;
-          return escaped;
+          if (seg.type === "del") return `<del class="deletion">${escapeHtml(seg.text)}</del>`;
+          const start = bPos;
+          const end = start + seg.text.length;
+          bPos = end;
+          if (seg.type === "ins") return `<ins class="insertion">${escapeHtml(seg.text)}</ins>`;
+          return renderHtmlWithSyntax(bLineText, bTokens, start, end, seg.text);
         })
         .join("");
       return `<p class="${lineCls}" dir="auto">${inner}</p>`;
@@ -268,7 +369,7 @@ export function formatRedlineHtml(
     --del-line: rgba(220, 38, 38, 0.06);
     --ins: #15803d;
     --ins-bg: rgba(21, 128, 61, 0.14);
-    --ins-line: rgba(21, 128, 61, 0.06);
+    --ins-line: rgba(21, 128, 61, 0.06);${highlight ? `\n${SYNTAX_LIGHT_VARS}` : ""}
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -282,7 +383,7 @@ export function formatRedlineHtml(
       --del-line: rgba(248, 113, 113, 0.09);
       --ins: #4ade80;
       --ins-bg: rgba(74, 222, 128, 0.2);
-      --ins-line: rgba(74, 222, 128, 0.09);
+      --ins-line: rgba(74, 222, 128, 0.09);${highlight ? `\n${SYNTAX_DARK_VARS}` : ""}
     }
   }
   * { box-sizing: border-box; }
@@ -401,7 +502,7 @@ export function formatRedlineHtml(
       --del-line: rgba(220, 38, 38, 0.06);
       --ins: #15803d;
       --ins-bg: rgba(21, 128, 61, 0.14);
-      --ins-line: rgba(21, 128, 61, 0.06);
+      --ins-line: rgba(21, 128, 61, 0.06);${highlight ? `\n${SYNTAX_LIGHT_VARS.replace(/^    /gm, "      ")}` : ""}
     }
     body {
       padding: 0;
@@ -413,7 +514,7 @@ export function formatRedlineHtml(
     .doc { max-width: none; }
     .header { break-inside: avoid; }
     .line, .diff-pair, .fold { break-inside: avoid; }
-  }
+  }${highlight ? SYNTAX_RULES_CSS : ""}
 </style>
 </head>
 <body>
@@ -432,7 +533,7 @@ export function formatRedlineHtml(
       </span>
     </div>
   </header>
-  <article class="content${view === "redline" ? "" : " content-diff"}">
+  <article class="content${view === "redline" ? "" : " content-diff"}"${highlight ? ` data-language="${escapeHtml(highlight.language)}"` : ""}>
 ${view === "split" ? `<div class="diff-pair"><div class="diff-head">${aLabel}</div><div class="diff-head">${bLabel}</div></div>` : ""}
 ${bodyLines}
   </article>
@@ -441,23 +542,51 @@ ${bodyLines}
 </html>`;
 }
 
-// A zero-sized hidden iframe can produce blank PDFs in WebKit and Firefox.
-// Keep the report open for manual printing if the browser suppresses the dialog.
-export async function printRedlineHtml(html: string, printTitle?: string): Promise<boolean> {
-  if (typeof window === "undefined") return false;
+interface PrintReport {
+  window: Window;
+  document: Document;
+  populated: boolean;
+}
+
+export function openPrintWindow(): PrintReport | null {
+  if (typeof window === "undefined") return null;
   try {
     const report = window.open("", "_blank");
-    if (!report) return false;
+    if (!report) return null;
     report.opener = null;
+    return { window: report, document: report.document, populated: false };
+  } catch {
+    return null;
+  }
+}
+
+function isOriginalPrintDocument(report: PrintReport): boolean {
+  try {
+    return !report.window.closed && report.window.document === report.document;
+  } catch {
+    return false;
+  }
+}
+
+export function closeEmptyPrintWindow(report: PrintReport) {
+  if (!report.populated && isOriginalPrintDocument(report)) report.window.close();
+}
+
+// A zero-sized hidden iframe can produce blank PDFs in WebKit and Firefox.
+// Keep the report open for manual printing if the browser suppresses the dialog.
+export async function printRedlineHtml(html: string, printTitle?: string, report = openPrintWindow()): Promise<boolean> {
+  if (!report || !isOriginalPrintDocument(report)) return false;
+  try {
     const doc = report.document;
     doc.open();
     doc.write(html);
     doc.close();
+    report.populated = true;
     await doc.fonts.ready;
-    if (report.closed || report.document !== doc) return false;
+    if (!isOriginalPrintDocument(report)) return false;
     if (printTitle) doc.title = printTitle;
-    report.focus();
-    report.print();
+    report.window.focus();
+    report.window.print();
     return true;
   } catch {
     return false;

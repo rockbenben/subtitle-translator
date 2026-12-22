@@ -15,6 +15,19 @@
   --td-add-wash: color-mix(in srgb, var(--td-add) 10%, var(--td-bg-container));
   --td-del-gutter: color-mix(in srgb, var(--td-del) 16%, var(--td-bg-container));
   --td-add-gutter: color-mix(in srgb, var(--td-add) 16%, var(--td-bg-container));
+  /* WCAG AA syntax highlighting palette (GitHub-inspired) */
+  --hl-cm: #57606a;
+  --hl-kw: #cf222e;
+  --hl-st: #0a3069;
+  --hl-cn: #0550ae;
+  --hl-fn: #6639ba;
+  --hl-ty: #6639ba;
+  --hl-vr: #953800;
+  --hl-pr: #0550ae;
+  --hl-tg: #116329;
+  --hl-sl: #6639ba;
+  --hl-in: #116329;
+  --hl-dl: #cf222e;
 
   border: 1px solid var(--td-border-2);
   border-radius: var(--radius-lg, 12px);
@@ -32,6 +45,18 @@
     --td-add-wash: color-mix(in srgb, var(--td-add) 13%, var(--td-bg-container));
     --td-del-gutter: color-mix(in srgb, var(--td-del) 20%, var(--td-bg-container));
     --td-add-gutter: color-mix(in srgb, var(--td-add) 20%, var(--td-bg-container));
+    --hl-cm: #8b949e;
+    --hl-kw: #ff7b72;
+    --hl-st: #a5d6ff;
+    --hl-cn: #79c0ff;
+    --hl-fn: #d2a8ff;
+    --hl-ty: #d2a8ff;
+    --hl-vr: #ffa657;
+    --hl-pr: #79c0ff;
+    --hl-tg: #7ee787;
+    --hl-sl: #d2a8ff;
+    --hl-in: #7ee787;
+    --hl-dl: #ff7b72;
   }
 }
 :global(html.dark) .diff {
@@ -41,6 +66,18 @@
   --td-add-wash: color-mix(in srgb, var(--td-add) 13%, var(--td-bg-container));
   --td-del-gutter: color-mix(in srgb, var(--td-del) 20%, var(--td-bg-container));
   --td-add-gutter: color-mix(in srgb, var(--td-add) 20%, var(--td-bg-container));
+  --hl-cm: #8b949e;
+  --hl-kw: #ff7b72;
+  --hl-st: #a5d6ff;
+  --hl-cn: #79c0ff;
+  --hl-fn: #d2a8ff;
+  --hl-ty: #d2a8ff;
+  --hl-vr: #ffa657;
+  --hl-pr: #79c0ff;
+  --hl-tg: #7ee787;
+  --hl-sl: #d2a8ff;
+  --hl-in: #7ee787;
+  --hl-dl: #ff7b72;
 }
 
 .dotA,
@@ -225,6 +262,11 @@
   line-height: 1.7;
   border-bottom: 1px solid color-mix(in srgb, var(--td-border-2) 55%, transparent);
 }
+.rrowCode {
+  font-family: var(--td-mono);
+  font-size: 14px;
+  line-height: 1.6;
+}
 .rrowDel { background: var(--td-del-wash); }
 .rrowAdd { background: var(--td-add-wash); }
 .rtx {
@@ -252,6 +294,20 @@
   padding: 0 2px;
   border-radius: 2px;
 }
+
+/* ── Syntax highlighting token classes ───────────────────────────────────── */
+.hlCm { color: var(--hl-cm); }
+.hlKw { color: var(--hl-kw); }
+.hlSt { color: var(--hl-st); }
+.hlCn { color: var(--hl-cn); }
+.hlFn { color: var(--hl-fn); }
+.hlTy { color: var(--hl-ty); }
+.hlVr { color: var(--hl-vr); }
+.hlPr { color: var(--hl-pr); }
+.hlTg { color: var(--hl-tg); }
+.hlSl { color: var(--hl-sl); }
+.hlIn { color: var(--hl-in); }
+.hlDl { color: var(--hl-dl); }
 
 /* ── Overview ruler ──────────────────────────────────────────────────────── */
 .withRuler { display: flex; align-items: stretch; }
