@@ -1,5 +1,6 @@
 import { MAX_DIFF_PAIR_CHARS as REDLINE_MAX_PAIR_LEN } from "@/app/lib/largeTextPolicy";
 import { diffArrays } from "diff";
+import { syntaxThemeCss, syntaxThemePicker } from "./syntaxThemes";
 import { buildDisplay } from "./displayRows";
 import type { DiffRow } from "./diffEngine";
 import {
@@ -19,10 +20,12 @@ export interface RedlineExportMeta {
   aLabel: string;
   bLabel: string;
   lang?: string;
+  syntaxTheme?: string;
   dir?: "ltr" | "rtl";
   labels?: {
     deleted?: string;
     added?: string;
+    theme?: string;
     statsSummary?: string;
   };
 }
@@ -205,30 +208,30 @@ function renderHtmlWithSyntax(
 }
 
 const SYNTAX_LIGHT_VARS = `    --hl-cm: #57606a;
-    --hl-kw: #cf222e;
-    --hl-st: #0a3069;
-    --hl-cn: #0550ae;
-    --hl-fn: #6639ba;
-    --hl-ty: #6639ba;
-    --hl-vr: #953800;
+    --hl-kw: #5935ad;
+    --hl-st: #075b78;
+    --hl-cn: #704d09;
+    --hl-fn: #0550ae;
+    --hl-ty: #804609;
+    --hl-vr: #334155;
     --hl-pr: #0550ae;
-    --hl-tg: #116329;
-    --hl-sl: #6639ba;
-    --hl-in: #116329;
-    --hl-dl: #cf222e;`;
+    --hl-tg: #5935ad;
+    --hl-sl: #0550ae;
+    --hl-in: #075b78;
+    --hl-dl: #5935ad;`;
 
-const SYNTAX_DARK_VARS = `      --hl-cm: #8b949e;
-      --hl-kw: #ff7b72;
-      --hl-st: #a5d6ff;
-      --hl-cn: #79c0ff;
-      --hl-fn: #d2a8ff;
-      --hl-ty: #d2a8ff;
-      --hl-vr: #ffa657;
+const SYNTAX_DARK_VARS = `      --hl-cm: #a3acba;
+      --hl-kw: #c4abff;
+      --hl-st: #83dbfd;
+      --hl-cn: #f6ce86;
+      --hl-fn: #79baff;
+      --hl-ty: #ffbe79;
+      --hl-vr: #d5dfed;
       --hl-pr: #79c0ff;
-      --hl-tg: #7ee787;
-      --hl-sl: #d2a8ff;
-      --hl-in: #7ee787;
-      --hl-dl: #ff7b72;`;
+      --hl-tg: #c4abff;
+      --hl-sl: #79baff;
+      --hl-in: #83dbfd;
+      --hl-dl: #c4abff;`;
 
 const SYNTAX_RULES_CSS = `
   .hl-cm { color: var(--hl-cm); }
@@ -364,10 +367,10 @@ export function formatRedlineHtml(
     --text: #111827;
     --muted: #4b5563;
     --border: #e5e7eb;
-    --del: #b91c1c;
+    --del: #991b1b;
     --del-bg: rgba(220, 38, 38, 0.14);
     --del-line: rgba(220, 38, 38, 0.06);
-    --ins: #15803d;
+    --ins: #11612e;
     --ins-bg: rgba(21, 128, 61, 0.14);
     --ins-line: rgba(21, 128, 61, 0.06);${highlight ? `\n${SYNTAX_LIGHT_VARS}` : ""}
   }
@@ -378,10 +381,10 @@ export function formatRedlineHtml(
       --text: #f0f3f8;
       --muted: #9ca6b8;
       --border: #30363d;
-      --del: #f87171;
+      --del: #ff9d94;
       --del-bg: rgba(248, 113, 113, 0.2);
       --del-line: rgba(248, 113, 113, 0.09);
-      --ins: #4ade80;
+      --ins: #7ee8a2;
       --ins-bg: rgba(74, 222, 128, 0.2);
       --ins-line: rgba(74, 222, 128, 0.09);${highlight ? `\n${SYNTAX_DARK_VARS}` : ""}
     }
@@ -497,10 +500,10 @@ export function formatRedlineHtml(
       --text: #111827;
       --muted: #4b5563;
       --border: #d1d5db;
-      --del: #b91c1c;
+      --del: #991b1b;
       --del-bg: rgba(220, 38, 38, 0.14);
       --del-line: rgba(220, 38, 38, 0.06);
-      --ins: #15803d;
+      --ins: #11612e;
       --ins-bg: rgba(21, 128, 61, 0.14);
       --ins-line: rgba(21, 128, 61, 0.06);${highlight ? `\n${SYNTAX_LIGHT_VARS.replace(/^    /gm, "      ")}` : ""}
     }
@@ -514,7 +517,7 @@ export function formatRedlineHtml(
     .doc { max-width: none; }
     .header { break-inside: avoid; }
     .line, .diff-pair, .fold { break-inside: avoid; }
-  }${highlight ? SYNTAX_RULES_CSS : ""}
+  }${highlight ? SYNTAX_RULES_CSS + syntaxThemeCss() : ""}
 </style>
 </head>
 <body>
@@ -532,6 +535,7 @@ export function formatRedlineHtml(
         <ins class="insertion">${addedLabel}</ins>
       </span>
     </div>
+    ${highlight ? syntaxThemePicker(escapeHtml(meta.labels?.theme ?? "Switch theme"), meta.syntaxTheme) : ""}
   </header>
   <article class="content${view === "redline" ? "" : " content-diff"}"${highlight ? ` data-language="${escapeHtml(highlight.language)}"` : ""}>
 ${view === "split" ? `<div class="diff-pair"><div class="diff-head">${aLabel}</div><div class="diff-head">${bLabel}</div></div>` : ""}

@@ -90,10 +90,21 @@ export function guessDelimiter(lines: string[], modeHint: "detect" | "csv" = "cs
   return best.delimiter;
 }
 
-// NOTE: no `\s*` before `[=:]` — `[^=:]*` already consumes spaces, and adding a
+// NOTE: no `\s*` before `[=:]` — `[^=:...]*` already consumes spaces, and adding a
 // second whitespace quantifier there makes the regex backtrack O(n^2) on long
 // whitespace runs (a line with no '='/':'). Keep the classes non-overlapping.
-const KV_RE = /^\s*[^#;\s][^=:]*[=:]\s*.*$/;
+// Reject code comments (// or /*), keys containing code punctuation, and lines
+// ending with statement/block punctuation ({, ;, ,) so TS/JS/CSS/Dart aren't
+// misclassified as INI.
+const KV_RE = /^[^#;\s=:{}(),;"'<>[\]][^=:{}(),;"'<>[\]]*[=:]\s*.*$/;
+
+function isIniKvLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("/*")) return false;
+  if (!KV_RE.test(trimmed)) return false;
+  const last = trimmed[trimmed.length - 1];
+  return last !== "{" && last !== ";" && last !== ",";
+}
 
 export interface InputFormat {
   format: FormatKind;
@@ -161,7 +172,7 @@ export function resolveFormat(filename: string | null, text: string, override: F
   if (delimiter) return { format: delimiter === "\t" ? "tsv" : "csv", delimiter };
 
   const nonEmpty = lines.filter((line) => line.trim() !== "");
-  const kvCount = nonEmpty.filter((l) => KV_RE.test(l)).length;
+  const kvCount = nonEmpty.filter(isIniKvLine).length;
   if (kvCount / nonEmpty.length > 0.6) return { format: "ini" };
 
   try {
