@@ -201,7 +201,7 @@ export const collapseBlankLines = (lines: string[]): string[] => {
 
 /**
  * 配对提取：逐行取锚点正则的第一个匹配，再用配对正则在【同一行、锚点匹配段之外】
- * 抓配对内容，同行没有就看【下一行】；抓到后按模板渲染成一条记录，记录间由调用方
+ * 抓配对内容，同行没有就看下一非空行（遇到新锚点则停止）；抓到后按模板渲染成一条记录，记录间由调用方
  * 自行连接。
  *
  * 同行搜索要先把锚点所占区间替换成等长空白——否则默认配对正则 (\d+) 会先抓到
@@ -236,13 +236,20 @@ const renderPairTemplate = (template: string, anchor: string, pair: RegExpMatchA
 // 0.1 + 0.2 这类浮点残渣修约到 6 位后去掉尾零；播放量场景没有更高精度需求
 const formatNumericSum = (n: number): string => n.toFixed(6).replace(/\.?0+$/, "");
 
-export const extractPairedLines = (text: string, anchorRegex: RegExp, pairRegex: RegExp, template: string, shouldTrim: boolean = true): PairedExtractResult => {
+export const extractPairedLines = (
+  text: string,
+  anchorRegex: RegExp,
+  pairRegex: RegExp,
+  template: string,
+  shouldTrim = true,
+  maskRegex = anchorRegex,
+): PairedExtractResult => {
   const lines = cleanLines(text, shouldTrim);
   // 统一剥掉 g：exec 跨行复用带 g 的正则会从上次 lastIndex 继续；我们每行都要第一个匹配
   const anchorFinder = new RegExp(anchorRegex.source, anchorRegex.flags.replace("g", ""));
   const pairFinder = new RegExp(pairRegex.source, pairRegex.flags.replace("g", ""));
   // 扫描用（要 g，才能拿到一行里的全部命中）。matchAll 不写回 lastIndex，循环外建一次即可。
-  const anchorScanner = new RegExp(anchorRegex.source, anchorRegex.flags.includes("g") ? anchorRegex.flags : `${anchorRegex.flags}g`);
+  const anchorScanner = new RegExp(maskRegex.source, maskRegex.flags.replace("g", "") + "g");
   /**
    * 把一行里【所有】锚点命中掩成等长空白（不用空串 —— 会改变列位置）。
    *
@@ -269,9 +276,9 @@ export const extractPairedLines = (text: string, anchorRegex: RegExp, pairRegex:
     if (!anchorMatch) continue;
     const anchor = anchorMatch[0];
     let pair = pairFinder.exec(maskAnchors(lines[i]));
-    // 兜底读下一行时同样要掩：下一行若本身就是另一条链接，它的路径数字会被抓成
-    // 本行的配对值，产出一条「数值其实来自另一条链接」的假记录。
-    if (!pair && i + 1 < lines.length) pair = pairFinder.exec(maskAnchors(lines[i + 1]));
+    // 新锚点开始下一条记录，不能借用它的配对值重复计数。
+    const next = lines[i + 1];
+    if (!pair && next !== undefined && !anchorFinder.test(next)) pair = pairFinder.exec(next);
     if (!pair) continue;
 
     out.push(renderPairTemplate(template, anchor, pair));
