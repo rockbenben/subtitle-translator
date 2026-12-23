@@ -306,7 +306,7 @@ export const replaceCueText = (text: string, format: string, newTextByIndex: Map
 // ─── 对照校对行(行级视图,含 lrc)──────────────────────────────────────────
 
 // LRC 行首时间标签串(可多个,卡拉 OK 行):写回时保留为前缀
-const LRC_LEADING_TAGS = /^\s*(?:\[\d{2}:\d{2}(?:\.\d{2,3})?\])*/;
+const LRC_LEADING_TAGS = /^(?:\s*\[\d{2}:\d{2}(?:\.\d{2,3})?\])*/;
 
 /** Rows in translated-only output retain the order of timing records, including empty cues. */
 export interface ReviewRow {
@@ -324,7 +324,8 @@ export const parseReviewRows = (text: string, format: string): ReviewRow[] => {
     const { contentIndices, contentLines } = filterSubLines(lines, "lrc");
     const textByLine = new Map(contentIndices.map((index, slot) => [index, contentLines[slot]]));
     return lines.flatMap((line, index) => {
-      const timing = line.match(LRC_LEADING_TAGS)?.[0].trim() ?? "";
+      // 翻译时会拼接时间标签，校对时忽略标签之间的空白，回写时保留原格式。
+      const timing = line.match(LRC_LEADING_TAGS)?.[0].replace(/\s+/g, "") ?? "";
       const text = textByLine.get(index) ?? "";
       return timing || text ? [{ index: index + 1, timing, text, editable: true }] : [];
     });
