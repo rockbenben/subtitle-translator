@@ -57,7 +57,7 @@ import {
 } from "@/app/lib/translation";
 import type { ThinkingDirective } from "@/app/lib/translation/types";
 import { getLocalModelListUrl, readLocalModels, type LocalModelListResult } from "@/app/lib/translation/localModels";
-import { translationCache } from "@/app/lib/storage/indexedDBStorage";
+import ClearTranslationCache from "./ClearTranslationCache";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
 import { describeError } from "@/app/utils";
@@ -893,7 +893,6 @@ const TranslationSettings = () => {
   const plansHelpId = useId();
   const t = useTranslations("TranslationSettings");
   const tCommon = useTranslations("common");
-  const { message } = App.useApp();
   const { token } = theme.useToken();
   const isMobile = useIsMobile();
   const { translationMethod, setTranslationMethod, translationConfigs } = useTranslationContext();
@@ -954,16 +953,6 @@ const TranslationSettings = () => {
       }))
       .filter((group) => group.options.length > 0);
   }, [categorizedGroups, filterMode, searchQuery, statusByService, translationMethod]);
-
-  const resetTranslationCache = async () => {
-    try {
-      const count = await translationCache.clear();
-      message.success(`${t("resetCacheSuccess")} (${count})`);
-    } catch (error) {
-      console.error("Failed to clear cache:", error);
-      message.error(t("resetCacheFail"));
-    }
-  };
 
   const codingPlansToggle = (
     <details className={styles.providerAdvanced}>
@@ -1107,8 +1096,6 @@ const TranslationSettings = () => {
                 ))
               )}
             </div>
-
-            <div className={styles.sidebarFooter}>{codingPlansToggle}</div>
           </aside>
         )}
 
@@ -1127,19 +1114,10 @@ const TranslationSettings = () => {
       </div>
 
       <footer className={styles.globalFooter}>
-        <div>{isMobile ? codingPlansToggle : null}</div>
-        <Popconfirm
-          title={t("resetCacheConfirm")}
-          onConfirm={resetTranslationCache}
-          okText={t("resetCache")}
-          cancelText={tCommon("cancel")}
-          okButtonProps={{ danger: true }}>
-          <Tooltip title={t("resetCacheTooltip")}>
-            <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden />}>
-              {t("resetCache")}
-            </Button>
-          </Tooltip>
-        </Popconfirm>
+        {codingPlansToggle}
+        <div className={styles.globalFooterAction}>
+          <ClearTranslationCache />
+        </div>
       </footer>
     </div>
   );

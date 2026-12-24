@@ -318,6 +318,34 @@ export const translationCache = {
     }
   },
 
+  // Estimate the payload only. Browser storage estimates include history and unrelated site data.
+  async estimateBytes(signal: AbortSignal): Promise<number> {
+    signal.throwIfAborted();
+    const db = await getDB();
+    const encoder = new TextEncoder();
+    const pageSize = 512;
+    let range: IDBKeyRange | undefined;
+    let bytes = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      // Pair keys and values in one snapshot per page, letting writes proceed between pages.
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const store = tx.objectStore(STORE_NAME);
+      const [keys, values] = await Promise.all([
+        store.getAllKeys(range, pageSize),
+        store.getAll(range, pageSize),
+        tx.done,
+      ]);
+      signal.throwIfAborted();
+      for (const [i, value] of values.entries()) {
+        bytes += encoder.encode(keys[i]).byteLength;
+        bytes += typeof value === "string" ? encoder.encode(value).byteLength : encoder.encode(value.text).byteLength + 8;
+      }
+      if (keys.length < pageSize) return bytes;
+      range = IDBKeyRange.lowerBound(keys[keys.length - 1], true);
+    }
+  },
+
   async clear(): Promise<number> {
     clearGeneration += 1;
     writesUntilCheck = 0;

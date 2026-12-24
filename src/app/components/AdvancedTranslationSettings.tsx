@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { ConfigProvider, Flex, Input, InputNumber, Row, Col, Switch, Form } from "antd";
+import ClearTranslationCache from "./ClearTranslationCache";
+import React, { useId } from "react";
+import { ConfigProvider, Flex, Input, InputNumber, Switch, Tooltip, Form } from "antd";
 import { useTranslations } from "next-intl";
 import Section from "@/app/components/styled/Section";
 import ToggleRow from "@/app/components/styled/ToggleRow";
@@ -51,6 +52,11 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
 }) => {
   const t = useTranslations("common");
   const tTranslation = useTranslations("translation");
+  const useCacheId = useId();
+  const retryId = useId();
+  const timeoutId = useId();
+  const removeCharsId = useId();
+  const filenameId = useId();
 
   return (
     // ConfigProvider componentDisabled:一点锁全(Switch/InputNumber/Input 与
@@ -67,38 +73,60 @@ const AdvancedTranslationSettings: React.FC<AdvancedTranslationSettingsProps> = 
               <Switch size="small" checked={singleFileMode} onChange={setSingleFileMode} aria-label={t("singleFileMode")} />
             </ToggleRow>
           )}
-          <ToggleRow label={tTranslation("useCache")} tooltip={tTranslation("useCacheTooltip")}>
-            <Switch size="small" checked={useCache} onChange={setUseCache} aria-label={tTranslation("useCache")} />
-          </ToggleRow>
+          <Flex justify="space-between" align="start" gap="small">
+            <Flex wrap align="center" gap="0px 6px" style={{ minInlineSize: 0 }}>
+              <Tooltip title={tTranslation("useCacheTooltip")}>
+                <label
+                  htmlFor={useCacheId}
+                  className={disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+                  style={{ lineHeight: "24px" }}>
+                  {tTranslation("useCache")}
+                </label>
+              </Tooltip>
+              <ClearTranslationCache compact />
+            </Flex>
+            <Switch
+              id={useCacheId}
+              size="small"
+              checked={useCache}
+              onChange={setUseCache}
+              style={{ flexShrink: 0, marginBlockStart: 4 }}
+              aria-label={tTranslation("useCache")}
+            />
+          </Flex>
         </Flex>
       </Section>
 
       {/* 2. Network / Resilience */}
       <Section noGap>
         <Form layout="vertical" component="div">
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label={tTranslation("retryCount")} tooltip={tTranslation("retryCountTooltip")} className="!mb-0">
-                <InputNumber min={1} max={10} value={retryCount} onChange={(value) => setRetryCount(value ?? 3)} className="!w-full" aria-label={tTranslation("retryCount")} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={tTranslation("requestTimeoutSec")} tooltip={tTranslation("requestTimeoutSecTooltip")} className="!mb-0">
-                <InputNumber min={5} max={1200} value={requestTimeoutSec} onChange={(value) => setRequestTimeoutSec(value ?? 30)} suffix="s" className="!w-full" aria-label={tTranslation("requestTimeoutSec")} />
-              </Form.Item>
-            </Col>
-          </Row>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, alignItems: "end" }}>
+            <Form.Item
+              htmlFor={retryId}
+              label={<span style={{ overflowWrap: "break-word" }}>{tTranslation("retryCount")}</span>}
+              tooltip={tTranslation("retryCountTooltip")}
+              className="!mb-0">
+              <InputNumber id={retryId} min={1} max={10} precision={0} inputMode="numeric" value={retryCount} onChange={(value) => setRetryCount(value ?? 3)} className="!w-full" aria-label={tTranslation("retryCount")} />
+            </Form.Item>
+            <Form.Item
+              htmlFor={timeoutId}
+              label={<span style={{ overflowWrap: "break-word" }}>{tTranslation("requestTimeoutSec")}</span>}
+              tooltip={tTranslation("requestTimeoutSecTooltip")}
+              className="!mb-0">
+              <InputNumber id={timeoutId} min={5} max={1200} precision={0} inputMode="numeric" value={requestTimeoutSec} onChange={(value) => setRequestTimeoutSec(value ?? 30)} suffix="s" className="!w-full" aria-label={tTranslation("requestTimeoutSec")} />
+            </Form.Item>
+          </div>
         </Form>
       </Section>
 
       {/* 3. Output Formatting */}
       <Section noGap>
-        <Form layout="vertical">
-          <Form.Item label={tTranslation("removeCharsAfterTranslation")} tooltip={tTranslation("removeCharsAfterTranslationTooltip")} className="!mb-3">
-            <Input placeholder={`${t("example")}: ♪ <i> </i>`} value={removeChars} onChange={(e) => setRemoveChars(e.target.value)} allowClear aria-label={tTranslation("removeCharsAfterTranslation")} spellCheck={false} />
+        <Form layout="vertical" component="div">
+          <Form.Item htmlFor={removeCharsId} label={tTranslation("removeCharsAfterTranslation")} tooltip={tTranslation("removeCharsAfterTranslationTooltip")} className="!mb-3">
+            <Input id={removeCharsId} placeholder={`${t("example")}: \u2066♪ <i> </i>\u2069`} value={removeChars} onChange={(e) => setRemoveChars(e.target.value)} allowClear aria-label={tTranslation("removeCharsAfterTranslation")} autoCorrect="off" autoCapitalize="none" spellCheck={false} />
           </Form.Item>
-          <Form.Item label={tTranslation("customExportFilename")} tooltip={tTranslation("customExportFilenameTooltip")} className="!mb-0">
-            <Input disabled={lockedBatchTemplate !== undefined || undefined} value={lockedBatchTemplate ?? customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={tTranslation("customExportFilename")} spellCheck={false} />
+          <Form.Item htmlFor={filenameId} label={tTranslation("customExportFilename")} tooltip={tTranslation("customExportFilenameTooltip")} className="!mb-0">
+            <Input id={filenameId} dir="ltr" styles={{ input: { direction: "ltr" } }} disabled={lockedBatchTemplate !== undefined || undefined} value={lockedBatchTemplate ?? customFileName} placeholder="{name}.{ext}" onChange={(e) => setCustomFileName(e.target.value)} allowClear aria-label={tTranslation("customExportFilename")} autoCorrect="off" autoCapitalize="none" spellCheck={false} />
           </Form.Item>
         </Form>
       </Section>

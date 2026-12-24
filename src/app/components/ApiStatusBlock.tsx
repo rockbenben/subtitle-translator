@@ -204,6 +204,9 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
           <Tooltip title={`${t("enter")} ${apiKeyLabel}`}>
             <Input.Password
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder={apiKey}
               value={config.apiKey as string | undefined}
               onChange={(e) => handleApiKeyChange(e.target.value)}
@@ -292,7 +295,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
           icon={<SettingOutlined aria-hidden />}
           disabled={disabled}
           onClick={() => setApiSettingsOpen(true)}
-          style={{ padding: 0, fontWeight: 500, maxWidth: "100%", height: "auto", minHeight: 24, whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          style={{ padding: 0, fontWeight: 500, maxInlineSize: "100%", blockSize: "auto", minBlockSize: 24, whiteSpace: "normal", overflowWrap: "break-word", textAlign: "start" }}>
           {t("translationServiceSettings")}
         </Button>
       </Flex>

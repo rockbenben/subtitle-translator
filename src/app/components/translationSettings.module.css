@@ -3,8 +3,9 @@
 .root {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  min-block-size: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface);
 }
 
@@ -98,6 +99,8 @@
 .sidebarList {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 8px;
 }
 
@@ -168,13 +171,9 @@
   flex-shrink: 0;
 }
 
-.sidebarFooter {
-  padding: 10px 12px;
-  border-top: 1px solid var(--border-subtle);
-}
-
 .providerAdvanced {
   font-size: 12px;
+  max-inline-size: 560px;
 }
 
 .providerAdvanced > summary {
@@ -260,6 +259,7 @@
 
   .detailBody {
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 16px 20px;
   }
 }
@@ -365,20 +365,60 @@
 
 .globalFooter {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border-subtle);
+  gap: 8px 16px;
+  margin-block-start: auto;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
   flex-shrink: 0;
 }
 
+.globalFooterAction {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
 @media (min-width: 768px) {
   .globalFooter {
-    margin-top: 0;
-    padding: 10px 20px;
+    margin-block-start: 0;
+    padding: 10px 20px max(10px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (pointer: coarse) {
+  .filterPill {
+    min-block-size: 36px;
+  }
+
+  .providerItem,
+  .providerAdvanced > summary {
+    min-block-size: 44px;
+  }
+
+  .providerAdvanced > summary {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filterPill,
+  .providerItem {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .filterPillActive,
+  .providerItemActive {
+    border-color: Highlight;
+  }
+
+  .statusDotConfigured {
+    outline: 1px solid CanvasText;
   }
 }

@@ -111,6 +111,10 @@ html.dark .ant-tag-checkable:active {
   background-color: #1d4ed8;
 }
 
+html {
+  scroll-padding-block-start: 64px;
+}
+
 html,
 body {
   background-color: var(--bg-canvas);
