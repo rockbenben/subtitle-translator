@@ -17,11 +17,11 @@
   <a href="https://tools.newzone.top/en/subtitle-translator"><b>▶ Translate subtitles in the browser</b></a> · <a href="https://github.com/rockbenben/subtitle-translator/releases/latest">⬇ Desktop app</a>
 </p>
 
+Import one subtitle file or a whole season, choose the languages, and translate without sending timecodes to the translation engine.
+
 ![Subtitle Translator input area and configuration](./public/img/subtitle-translator-en.webp)
 
-Paste a subtitle file into a general-purpose translator and two things go wrong: the model rewrites your timecodes, and you can only do one file at a time. Subtitle Translator lifts the timing out locally and sends **only the dialogue** to the engine — the timeline cannot be touched — then takes a whole season in one drop.
-
-Free, and the web app runs entirely in your browser: parsing, requests and cache stay on your machine, and subtitle text and API keys never reach a server of ours. No account and no key — the built-in free engines translate out of the box.
+Parsing, export, cache and history run locally in your browser. The selected dialogue and any required API credentials are sent to your configured provider, directly or through a relay. No account or API key is needed for the built-in rate-limited GTX and Edge engines.
 
 ## Supported formats
 
@@ -35,7 +35,7 @@ Free, and the web app runs entirely in your browser: parsing, requests and cache
 
 All six are detected from the file content, and all six support bilingual output.
 
-- **Encodings** — UTF-8, UTF-16, GBK and Shift-JIS are detected per file, with a UTF-8 fallback.
+- **Encodings** — UTF-8, UTF-16, GBK and Shift-JIS are detected per file. If the encoding cannot be identified, re-save the file as UTF-8 and try again.
 - **Languages** — 130+ source and target languages, source defaulting to auto-detect; the interface is translated into 19.
 - **Platforms** — any current browser, or the desktop build for Windows, macOS and Linux. The "export to folder" picker is Chromium-only; elsewhere files land in your download folder.
 
@@ -45,7 +45,7 @@ All six are detected from the file content, and all six support bilingual output
 - **Single-file preview** — switch languages to review translations before saving. Turn on **Auto export** to save immediately and keep the preview.
 - **ZIP export** — Translation batches save files separately by default. Turn on **Download as ZIP** to package multiple outputs. A single output saves directly. Large batches can span multiple ZIP files, and oversized outputs save separately. The export folder only controls where files are saved.
 - **Retrying saves** — Use **Resume translation** to continue an interrupted translation. If only saving failed, use **Retry export** to save the pending output without translating again. Bilingual and translated-only versions count as separate outputs when both are selected. Review edits are reflected in the exported subtitles.
-- **About a second per episode** — chunked compression plus parallel requests; the free GTX endpoint is a little slower.
+- **Efficient translation** — batch and parallel requests where supported; speed depends on file size, service, and API limits.
 - **Several targets in one pass** — pick multiple target languages and get one file each (`movie.zh.srt`, `movie.fr.srt`).
 - **Timing never reaches the model** — timecodes, cue numbers, ASS headers and VTT cue IDs are stripped locally and re-inserted afterwards, so prompts only have to cover style.
 - **Bilingual subtitles** — translation above or below the original; SRT and VTT sources export to ASS with separate styles per language; native ASS keeps its own styles or gets re-laid out.
@@ -53,8 +53,8 @@ All six are detected from the file content, and all six support bilingual output
 - **Line-by-line review** — search, edit and reset lines side by side with the original. When both versions are enabled, save bilingual subtitles, the translation alone or both files.
 - **Glossary** — term pairs per target language, saved as presets and imported or exported as TSV, so names stay consistent across a season.
 - **Live results** — translated lines stream into the result panel during the run, with failed lines flagged for a retry.
-- **History and comparisons** — every tool keeps a local history; the same file and language can be compared across models and runs.
-- **Resumable cache** — each line is cached in IndexedDB, so a refresh, a rate-limit wall or a `Ctrl-C` only costs the part still missing.
+- **History and comparisons** — local history lets you compare the same file and target language across models and runs.
+- **Resumable cache** — when enabled, reuse completed translations from IndexedDB after an interruption. In **Advanced settings**, **Clear cache** beside **Use translation cache** shows the estimated size in its confirmation; clearing preserves history and settings and cannot be undone.
 - **Subtitle extraction** — strip cues and timecodes to plain text (copied to the clipboard) for summaries, scripts or an AI proofreading pass.
 - **Command line** — `yarn cli` runs the same engine, parsers and cache in a terminal — see [Command line](#command-line).
 
@@ -72,33 +72,20 @@ Prefer a terminal? `yarn cli` drives the same engine headlessly — see [Command
 
 ## Translation engines
 
-Nine traditional machine-translation APIs, plus 28 LLM providers and gateways. GTX and Edge need no configuration at all: they are the zero-setup defaults, and each is the other's fallback.
+Nine machine-translation options and 27 visible LLM providers and gateways, plus two optional subscription plans. GTX (the default) and Edge require no API key; switch between them if one is rate-limited.
 
-| API | Quality | Stability | Free tier |
-| --- | --- | --- | --- |
-| **DeepL** | ★★★★★ | ★★★★☆ | 500K chars/month |
-| **Google Translate** | ★★★★☆ | ★★★★★ | 500K chars/month |
-| **Azure Translate** | ★★★★☆ | ★★★★★ | 2M chars/month (first 12 months) |
-| **DeepLX (Free)** | ★★★★☆ | ★★★☆☆ | Self-host or free public endpoints |
-| **Qwen-MT** | ★★★★☆ | ★★★★☆ | Alibaba DashScope quota |
-| **TranslateGemma** | ★★★★☆ | ★★★★☆ | Self-host (LM Studio / Ollama / etc.) |
-| **MiLMMT** | ★★★★☆ | ★★★★☆ | Self-host (LM Studio / llama.cpp / koboldcpp) |
-| **GTX API (Free)** | ★★★☆☆ | ★★★☆☆ | Free (rate-limited) |
-| **Edge API (Free)** | ★★★★☆ | ★★★☆☆ | Free (rate-limited) |
+- **Machine translation**: GTX, Edge, Google Translate, DeepL, DeepLX, Azure Translate, Qwen-MT, TranslateGemma and MiLMMT. The last two support local runtime presets.
+- **Model providers**: DeepSeek, OpenAI, Claude, Gemini, Qwen AI Platform, Kimi (Moonshot), Doubao (Volcengine), Xiaomi MiMo, Zhipu GLM, MiniMax, StepFun, Baidu ERNIE (Qianfan), Mistral, xAI (Grok), Cohere and YandexGPT.
+- **Gateways and aggregators**: OpenRouter, Alibaba Bailian, TokenHub (Tencent), SiliconFlow, OpenCode Console, OpenCode Go, Groq, Cerebras, Nvidia NIM, Azure OpenAI, and Custom (OpenAI-compatible) for local or remote endpoints such as Ollama, LM Studio, llama.cpp, koboldcpp and Rapid-MLX.
+- **Optional subscription plans**: Volcengine Coding Plan and Alibaba Bailian Token Plan, hidden until enabled.
 
-**LLM providers**: DeepSeek, OpenAI, Claude, Gemini, Qwen, Kimi (Moonshot), Doubao (Volcengine), Xiaomi MiMo, Zhipu GLM, MiniMax, StepFun, Baidu ERNIE (Qianfan), Mistral, xAI (Grok), Cohere, YandexGPT, Volcengine Coding Plan, Alibaba Bailian Token Plan.
-
-**Gateways**: OpenRouter, OpenCode Console, OpenCode Go, TokenHub (Tencent), Groq, Cerebras, SiliconFlow, Nvidia NIM and Azure OpenAI — plus **Custom (OpenAI-compatible)** for Ollama, LM Studio, llama.cpp, LiteLLM or any other endpoint that speaks the OpenAI shape.
-
-LLM modes add editable system and user prompts, a temperature dial and per-provider thinking effort. Context mode sends surrounding lines with each batch: **concurrent lines** (default 20) and **context lines** (default 50) trade rate limits for coherence.
-
-**Which engine?** Machine translation is cheap or free but reads flat. LLMs bill per token and produce far more natural dialogue — DeepSeek is the value pick for whole seasons, Claude and GPT the most natural, Gemini's large context handles book-length subtitles.
+LLM modes support editable system and user prompts, and temperature and thinking effort where supported. In context-aware mode, **Context lines** controls lines per batch (usually 50), and **Context mode concurrency** controls the number of simultaneous batches (usually 3). **Concurrent lines** is for non-context mode (usually 20). Defaults vary by provider. Try a short representative sample before translating a large batch; service costs and availability vary. See the [API guide](https://docs.newzone.top/en/guide/translation/api.html).
 
 **CORS** — providers that refuse browser requests are routed through the built-in relay; point **API settings → Relay address** at your own relay Worker to use that instead.
 
 ## Limitations
 
-- Models under ~70B, and small local models, can drop or misalign lines in context mode; mainstream large models (Claude, GPT, DeepSeek, Gemini) are the safe choice.
+- Some models, especially smaller local models, may misalign or omit lines in context mode. Reduce context lines or disable context-aware translation if this happens.
 - Format conversion needs a real translation pass — identical source and target languages are rejected, so SRT → ASS means translating too.
 - Providers that block browser requests only work through the relay.
 - The "export to folder" picker is Chromium-only.
