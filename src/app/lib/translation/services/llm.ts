@@ -12,6 +12,7 @@ import {
   OPENAI_COMPAT_KEYS,
   OPENAI_COMPAT_PROVIDERS,
   getProviderEndpoints,
+  classifyEndpointUrl,
   type OpenAICompatProviderKey,
   type OpenAICompatProviderSpec,
 } from "../registry";
@@ -263,12 +264,18 @@ export const YANDEX_DIRECT_ENDPOINT = getProviderEndpoints("yandex")![0].url;
 
 export const yandex: TranslationService = async (params) => {
   const model = buildYandexModelUri(params.model, params.folderId);
+  // The current official Chat example carries OpenAI-Project in addition to
+  // the model URI. An explicit gpt:// URI decides the folder, not a stale UI
+  // field, and a user-supplied gateway does not inherit this header.
+  const official = classifyEndpointUrl("yandex", params.url);
+  const folder = /^gpt:\/\/([^/]+)\//i.exec(model)?.[1] ?? params.folderId?.trim();
   return openAICompatRequest({
     params: { ...params, model },
     serviceName: "Yandex",
     endpoint: resolveWireEndpoint("yandex", { url: params.url, useRelay: params.useRelay, relayBase: params.relayBase }),
     defaultModel: model,
     defaultTemperature: defaultConfigs.yandex.temperature as number,
+    extraHeaders: official.kind === "default" && folder ? { "OpenAI-Project": folder } : undefined,
   });
 };
 

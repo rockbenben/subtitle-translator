@@ -161,10 +161,8 @@ type BaseProvider<Model> = {
    */
   hidden?: true;
   /**
-   * `docs` 只给【一个芯片就是一个独立产品】的那种端点用（Custom 底下的
-   * LM Studio / Ollama / LiteLLM…）：provider 级的 docs 对它们没有意义，
-   * 而这恰恰是最需要文档的一条路 —— 用户要照着上游文档把服务先跑起来。
-   * 同一服务的地域/计费变体（qwen 三地域之类）共用 provider 级 docs，不写。
+   * `docs` 和 `apiKeyUrl` 默认为服务级。自建网关、地区或计费端点有对应入口时，可独立覆盖。
+   * 模型目录及产品定位相同仍保留同一服务；不同 Key 本身不是拆分依据。
    */
   docs?: string;
   apiKeyUrl?: string;
@@ -187,7 +185,7 @@ type BaseProvider<Model> = {
    * 「用哪个官方端点」(provider 事实) 和「走哪条中转路由」(传输细节) 绑死，要求
    * 每个变体手工 opt-in，一变体选中就静默失去中转 —— 恰恰是网络受限用户最需要它的时候。
    */
-  endpoints?: Array<{ label: string; url: string; docs?: string }>;
+  endpoints?: Array<{ label: string; url: string; docs?: string; apiKeyUrl?: string }>;
   /** Additional exact relay URLs for staged migrations; not selectable presets. */
   relayAdditionalEndpoints?: readonly string[];
   /**

@@ -344,28 +344,25 @@ const claude = {
   thinkingProtocol: "adaptive",
   category: "llm",
   label: "Claude",
-  docs: "https://platform.claude.com/docs/en/intro",
-  apiKeyUrl: "https://platform.claude.com/settings/keys",
+  docs: "https://platform.claude.com/docs/en/home",
+  apiKeyUrl: "https://platform.claude.com/keys/api-keys",
   // url 支持自建中转（转发到 api.anthropic.com/v1/messages 的自有代理）。
   // endpoints 声明官方地址以供 classifyEndpointUrl 识别。
   endpoints: [{ label: "Anthropic", url: "https://api.anthropic.com/v1/messages" }],
   // 无 temperature 字段：adaptive 世代全系拒绝非默认 temperature (400)，provider 级不发。
-  defaults: { url: "", apiKey: "", model: "claude-sonnet-5-5", batchSize: 20, contextBatchSize: 3, contextWindow: 50, thinkingEffort: {}, useRelay: false },
-  // 模型清单与思考形态（platform.claude.com/docs/en/build-with-claude/thinking）：
-  //   全系在售四支（Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.2）均为 Adaptive 世代
-  //   （thinking:{type:"adaptive"} + output_config.effort）。默认 Sonnet 5.5 兼顾速度与成本。
-  //   2026-11-16 复核（models/overview.md 逐字：Latest = Opus 5.5 / Sonnet 5.5 / Haiku 5.5 /
-  //   Fable 5.2；Fable 5.1 页已标 Legacy 并给迁移指南）⇒ Fable 档换 5.2：同为
-  //   "Adaptive (always on)"、1M 上下文 / 128K 输出不变，价格降到 $8/$40。
-  //   关闭档线格式分三类（发错即 400，由 thinking.test.ts 钉住）：
-  //     - Always on（Opus 5.5 / Fable 5.2）：拒绝 disabled，最低档为 adaptive + low；
-  //     - between_tools（Sonnet 5.5）：最低档为 between_tools，发 disabled 拒收；
-  //     - 显式 disabled（Haiku 5.5）：官方接受 disabled 关闭。
+  defaults: { url: "", apiKey: "", model: "claude-sonnet-5-6", batchSize: 20, contextBatchSize: 3, contextWindow: 50, thinkingEffort: {}, useRelay: false },
+  // 2026-12-24: official per-model pages and pricing list Opus 5.6 / Sonnet 5.6
+  // at the same $4/$20 and $2/$10 per MTok as 5.5. Both are adaptive always-on;
+  // Sonnet 5.6 no longer accepts between_tools. Keep the 5.5 policies manual
+  // for saved IDs, rather than changing an existing user's request semantics.
+  // Fable 5.2 and Haiku 5.5 remain the current models in their own tiers.
   models: [
-    { label: "Claude Opus 5.5", value: "claude-opus-5-5", thinking: required(WITH_MAX) },
-    { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5", thinking: { levels: WITH_MAX, off: "between_tools" } },
+    { label: "Claude Opus 5.6", value: "claude-opus-5-6", thinking: required(WITH_MAX) },
+    { label: "Claude Sonnet 5.6", value: "claude-sonnet-5-6", thinking: required(WITH_MAX) },
     { label: "Claude Haiku 5.5", value: "claude-haiku-5-5", thinking: claudeOptional },
     { label: "Claude Fable 5.2", value: "claude-fable-5-2", thinking: required(WITH_MAX) },
+    { selection: "manual", value: "claude-opus-5-5", thinking: required(WITH_MAX) },
+    { selection: "manual", value: "claude-sonnet-5-5", thinking: { levels: WITH_MAX, off: "between_tools" } },
     { selection: "manual", value: "claude-opus-4-7", thinking: claudeOptional },
     { selection: "manual", value: "claude-opus-4-8", thinking: claudeOptional },
     { selection: "manual", value: "claude-opus-5", thinking: claudeOptional },
@@ -413,44 +410,36 @@ export const gemini = {
 
 // #endregion
 
-// #region Qwen
+// #region Qwen AI Platform
 
-const QWEN_HK = "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
-const beijingSingapore = { variants: [QWEN_SG], workspaceRegions: ["cn-beijing", "ap-southeast-1"] };
-const dashScope = {
-  variants: [QWEN_SG, QWEN_US, QWEN_HK],
-  workspaceRegions: [...beijingSingapore.workspaceRegions, "us-east-1", "cn-hongkong", "eu-central-1", "ap-northeast-1"],
-};
-const qwen4 = optional(["low", "high", "xhigh"], dashScope);
-const qwen38 = optional(["low", "medium", "xhigh"], dashScope);
-
-const qwen = {
+// Independent Qwen AI Platform: region-bound credentials, never DashScope workspace hosts.
+// Official regions and model-specific Chat API, independently verified 2026-12-24.
+const QWEN_PLATFORM_ENDPOINTS = [
+  { label: "Beijing (CN)", region: "cn-beijing" },
+  { label: "Singapore", region: "ap-southeast-1" },
+  { label: "Hong Kong", region: "cn-hongkong" },
+  { label: "US (Virginia)", region: "us-east-1" },
+  { label: "Germany (Frankfurt)", region: "eu-central-1" },
+  { label: "Japan (Tokyo)", region: "ap-northeast-1" },
+].map(({ label, region }) => ({ label, url: `https://${region}.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions` }));
+const qwenPlatformRegions = { variants: QWEN_PLATFORM_ENDPOINTS.slice(1).map(e => e.url) };
+const qwenPlatform = {
   kind: "openai-compat",
   thinkingProtocol: "qwen",
   category: "llm",
-  label: "Qwen",
-  endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+  label: "Qwen AI Platform",
+  endpoint: QWEN_PLATFORM_ENDPOINTS[0].url,
   defaultModel: "qwen3.8-flash",
   defaultTemperature: 0.7,
-  docs: "https://help.aliyun.com/model-studio/qwen-api-via-openai-chat-completions",
-  apiKeyUrl: "https://bailian.console.aliyun.com/?tab=model#/api-key",
+  docs: "https://platform.qianwenai.com/docs/api-reference/chat/openai-chat",
+  apiKeyUrl: "https://platform.qianwenai.com/home/api-keys",
   defaultUseRelay: false,
-  endpoints: [
-    { label: "Mainland (CN)", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions" },
-    { label: "International", url: QWEN_SG },
-    { label: "US", url: QWEN_US },
-    { label: "Hong Kong", url: QWEN_HK },
-  ],
+  endpoints: QWEN_PLATFORM_ENDPOINTS,
   models: [
-    { label: "Qwen4 Max", value: "qwen4-max", thinking: qwen4 },
-    { label: "Qwen3.8 Max", value: "qwen3.8-max", thinking: qwen38 },
-    { label: "Qwen3.8 Flash", value: "qwen3.8-flash", thinking: qwen38 },
-    { selection: "manual", value: "qwen4-35b-a3b", thinking: qwen4 },
-    { selection: "manual", value: "qwen3.8-2.4t-a95b", thinking: required(["low", "medium", "xhigh"], beijingSingapore) },
-    { selection: "manual", value: "qwen3.8-27b", thinking: optional(["low", "medium", "xhigh"], beijingSingapore) },
-    { selection: "manual", value: "kimi-k3.1-pro", thinking: optional([...STANDARD, "max"], { ...dashScope, fixedTemperature: true }) },
-    { selection: "manual", value: "deepseek-v4.1-flash", thinking: optional(LOW_HIGH_MAX, dashScope) },
-    { selection: "manual", value: "glm-5.4", thinking: required(LOW_HIGH_MAX, dashScope) },
+    { label: "Qwen4 Max", value: "qwen4-max", thinking: optional(["low", "high", "xhigh"], qwenPlatformRegions) },
+    { label: "Qwen3.8 Max", value: "qwen3.8-max", thinking: optional(["low", "medium", "xhigh"], qwenPlatformRegions) },
+    { label: "Qwen3.8 Flash", value: "qwen3.8-flash", thinking: optional(["low", "medium", "xhigh"], qwenPlatformRegions) },
+    { selection: "manual", value: "qwen4-35b-a3b", thinking: optional(["low", "high", "xhigh"]) },
   ],
 } satisfies CatalogProvider;
 
@@ -475,7 +464,7 @@ const moonshot = {
   defaultUseRelay: false,
   endpoints: [
     { label: "Mainland (CN)", url: "https://api.moonshot.cn/v1/chat/completions" },
-    { label: "International", url: MOONSHOT_INTL[0] },
+    { label: "International", url: MOONSHOT_INTL[0], docs: "https://platform.kimi.ai/docs/models", apiKeyUrl: "https://platform.kimi.ai/console/api-keys" },
   ],
   // 模型清单与思考控制（platform.kimi.com/docs/guide/use-reasoning-effort.md）：
   //   K2 系列已退役清出清单；收录 K3 与接班档 K3.1 Pro，以及 2026-11-16 模型页复核到的
@@ -530,14 +519,14 @@ const mimo = {
   defaultModel: "mimo-v2.6-flash",
   defaultTemperature: 0.7,
   docs: "https://mimo.mi.com/docs/api/chat/openai-api",
-  apiKeyUrl: "https://platform.xiaomimimo.com/console/api-keys",
+  apiKeyUrl: "https://mimo.mi.com/platform/console/api-keys",
   defaultUseRelay: false,
   // 支持按量付费 (api.xiaomimimo.com, sk-*) 与通用 Token Plan 订阅 (token-plan-*, tp-*) 两类端点。
   endpoints: [
     { label: "Pay-as-you-go", url: "https://api.xiaomimimo.com/v1/chat/completions" },
-    { label: "Token Plan (CN)", url: "https://token-plan-cn.xiaomimimo.com/v1/chat/completions" },
-    { label: "Token Plan (Singapore)", url: "https://token-plan-sgp.xiaomimimo.com/v1/chat/completions" },
-    { label: "Token Plan (Europe)", url: "https://token-plan-ams.xiaomimimo.com/v1/chat/completions" },
+    { label: "Token Plan (CN)", url: "https://token-plan-cn.xiaomimimo.com/v1/chat/completions", docs: "https://mimo.mi.com/docs/en-US/tokenplan/Token%20Plan/quick-access", apiKeyUrl: "https://mimo.mi.com/platform/console/plan-manage" },
+    { label: "Token Plan (Singapore)", url: "https://token-plan-sgp.xiaomimimo.com/v1/chat/completions", docs: "https://mimo.mi.com/docs/en-US/tokenplan/Token%20Plan/quick-access", apiKeyUrl: "https://mimo.mi.com/platform/console/plan-manage" },
+    { label: "Token Plan (Europe)", url: "https://token-plan-ams.xiaomimimo.com/v1/chat/completions", docs: "https://mimo.mi.com/docs/en-US/tokenplan/Token%20Plan/quick-access", apiKeyUrl: "https://mimo.mi.com/platform/console/plan-manage" },
   ],
   // 思考控制：服务端默认开启思考，关闭显式发 thinking:{type:"disabled"}。
   // （Chat API 无 effort 档位，界面呈现二元 Off/On；思考态下锁定推荐参数）。
@@ -569,7 +558,7 @@ const zhipu = {
   defaultUseRelay: false,
   endpoints: [
     { label: "Mainland (CN)", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions" },
-    { label: "International (Z.ai)", url: ZAI[0] },
+    { label: "International (Z.ai)", url: ZAI[0], docs: "https://docs.z.ai/api-reference/llm/chat-completion", apiKeyUrl: "https://z.ai/manage-apikey/apikey-list" },
   ],
   // 思考控制（2026-12-10 复核 docs.bigmodel.cn/cn/guide/models/glm-5.4）：GLM-5.4 与 5.3 同形态，
   // 仅接受 thinking:{type:"enabled"}，用 reasoning_effort 调档；官方枚举仅 low/high/max，
@@ -602,12 +591,12 @@ const minimax = {
   endpoint: "https://api.minimax.cn/v1/chat/completions",
   defaultModel: "MiniMax-M3.1-Flash",
   defaultTemperature: 0.7,
-  docs: "https://platform.minimax.io/docs/api-reference/text-chat-openai",
-  apiKeyUrl: "https://platform.minimax.io/console/access",
+  docs: "https://platform.minimax.cn/docs/api-reference/text-chat-openai",
+  apiKeyUrl: "https://platform.minimax.cn/console/keys",
   defaultUseRelay: false,
   endpoints: [
     { label: "Mainland (CN)", url: "https://api.minimax.cn/v1/chat/completions" },
-    { label: "International", url: MINIMAX_INTL[0] },
+    { label: "International", url: MINIMAX_INTL[0], docs: "https://platform.minimax.io/docs/api-reference/text-chat-openai", apiKeyUrl: "https://platform.minimax.io/console/keys" },
   ],
   // Old clients may still send the legacy host to the Worker. It is no longer a preset.
   relayAdditionalEndpoints: ["https://api.minimaxi.com/v1/chat/completions"],
@@ -761,12 +750,17 @@ const yandex = {
   kind: "custom",
   category: "llm",
   label: "YandexGPT (AI Studio)",
-  // Yandex AI Studio OpenAI 兼容接口（llm.api.cloud.yandex.net/v1）不返回 CORS 头，
+  // Yandex AI Studio OpenAI 兼容接口（ai.api.cloud.yandex.net/v1）不返回 CORS 头，
   // 浏览器直连会失败，故 useRelay 默认开启（用户亦可自选直连或配置自有代理）。
   // 模型 ID 格式为租户专属 URI：gpt://<folder_id>/<model>/latest，故需独立配置 folderId。
-  docs: "https://aistudio.yandex.ru/en/docs/ai-studio/concepts/api",
+  docs: "https://aistudio.yandex.ru/en/docs/ai-studio/operations/generation/completions-basic",
   apiKeyUrl: "https://aistudio.yandex.ru/platform/folders/",
-  endpoints: [{ label: "Yandex Cloud", url: "https://llm.api.cloud.yandex.net/v1/chat/completions" }],
+  // Current Chat API per official FAQ; legacy host still challenges for auth.
+  // Do not switch to the separate subscription endpoint (different billing).
+  endpoints: [
+    { label: "Yandex AI Studio", url: "https://ai.api.cloud.yandex.net/v1/chat/completions" },
+    { label: "Yandex Cloud (Legacy)", url: "https://llm.api.cloud.yandex.net/v1/chat/completions" },
+  ],
   defaults: { url: "", apiKey: "", folderId: "", model: "yandexgpt-5.1", temperature: 0.7, batchSize: 20, contextBatchSize: 3, contextWindow: 50, useRelay: true },
   // 模型依据官方「Common instance models」列表。已停服/过期的旧型号（yandexgpt-5-lite、deepseek-v4-flash、gpt-oss 等）不收录。
   // 目前保持不打标 thinking：services/llm.ts 暂无 yandex 的 thinking builder，且官方清单未提供逐模型的推理档位字段。
@@ -807,9 +801,9 @@ const openrouter = {
     { label: "DeepSeek V4.1 Flash 1214", value: "deepseek/deepseek-v4.1-flash-1214", thinking: optional(LOW_HIGH_MAX) },
     { label: "DeepSeek V4.1 Flash", value: "deepseek/deepseek-v4.1-flash", thinking: optional(LOW_HIGH_MAX) },
     // OpenRouter: tencent/hy3 has no routed endpoints (2026-12-19); saved model IDs are not rewritten.
-    { label: "Claude Sonnet 5", value: "anthropic/claude-sonnet-5", thinking: optional(WITH_MAX) },
-    { label: "Claude Sonnet 5.5", value: "anthropic/claude-sonnet-5.5", thinking: required(WITH_MAX) },
-    { label: "Claude Opus 5.5", value: "anthropic/claude-opus-5.5", thinking: required(WITH_MAX) },
+    // 5.6 is available via healthy Chat routes, at the same base prices as 5.5.
+    { label: "Claude Sonnet 5.6", value: "anthropic/claude-sonnet-5.6", thinking: required(WITH_MAX) },
+    { label: "Claude Opus 5.6", value: "anthropic/claude-opus-5.6", thinking: required(WITH_MAX) },
     { label: "Gemini 3.8 Flash", value: "google/gemini-3.8-flash", thinking: required(STANDARD) },
     { label: "Gemini 4 Carbon", value: "google/gemini-4-carbon", thinking: required(STANDARD) },
     // 2026-11-30 openrouter.ai/api/v1/models：mandatory=true，支持 low/medium/high/xhigh。
@@ -826,109 +820,53 @@ const openrouter = {
     { label: "MiniMax M4", value: "minimax/minimax-m4", thinking: required(WITH_MAX) },
     // GLM-5.4（12-02 上线）mandatory=true、[max,high,low]，与 5.3 同表。
     { label: "GLM-5.4", value: "z-ai/glm-5.4", thinking: required(LOW_HIGH_MAX) },
+    { selection: "manual", value: "anthropic/claude-sonnet-5", thinking: optional(WITH_MAX) },
+    { selection: "manual", value: "anthropic/claude-sonnet-5.5", thinking: required(WITH_MAX) },
+    { selection: "manual", value: "anthropic/claude-opus-5.5", thinking: required(WITH_MAX) },
     { selection: "blocked", value: "minimax/minimax-m3" },
   ],
 } satisfies CatalogProvider;
 
 // #endregion
 
-// #region OpenCode Console / Go
+// #region Alibaba Bailian
 
-const consoleChat = ["https://opencode.ai/inference/openai/v1/chat/completions", "https://opencode.ai/zen/v1/chat/completions"] as const;
-const goChat = ["https://opencode.ai/inference/go/openai/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"] as const;
-function openCodeEffort(variants: readonly string[]) {
-  return (levels: Levels, fixedTemperature = false) =>
-    auto(levels, { variants, fixedTemperature });
-}
-const consoleEffort = openCodeEffort(consoleChat);
-const goEffort = openCodeEffort(goChat);
-const goHy4 = optional(["high"], { variants: goChat });
+const QWEN_HK = "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
+const beijingSingapore = { variants: [QWEN_SG], workspaceRegions: ["cn-beijing", "ap-southeast-1"] };
+const dashScope = {
+  variants: [QWEN_SG, QWEN_US, QWEN_HK],
+  workspaceRegions: [...beijingSingapore.workspaceRegions, "us-east-1", "cn-hongkong", "eu-central-1", "ap-northeast-1"],
+};
+const qwen4 = optional(["low", "high", "xhigh"], dashScope);
+const qwen38 = optional(["low", "medium", "xhigh"], dashScope);
 
-const opencodeZen = {
+const bailian = {
   kind: "openai-compat",
-  thinkingProtocol: "effort",
+  thinkingProtocol: "qwen",
   category: "aggregator",
-  label: "OpenCode Console",
-  endpoint: consoleChat[0],
-  relayAdditionalEndpoints: consoleChat.slice(1),
-  // 保留旧 provider key 和 Zen 地址，兼容已发布客户端与明确保存的旧端点。
-  // 计费为 Console 账户充值余额（按量计费），与按月订阅的 Go 分为独立 provider。
-  // 必须填 API Key：上游外部客户端匿名请求已被拦截（免费档回 403 FreeTierError，需在官方客户端内使用）。
-  // 默认选用 deepseek-v4.1-flash（付费档输入价最低 $0.14/1M，开箱可用）。
-  defaultModel: "deepseek-v4.1-flash",
+  label: "Alibaba Bailian",
+  endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+  defaultModel: "qwen3.8-flash",
   defaultTemperature: 0.7,
-  docs: "https://opencode.ai/docs/console/models/",
-  apiKeyUrl: "https://opencode.ai/console/account",
-  // 上游不发 CORS 头且 OPTIONS 预检返回 404，浏览器直连不可用，默认开启 relay。
-  defaultUseRelay: true,
-  // Free-tier chat models are OpenCode-client only, even with a Console API key.
-  // https://opencode.ai/docs/console/harnesses
-  models: [
-    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-v4.1-flash", thinking: consoleEffort(LOW_HIGH_MAX) },
-    { label: "GLM 5.3 Flash", value: "glm-5.3-flash", thinking: consoleEffort(LOW_HIGH_MAX) },
-    { label: "MiniMax M3", value: "minimax-m3" },
-    { label: "GLM 5.3", value: "glm-5.3", thinking: consoleEffort(LOW_HIGH_MAX) },
-    { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: consoleEffort(["high", "max"]) },
-    { label: "Kimi K3", value: "kimi-k3", thinking: consoleEffort(LOW_HIGH_MAX, true) },
-    // 2026-12-10 复核官方协议表（opencode.ai/docs/console/models）：kimi-k3.1-pro、
-    // qwen3.8-max 均映射 openai/v1/chat/completions，收；gemini-4-argon 走
-    // generate-content/interactions，不属本通路，不收。
-    { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: consoleEffort(LOW_HIGH_MAX, true) },
-    { label: "Qwen3.8 Max", value: "qwen3.8-max", thinking: consoleEffort(["low", "medium", "xhigh"]) },
-    { selection: "blocked", value: "qwen3.8-flash" },
-    { selection: "blocked", value: "qwen3.6-plus" },
+  docs: "https://help.aliyun.com/model-studio/qwen-api-via-openai-chat-completions",
+  apiKeyUrl: "https://bailian.console.aliyun.com/?tab=model#/api-key",
+  defaultUseRelay: false,
+  endpoints: [
+    { label: "Mainland (CN)", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions" },
+    { label: "International", url: QWEN_SG },
+    { label: "US", url: QWEN_US },
+    { label: "Hong Kong", url: QWEN_HK },
   ],
-} satisfies CatalogProvider;
-
-const opencodeGo = {
-  kind: "openai-compat",
-  thinkingProtocol: "effort",
-  category: "aggregator",
-  label: "OpenCode Go",
-  endpoint: goChat[0],
-  relayAdditionalEndpoints: goChat.slice(1),
-  // 计费为 OpenCode Go 按月订阅额度（Go / Go Plus / Go Teams），账号体系与 Console 相同但配额与 SKU 独立。
-  // 独立条目理由：不同的可用模型集合、不同默认模型、且需专属请求头（User-Agent 与 x-opencode-session）。
-  // 默认选用 mimo-v2.6-flash：输入、输出与提示缓存读取价格综合最低，限额档最高。
-  defaultModel: "mimo-v2.6-flash",
-  defaultTemperature: 0.7,
-  docs: "https://opencode.ai/docs/console/go/",
-  apiKeyUrl: "https://opencode.ai/console/account",
-  // 与 Console 同 host，无 CORS 支持，浏览器环境默认开启 relay。
-  defaultUseRelay: true,
-  // 官方要求识别客户端标识，避免通用 HTTP 库名称被拦截（已纳入 Worker FORWARDED_HEADERS 白名单）。
-  extraHeaders: { "User-Agent": "subtitle-translator" },
-  // 官方硬性要求的会话头，缺少会导致 400 MissingSessionID 并影响 prompt caching 优化。
-  sessionHeader: "x-opencode-session",
-  // 2026-11-16 官方目录复核（+2 条 chat 协议）：hy4-flash-free（免费档）与 hy4（2026-11-04
-  // 发布的 GA 款，官方协议表指向 openai/v1/chat/completions）；同批新增的 qwen4-max
-  // 【不收】—— 官方 go 协议表把它映射到 anthropic/v1/messages，我们的通路是 chat/completions。
-  // minimax-m3.1-flash（chat 协议、M3 的接班档）一并补入。
-  // 2026-11-23 复核：Console 退役表列「LongCat-2.0 | November 22, 2026」，
-  // Go 官方 /inference/go/v1/models 也已移除 longcat-2.0，撤下该档。
-  // 2026-12-01 复核：Go 的免 Key 目录已移除 hy4-flash-free，Console 目录仍列该 ID。
-  // 2026-12-10 复核 /inference/go/v1/models：hy3 已从目录移除；minimax-m3 的 catalog 协议
-  // 只剩 anthropic/messages（本通路是 chat/completions），两者撤下（M3.1 Flash 仍是 chat）。
-  // 同批补入 hy4-flash（0.07/0.281）、minimax-m4（0.8/3.1）、step-5（1/2.7）与 glm-5.4
-  //（1.4/4.4，与 glm-5.3 同价换代）。
   models: [
-    { label: "Muse Spark 1.3 Contributor", value: "muse-spark-1.3-contributor" },
-    { label: "MiMo V2.6 Flash", value: "mimo-v2.6-flash" },
-    { label: "Hy4 Flash", value: "hy4-flash", thinking: goHy4 },
-    { label: "Hy4", value: "hy4", thinking: goHy4 },
-    { label: "GLM 5.3 Flash", value: "glm-5.3-flash", thinking: goEffort(LOW_HIGH_MAX) },
-    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-v4.1-flash", thinking: goEffort(LOW_HIGH_MAX) },
-    { label: "MiniMax M3.1 Flash", value: "minimax-m3.1-flash", thinking: goEffort(WITH_MAX) },
-    { label: "MiniMax M4", value: "minimax-m4", thinking: goEffort(WITH_MAX, true) },
-    { label: "MiMo V2.6 Pro", value: "mimo-v2.6-pro" },
-    { label: "Step 5", value: "step-5", thinking: goEffort(WITH_MAX) },
-    { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: goEffort(["high", "max"]) },
-    { label: "GLM 5.4", value: "glm-5.4", thinking: goEffort(LOW_HIGH_MAX) },
-    { label: "Kimi K3", value: "kimi-k3", thinking: { ...fixed, variants: goChat, fixedTemperature: true } },
-    { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: goEffort(LOW_HIGH_MAX, true) },
-    { selection: "blocked", value: "qwen3.8-flash" },
-    { selection: "blocked", value: "qwen3.7-plus" },
-    { selection: "blocked", value: "qwen3.8-max" },
+    { label: "Qwen4 Max", value: "qwen4-max", thinking: qwen4 },
+    { label: "Qwen3.8 Max", value: "qwen3.8-max", thinking: qwen38 },
+    { label: "Qwen3.8 Flash", value: "qwen3.8-flash", thinking: qwen38 },
+    { selection: "manual", value: "qwen4-35b-a3b", thinking: qwen4 },
+    { selection: "manual", value: "qwen3.8-2.4t-a95b", thinking: required(["low", "medium", "xhigh"], beijingSingapore) },
+    { selection: "manual", value: "qwen3.8-27b", thinking: optional(["low", "medium", "xhigh"], beijingSingapore) },
+    { selection: "manual", value: "kimi-k3.1-pro", thinking: optional([...STANDARD, "max"], { ...dashScope, fixedTemperature: true }) },
+    { selection: "manual", value: "deepseek-v4.1-flash", thinking: optional(LOW_HIGH_MAX, dashScope) },
+    { selection: "manual", value: "glm-5.4", thinking: required(LOW_HIGH_MAX, dashScope) },
   ],
 } satisfies CatalogProvider;
 
@@ -1002,6 +940,138 @@ const tokenhub = {
 
 // #endregion
 
+// #region SiliconFlow
+
+const siliconflow = {
+  kind: "openai-compat",
+  thinkingProtocol: "effort",
+  category: "aggregator",
+  label: "SiliconFlow",
+  endpoint: "https://api.siliconflow.cn/v1/chat/completions",
+  defaultModel: "deepseek-ai/DeepSeek-V4-Flash",
+  defaultTemperature: 0.7,
+  docs: "https://docs.siliconflow.cn/docs/api/chat-completions-post",
+  apiKeyUrl: "https://cloud.siliconflow.cn/me/account/ak",
+  defaultUseRelay: false,
+  // 模型列表依据线上实拉目录。
+  // 已下架或仅在 Pro 专属通道提供的旧型号已清理。
+  models: [
+    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-ai/DeepSeek-V4.1-Flash" },
+    { label: "DeepSeek V4 Flash", value: "deepseek-ai/DeepSeek-V4-Flash", thinking: required(["high", "max"]) },
+    { label: "DeepSeek V4 Pro", value: "deepseek-ai/DeepSeek-V4-Pro" },
+    { label: "GLM-5.3", value: "zai-org/GLM-5.3" },
+    { label: "Qwen3.8 27B", value: "Qwen/Qwen3.8-27B" },
+  ],
+} satisfies CatalogProvider;
+
+// #endregion
+
+// #region OpenCode Console / Go
+
+const consoleChat = ["https://opencode.ai/inference/openai/v1/chat/completions", "https://opencode.ai/zen/v1/chat/completions"] as const;
+const goChat = ["https://opencode.ai/inference/go/openai/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"] as const;
+function openCodeEffort(variants: readonly string[]) {
+  return (levels: Levels, fixedTemperature = false) =>
+    auto(levels, { variants, fixedTemperature });
+}
+const consoleEffort = openCodeEffort(consoleChat);
+const goEffort = openCodeEffort(goChat);
+const goHy4 = optional(["high"], { variants: goChat });
+
+const opencodeZen = {
+  kind: "openai-compat",
+  thinkingProtocol: "effort",
+  category: "aggregator",
+  label: "OpenCode Console",
+  endpoint: consoleChat[0],
+  relayAdditionalEndpoints: consoleChat.slice(1),
+  // 保留旧 provider key 和 Zen 地址，兼容已发布客户端与明确保存的旧端点。
+  // 计费为 Console 账户充值余额（按量计费），与按月订阅的 Go 分为独立 provider。
+  // 必须填 API Key：上游外部客户端匿名请求已被拦截（免费档回 403 FreeTierError，需在官方客户端内使用）。
+  // 默认选用 deepseek-v4.1-flash（2026-12-24 $0.12/$0.48 每百万 token，仍为低成本纯文本档）。
+  defaultModel: "deepseek-v4.1-flash",
+  defaultTemperature: 0.7,
+  docs: "https://opencode.ai/docs/console/models/",
+  apiKeyUrl: "https://opencode.ai/console/account",
+  // 上游不发 CORS 头且 OPTIONS 预检返回 404，浏览器直连不可用，默认开启 relay。
+  defaultUseRelay: true,
+  // Free-tier chat models are OpenCode-client only, even with a Console API key.
+  // https://opencode.ai/docs/console/harnesses
+  models: [
+    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-v4.1-flash", thinking: consoleEffort(LOW_HIGH_MAX) },
+    { label: "GLM 5.3 Flash", value: "glm-5.3-flash", thinking: consoleEffort(LOW_HIGH_MAX) },
+    // Current Chat catalog: M3.1 Flash $0.15/$0.60, half the price of M3.
+    { label: "MiniMax M3.1 Flash", value: "minimax-m3.1-flash", thinking: consoleEffort(WITH_MAX) },
+    { label: "Hy4", value: "hy4", thinking: optional(["high"], { variants: consoleChat }) },
+    { label: "GLM 5.3", value: "glm-5.3", thinking: consoleEffort(LOW_HIGH_MAX) },
+    { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: consoleEffort(["high", "max"]) },
+    { label: "Kimi K3", value: "kimi-k3", thinking: consoleEffort(LOW_HIGH_MAX, true) },
+    // 2026-12-10 复核官方协议表（opencode.ai/docs/console/models）：kimi-k3.1-pro、
+    // qwen3.8-max 均映射 openai/v1/chat/completions，收；gemini-4-argon 走
+    // generate-content/interactions，不属本通路，不收。
+    { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: consoleEffort(LOW_HIGH_MAX, true) },
+    { label: "Qwen3.8 Max", value: "qwen3.8-max", thinking: consoleEffort(["low", "medium", "xhigh"]) },
+    { selection: "blocked", value: "qwen3.8-flash" },
+    { selection: "blocked", value: "qwen3.6-plus" },
+  ],
+} satisfies CatalogProvider;
+
+const opencodeGo = {
+  kind: "openai-compat",
+  thinkingProtocol: "effort",
+  category: "aggregator",
+  label: "OpenCode Go",
+  endpoint: goChat[0],
+  relayAdditionalEndpoints: goChat.slice(1),
+  // 计费为 OpenCode Go 按月订阅额度（Go / Go Plus / Go Teams），账号体系与 Console 相同但配额与 SKU 独立。
+  // 独立条目理由：不同的可用模型集合、不同默认模型、且需专属请求头（User-Agent 与 x-opencode-session）。
+  // 默认选用 mimo-v2.6-flash：输入、输出与提示缓存读取价格综合最低，限额档最高。
+  defaultModel: "mimo-v2.6-flash",
+  defaultTemperature: 0.7,
+  docs: "https://opencode.ai/docs/console/go/",
+  apiKeyUrl: "https://opencode.ai/console/account",
+  // 与 Console 同 host，无 CORS 支持，浏览器环境默认开启 relay。
+  defaultUseRelay: true,
+  // 官方要求识别客户端标识，避免通用 HTTP 库名称被拦截（已纳入 Worker FORWARDED_HEADERS 白名单）。
+  extraHeaders: { "User-Agent": "subtitle-translator" },
+  // 官方硬性要求的会话头，缺少会导致 400 MissingSessionID 并影响 prompt caching 优化。
+  sessionHeader: "x-opencode-session",
+  // 2026-11-16 官方目录复核（+2 条 chat 协议）：hy4-flash-free（免费档）与 hy4（2026-11-04
+  // 发布的 GA 款，官方协议表指向 openai/v1/chat/completions）；同批新增的 qwen4-max
+  // 【不收】—— 官方 go 协议表把它映射到 anthropic/v1/messages，我们的通路是 chat/completions。
+  // minimax-m3.1-flash（chat 协议、M3 的接班档）一并补入。
+  // 2026-11-23 复核：Console 退役表列「LongCat-2.0 | November 22, 2026」，
+  // Go 官方 /inference/go/v1/models 也已移除 longcat-2.0，撤下该档。
+  // 2026-12-01 复核：Go 的免 Key 目录已移除 hy4-flash-free，Console 目录仍列该 ID。
+  // 2026-12-10 复核 /inference/go/v1/models：hy3 已从目录移除；minimax-m3 的 catalog 协议
+  // 只剩 anthropic/messages（本通路是 chat/completions），两者撤下（M3.1 Flash 仍是 chat）。
+  // 同批补入 hy4-flash（0.07/0.281）、minimax-m4（0.8/3.1）、step-5（1/2.7）与 glm-5.4
+  //（1.4/4.4，与 glm-5.3 同价换代）。
+  models: [
+    // Contributor ID is absent from both current and legacy Go catalogs and the
+    // current plan table. Do not recommend it to new users; manual entry remains.
+    { label: "Kimi K3.2 Flash", value: "kimi-k3.2-flash", thinking: goEffort(LOW_HIGH_MAX, true) },
+    { label: "MiMo V2.6 Flash", value: "mimo-v2.6-flash" },
+    { label: "Hy4 Flash", value: "hy4-flash", thinking: goHy4 },
+    { label: "Hy4", value: "hy4", thinking: goHy4 },
+    { label: "GLM 5.3 Flash", value: "glm-5.3-flash", thinking: goEffort(LOW_HIGH_MAX) },
+    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-v4.1-flash", thinking: goEffort(LOW_HIGH_MAX) },
+    { label: "MiniMax M3.1 Flash", value: "minimax-m3.1-flash", thinking: goEffort(WITH_MAX) },
+    { label: "MiniMax M4", value: "minimax-m4", thinking: goEffort(WITH_MAX, true) },
+    { label: "MiMo V2.6 Pro", value: "mimo-v2.6-pro" },
+    { label: "Step 5", value: "step-5", thinking: goEffort(WITH_MAX) },
+    { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro", thinking: goEffort(["high", "max"]) },
+    { label: "GLM 5.4", value: "glm-5.4", thinking: goEffort(LOW_HIGH_MAX) },
+    { label: "Kimi K3", value: "kimi-k3", thinking: { ...fixed, variants: goChat, fixedTemperature: true } },
+    { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: goEffort(LOW_HIGH_MAX, true) },
+    { selection: "blocked", value: "qwen3.8-flash" },
+    { selection: "blocked", value: "qwen3.7-plus" },
+    { selection: "blocked", value: "qwen3.8-max" },
+  ],
+} satisfies CatalogProvider;
+
+// #endregion
+
 // #region Groq
 
 const groq = {
@@ -1047,32 +1117,6 @@ const cerebras = {
   models: [
     { label: "GPT-OSS 120B", value: "gpt-oss-120b", thinking: required(STANDARD) },
     { label: "Qwen 3.8 27B", value: "qwen-3.8-27b", thinking: optional(STANDARD) },
-  ],
-} satisfies CatalogProvider;
-
-// #endregion
-
-// #region SiliconFlow
-
-const siliconflow = {
-  kind: "openai-compat",
-  thinkingProtocol: "effort",
-  category: "aggregator",
-  label: "SiliconFlow",
-  endpoint: "https://api.siliconflow.cn/v1/chat/completions",
-  defaultModel: "deepseek-ai/DeepSeek-V4-Flash",
-  defaultTemperature: 0.7,
-  docs: "https://docs.siliconflow.cn/docs/api/chat-completions-post",
-  apiKeyUrl: "https://cloud.siliconflow.cn/me/account/ak",
-  defaultUseRelay: false,
-  // 模型列表依据线上实拉目录。
-  // 已下架或仅在 Pro 专属通道提供的旧型号已清理。
-  models: [
-    { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-ai/DeepSeek-V4.1-Flash" },
-    { label: "DeepSeek V4 Flash", value: "deepseek-ai/DeepSeek-V4-Flash", thinking: required(["high", "max"]) },
-    { label: "DeepSeek V4 Pro", value: "deepseek-ai/DeepSeek-V4-Pro" },
-    { label: "GLM-5.3", value: "zai-org/GLM-5.3" },
-    { label: "Qwen3.8 27B", value: "Qwen/Qwen3.8-27B" },
   ],
 } satisfies CatalogProvider;
 
@@ -1198,13 +1242,14 @@ const volcengine = {
     { label: "Doubao Seed 2.1 Lite", value: "doubao-seed-2.1-lite" },
     { label: "Doubao Seed 2.0 Mini", value: "doubao-seed-2.0-mini" },
     { label: "GLM-5.4", value: "glm-5.4" },
-    { label: "GLM-5.3 (glm-latest)", value: "glm-5.3" },
+    // GLM-5.3 stops service on 2027-01-05; plan recommends GLM-5.4.
     { label: "GLM-5.3 Flash", value: "glm-5.3-flash" },
     { label: "DeepSeek V4.1 Flash 1214", value: "deepseek-v4.1-flash-1214" },
     { label: "DeepSeek V4.1 Flash", value: "deepseek-v4.1-flash" },
-    { label: "DeepSeek V4 Flash", value: "deepseek-v4-flash" },
+    // V4 Flash is marked pending retirement; plan recommends V4.1 Flash.
     { label: "DeepSeek V4 Pro", value: "deepseek-v4-pro" },
     { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro" },
+    { label: "Kimi K3.2 Flash", value: "kimi-k3.2-flash" },
   ],
 } satisfies CatalogProvider;
 
@@ -1255,7 +1300,7 @@ export const catalog = {
   openai,
   claude,
   gemini,
-  qwen,
+  qwenPlatform,
   moonshot,
   doubao,
   mimo,
@@ -1267,13 +1312,15 @@ export const catalog = {
   grok,
   cohere,
   yandex,
+  // General aggregators, subscription gateways, specialist hosting, custom.
   openrouter,
+  bailian,
+  tokenhub,
+  siliconflow,
   opencodeZen,
   opencodeGo,
-  tokenhub,
   groq,
   cerebras,
-  siliconflow,
   nvidia,
   azureopenai,
   llm,

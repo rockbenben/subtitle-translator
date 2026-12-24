@@ -214,7 +214,7 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
   );
   const docs = docCandidates.length ? docCandidates
     : showProviderResources && currentService?.docs ? [{ url: currentService.docs, name: "" }] : [];
-  const apiKeyUrl = showProviderResources ? currentService?.apiKeyUrl : undefined;
+  const apiKeyUrl = showProviderResources ? activeEndpoint?.apiKeyUrl ?? currentService?.apiKeyUrl : undefined;
   const relayWouldRoute = relayWouldServe(service, { url: config?.url as string | undefined, relayBase });
   const relayExtra = relayWouldRoute ? t("useRelayTooltip") : isPrivateRelayTarget(service, config?.url as string | undefined) ? t("useRelayLocalOnly") : t("useRelayCustomUrl");
   const relayBaseInvalid = relayBase.trim() !== "" && !isValidRelayBase(relayBase);

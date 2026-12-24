@@ -448,7 +448,7 @@ function matchesOfficialEndpoint(service: string, url: string | undefined, contr
   // A documented direct URL need not be a quick pick or a public relay route.
   const target = canonicalEndpoint(wireUrlNormalizer(service)(url.trim()));
   if (control.variants?.includes(target)) return true;
-  if (service !== "qwen" || !control.workspaceRegions) return false;
+  if (service !== "bailian" || !control.workspaceRegions) return false;
   // Only workspace hosts qualify. In particular, token-plan.cn-beijing is a different API.
   const region = /^https:\/\/ws-[a-z0-9]+\.([a-z0-9-]+)\.maas\.aliyuncs\.com\/compatible-mode\/v1\/chat\/completions$/.exec(target)?.[1];
   return !!region && control.workspaceRegions.includes(region);
@@ -505,7 +505,7 @@ export function getThinkingControl(service: string, config: TranslationConfig | 
  * literal `as const` inference so TS sees endpoints as an optional BaseProvider
  * field on every entry.
  */
-export const getProviderEndpoints = (service: string): Array<{ label: string; url: string; docs?: string }> | undefined => {
+export const getProviderEndpoints = (service: string): Array<{ label: string; url: string; docs?: string; apiKeyUrl?: string }> | undefined => {
   return (PROVIDERS[service as ProviderKey] as ProviderSpec | undefined)?.endpoints;
 };
 
@@ -580,7 +580,7 @@ export const classifyEndpointUrl = (service: string, url: string | undefined): E
   const defaultEndpoint = URL_IS_PRIMARY_CRED.has(service) ? undefined : spec?.kind === "openai-compat" ? spec.endpoint : getDefaultConfig(service)?.url?.trim() || spec?.endpoints?.[0]?.url;
   // ⚠ 按【引擎将要打的地址】比，不是裸字符串比 —— 两层规范化都要过：
   //  1. 补全 (completeXUrl):引擎在 resolveWireEndpoint 里先补全再比
-  //     allowlist，所以 bare host(https://llm.api.cloud.yandex.net) 在引擎眼里
+  //     allowlist，所以 bare host(https://ai.api.cloud.yandex.net) 在引擎眼里
   //     【就是】官方端点、照常走中转;这里若按原文判成 custom，文案会宣称
   //     "该地址不会发往公共中转、请求直连",与线上行为正好相反。
   //     选择器 = wireUrlNormalizer(上方),按 service 与引擎逐一对齐 ——
