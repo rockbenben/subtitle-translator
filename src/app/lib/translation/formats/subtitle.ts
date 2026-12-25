@@ -541,6 +541,41 @@ const convertTimeToAss = (time: string): string => {
 const STYLE_TRANSLATION = "Default" as const;
 const STYLE_ORIGINAL = "Secondary" as const;
 
+// SRT/VTT 的字体颜色名(取字幕里实际会出现的几个,值同 CSS)。
+const FONT_COLOR_NAMES: Record<string, string> = {
+  white: "ffffff",
+  black: "000000",
+  red: "ff0000",
+  green: "008000",
+  lime: "00ff00",
+  blue: "0000ff",
+  yellow: "ffff00",
+  cyan: "00ffff",
+  aqua: "00ffff",
+  magenta: "ff00ff",
+  fuchsia: "ff00ff",
+  orange: "ffa500",
+  gray: "808080",
+  grey: "808080",
+};
+const INLINE_STYLE_TAG = /<(\/?)([ibus])>/gi;
+const INLINE_FONT_TAG = /<(\/?)font\b([^>]*)>/gi;
+
+/**
+ * SRT/VTT 的内联样式标签 → ASS 覆盖标签。libass 不认识 <i>/<font color>,
+ * 会把它们当正文画到画面上。颜色认不出时只去掉标签。
+ */
+const inlineStylesToAss = (text: string): string =>
+  text
+    .replace(INLINE_STYLE_TAG, (_, close: string, tag: string) => `{\\${tag.toLowerCase()}${close ? 0 : 1}}`)
+    .replace(INLINE_FONT_TAG, (_, close: string, attrs: string) => {
+      if (close) return "{\\c}";
+      const color = attrs.match(/\bcolor\s*=\s*["']?#?(\w+)/i)?.[1].toLowerCase() ?? "";
+      const rgb = Object.hasOwn(FONT_COLOR_NAMES, color) ? FONT_COLOR_NAMES[color] : color;
+      const [, r, g, b] = rgb.match(/^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/) ?? [];
+      return r ? `{\\c&H${b}${g}${r}&}` : "";
+    });
+
 /**
  * 构建 ASS 双语字幕的 [Events] body(Dialogue 行列表,不含 assHeader)。
  * 用于 SRT/VTT 源 + 双语 + format=ass 场景。
@@ -618,6 +653,9 @@ export const buildAssBilingualBody = (
         translation = edit.replace(/\n/g, "\\N");
         originalOnly = !translation.trim();
       }
+      // 先转标签再包折:覆盖标签按零宽计,字面 <i> 会被算进行宽。
+      translation = inlineStylesToAss(translation);
+      original = inlineStylesToAss(original);
       // 宽度自适应换行在最终成文上做:译文/原文按各自字号(29 vs 38 字容量)独立包折。
       const transText = wrapText ? wrapText(translation, "translation") : translation;
       const origText = wrapText ? wrapText(original, "original") : original;
