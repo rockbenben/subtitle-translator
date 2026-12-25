@@ -558,23 +558,50 @@ const FONT_COLOR_NAMES: Record<string, string> = {
   gray: "808080",
   grey: "808080",
 };
-const INLINE_STYLE_TAG = /<(\/?)([ibus])>/gi;
-const INLINE_FONT_TAG = /<(\/?)font\b([^>]*)>/gi;
+// 匹配 SRT/VTT 内联样式标签:<i>/<b>/<u>/<s> 与带 VTT 类名的 <i.whisper>,不碰 <ibus> 或 `I <3 you`。
+const INLINE_STYLE_TAG = /<(?:([ibus])(?:\.[^\s>]+)?|\/([ibus]))>/gi;
+const INLINE_FONT_TAG = /<(\/?)font(?=\s|>)([^>]*)>/gi;
+const FONT_COLOR_ATTR = /(?:^|\s)color\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+const parseFontAssColor = (attrs: string): string | null => {
+  const match = FONT_COLOR_ATTR.exec(attrs);
+  const token = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim().replace(/^#/, "").toLowerCase();
+  if (!token) return null;
+  let rgb = Object.hasOwn(FONT_COLOR_NAMES, token) ? FONT_COLOR_NAMES[token] : token;
+  if (/^[\da-f]{3}$/.test(rgb)) rgb = `${rgb[0]}${rgb[0]}${rgb[1]}${rgb[1]}${rgb[2]}${rgb[2]}`;
+  const [, r, g, b] = rgb.match(/^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/) ?? [];
+  return r ? `&H${b}${g}${r}&` : null;
+};
 
 /**
  * SRT/VTT 的内联样式标签 → ASS 覆盖标签。libass 不认识 <i>/<font color>,
- * 会把它们当正文画到画面上。颜色认不出时只去掉标签。
+ * 会把它们当正文画到画面上。颜色栈同时避免无色 <font> 留下悬空 {\c} 与嵌套误清外层颜色。
  */
-const inlineStylesToAss = (text: string): string =>
-  text
-    .replace(INLINE_STYLE_TAG, (_, close: string, tag: string) => `{\\${tag.toLowerCase()}${close ? 0 : 1}}`)
+const inlineStylesToAss = (text: string): string => {
+  if (!text.includes("<")) return text;
+  const colorStack: (string | null)[] = [];
+  const activeColor = (): string | null => {
+    for (let i = colorStack.length - 1; i >= 0; i--) {
+      if (colorStack[i] !== null) return colorStack[i];
+    }
+    return null;
+  };
+  return text
+    .replace(INLINE_STYLE_TAG, (_, open: string | undefined, close: string | undefined) =>
+      open ? `{\\${open.toLowerCase()}1}` : `{\\${close!.toLowerCase()}0}`,
+    )
     .replace(INLINE_FONT_TAG, (_, close: string, attrs: string) => {
-      if (close) return "{\\c}";
-      const color = attrs.match(/\bcolor\s*=\s*["']?#?(\w+)/i)?.[1].toLowerCase() ?? "";
-      const rgb = Object.hasOwn(FONT_COLOR_NAMES, color) ? FONT_COLOR_NAMES[color] : color;
-      const [, r, g, b] = rgb.match(/^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/) ?? [];
-      return r ? `{\\c&H${b}${g}${r}&}` : "";
+      if (close) {
+        if (colorStack.length === 0) return "";
+        if (colorStack.pop() === null) return "";
+        const prev = activeColor();
+        return prev ? `{\\c${prev}}` : "{\\c}";
+      }
+      const color = parseFontAssColor(attrs);
+      colorStack.push(color);
+      return color ? `{\\c${color}}` : "";
     });
+};
 
 /**
  * 构建 ASS 双语字幕的 [Events] body(Dialogue 行列表,不含 assHeader)。

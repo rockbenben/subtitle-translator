@@ -33,19 +33,30 @@ it("turns SRT italic, bold and colour tags into ASS overrides", () => {
   ]);
 });
 
-it("turns VTT italic tags into ASS overrides", () => {
-  const source = "WEBVTT\n\n00:01.000 --> 00:03.000\n<i>Hello</i>\n";
+it("turns VTT bare and classed italic tags into ASS overrides", () => {
+  const source = "WEBVTT\n\n00:01.000 --> 00:03.000\n<i.whisper>Hello</i>\n";
   expect(bilingualAss(source, ["<i>Hola</i>"])).toEqual(["{\\i1}Hola{\\i0}", "{\\i1}Hello{\\i0}"]);
 });
 
-it("reads colour names and drops font tags without a known colour", () => {
-  const source = "1\n00:00:01,000 --> 00:00:03,000\n<font color=yellow>One</font> <font face=\"Arial\">two</font>\n";
-  expect(bilingualAss(source, ["Uno dos"])[1]).toBe("{\\c&H00ffff&}One{\\c} two{\\c}");
+it("reads colour names, short hex and nested font tags without stray resets", () => {
+  const source = [
+    "1",
+    "00:00:01,000 --> 00:00:03,000",
+    '<font color=yellow>One</font> <font face="Arial">two</font> <font color="#f0a">three</font> <font color=" #ffcc00 ">four</font>',
+    "",
+    "2",
+    "00:00:04,000 --> 00:00:06,000",
+    '<font color="yellow">A <font face="Arial">B</font> <font color="#f00">C</font> D</font>',
+    "",
+  ].join("\n");
+  const texts = bilingualAss(source, ["Uno", "Dos"]);
+  expect(texts[1]).toBe("{\\c&H00ffff&}One{\\c} two {\\c&Haa00ff&}three{\\c} {\\c&H00ccff&}four{\\c}");
+  expect(texts[3]).toBe("{\\c&H00ffff&}A B {\\c&H0000ff&}C{\\c&H00ffff&} D{\\c}");
 });
 
-it("leaves other angle brackets alone", () => {
-  const source = "1\n00:00:01,000 --> 00:00:03,000\nI <3 you <ibus>\n";
-  expect(bilingualAss(source, ["Te <3"])).toEqual(["Te <3", "I <3 you <ibus>"]);
+it("leaves other angle brackets and invalid colour attrs alone", () => {
+  const source = '1\n00:00:01,000 --> 00:00:03,000\nI <3 you <ibus> <font-size> <font data-color="red">ok</font> <font color="red-ish">no</font>\n';
+  expect(bilingualAss(source, ["Te <3"])).toEqual(["Te <3", "I <3 you <ibus> <font-size> ok no"]);
 });
 
 it("does not count the tags as text when it wraps a line", () => {
