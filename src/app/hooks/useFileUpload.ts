@@ -1,15 +1,15 @@
 "use client";
-import { useMemo, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { App } from "antd";
 import { useTranslations } from "next-intl";
-import { normalizeNewlines, readTextFile, getErrorMessage } from "@/app/utils";
+import { readTextFile } from "@/app/utils/readTextFile";
+import { getErrorMessage } from "@/app/utils";
 import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import type { UploadFile, UploadProps } from "antd";
 
 type UploadItem = UploadFile & { localFile?: File; encoding?: string };
 
 // toolKey = 调用方的工具 slug,只用来给 singleFileMode 分键(同 useExportFilename)。
-// 16 个调用方里只有 4 个渲染那个开关,其余传不传都一样。
 const useFileUpload = (toolKey?: string) => {
   const { message } = App.useApp();
   const t = useTranslations("common");
@@ -18,38 +18,48 @@ const useFileUpload = (toolKey?: string) => {
   // antd 会在同一批次内为每个文件派发 onChange。回调读最近写入的列表，不依赖 React 渲染时机。
   const latestItems = useRef<UploadItem[]>([]);
   const localUid = useRef(0);
-  const uploadMode = fileList.length > 1 ? "multiple" : "single";
+  const [keepBatch, setKeepBatch] = useState(false);
+  const uploadMode = fileList.length > 1 || keepBatch ? "multiple" : "single";
   const multipleFiles = useMemo(() => fileList.flatMap(({ localFile }) => localFile ? [localFile] : []), [fileList]);
-  // 落盘,且【按工具分键】:这是用户的工作习惯("这个工具我一次只处理一个文件"),
-  // 重启回默认没道理 —— 但它不是全站偏好。渲染这个开关的四个工具(字幕翻译 /
-  // Markdown 翻译 / 小说处理 / 简繁转换)互不相干:共享一个键的话,在简繁转换里开过
-  // 单文件模式,之后到字幕翻译拖 5 个文件只有 1 个进得去,而那一刻界面上没有任何
-  // 东西提示这是别处的设置在起作用(开关本身在折叠面板里)。键名与 useExportFilename
-  // 同一套:工具 slug + camelCase 字段。
-  // 不传 toolKey 的调用方都不渲染这个开关(useTranslationState 只取 readFile),
-  // 落在共用兜底键上无人读写。
   const [singleFileMode, setSingleFileMode] = useLocalStorage<boolean>(`${toolKey ?? "upload"}-singleFileMode`, false);
   const [pendingReads, setPendingReads] = useState(0);
-  // 读取序号守卫:FileReader.onload / decodeFileBytes 都是异步,一次读取尚未完成时
-  // 又发起新读取(连续换文件)或清空(resetUpload),旧读的回调若晚到会用旧内容
-  // 覆盖新状态 —— 用户看到的正文与文件列表不符,或清空后内容又冒回来。每次读取/
-  // 清空自增序号,过期(seq 不再是最新)的 onload 结果直接丢弃(同 text-diff loadSeq)。
-  const loadSeq = useRef(0);
 
-  // readFile 不做序号守卫:批量消费者(chinese-conversion 用 Promise.all 并发读多文件、
-  // 各自独立回调)需要【每个】回调都触发,守卫会把先发起的读丢弃 → 其 resolve 永不
-  // 调用 → Promise.all 永久挂起。序号守卫只加在写【共享】sourceText 的那条路径上
-  // (单文件上传 / 删到只剩一个),见 latestSourceWriter 包装。
+  const readers = useRef(new Set<AbortController>());
+  useEffect(() => {
+    const active = readers.current;
+    return () => active.forEach((reader) => reader.abort());
+  }, []);
+
+  // Superseding one editor read must never cancel an independent batch callback.
+  const sourceReader = useRef<AbortController | null>(null);
+  const cancelSource = useCallback(() => {
+    sourceReader.current?.abort();
+    sourceReader.current = null;
+  }, []);
+
   // onError lets batch callers settle their per-file Promise when decode/read fails.
   // Without it the success `callback` (which usually calls resolve()) never runs, so a
   // single bad file hangs the whole batch loop forever.
-  const readFile = (file: File, callback: (text: string) => void, onError?: () => void, encoding?: string) => {
+  const readFile = (file: File, callback: (text: string) => void, onError?: () => void, encoding?: string, source = false) => {
+    const reader = new AbortController();
+    if (source) {
+      cancelSource();
+      sourceReader.current = reader;
+    }
+    readers.current.add(reader);
     setPendingReads((count) => count + 1);
     // 编码自适应解码(UTF-8 fatal 试解 → jschardet 检测)在共享的 readTextFile /
     // decodeFileBytes 里 —— 词汇表/保护规则导入同此管线,策略说明见 encoding.ts。
-    readTextFile(file, encoding)
-      .then((text) => callback(normalizeNewlines(text)))
+    readTextFile(file, { encoding, normalize: true, signal: reader.signal })
+      .then((text) => {
+        reader.signal.throwIfAborted();
+        callback(text);
+      })
       .catch((error: unknown) => {
+        if (reader.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          onError?.();
+          return;
+        }
         console.error("处理文件出错：", error);
         // 【带上原始消息】。decodeFileBytes 在判不出编码时抛的是一句可操作的
         // 指引("unrecognized text encoding — re-save the file as UTF-8"),
@@ -61,23 +71,18 @@ const useFileUpload = (toolKey?: string) => {
         message.warning(`${t("fileProcessFailed")}: ${getErrorMessage(error)}`);
         onError?.();
       })
-      .finally(() => setPendingReads((count) => count - 1));
+      .finally(() => {
+        readers.current.delete(reader);
+        if (sourceReader.current === reader) sourceReader.current = null;
+        setPendingReads((count) => count - 1);
+      });
   };
 
-  // 把「写入共享 sourceText」的回调用当前读取序号封一层:换文件 / 清空会自增序号,
-  // 较早读取的过期 onload 写回时序号已变 → 丢弃,不覆盖新文件内容或清空后的空态。
-  // 批量读取各自独立,不经此路径,故不受影响。
-  const latestSourceWriter = () => {
-    const seq = ++loadSeq.current;
-    return (text: string) => {
-      if (seq === loadSeq.current) setSourceText(text);
-    };
-  };
-
-  const publishItems = (next: UploadItem[]) => {
+  const publishItems = useCallback((next: UploadItem[]) => {
+    if (next.length !== 1) setKeepBatch(false);
     latestItems.current = next;
     setFileList(next);
-  };
+  }, []);
 
   const replaceItems = (next: UploadItem[]) => {
     const previous = latestItems.current;
@@ -87,10 +92,10 @@ const useFileUpload = (toolKey?: string) => {
       // 同一项的重复通知不应重新读取文件，用户可能已经编辑了它的文本。
       return;
     }
-    loadSeq.current++;
     setSourceText("");
     const item = next.length === 1 ? next[0] : undefined;
-    if (item?.localFile) readFile(item.localFile, latestSourceWriter(), undefined, item.encoding);
+    if (item?.localFile) readFile(item.localFile, setSourceText, undefined, item.encoding, true);
+    else cancelSource();
   };
 
   const setFileEncoding = (uid: string, encoding: string | undefined, onApplied?: () => void) => {
@@ -106,14 +111,24 @@ const useFileUpload = (toolKey?: string) => {
       return;
     }
     // 重解码成功才替换原文，也防止切换文件后迟到的旧结果复活。
-    const seq = ++loadSeq.current;
     readFile(item.localFile, (text) => {
-      if (seq !== loadSeq.current) return;
       setSourceText(text);
       applyEncoding();
-    }, undefined, encoding);
+    }, undefined, encoding, true);
   };
 
+  // Let the browser insert the pasted text and preserve its undo history.
+  const detachFile = useCallback(() => {
+    if (!latestItems.current.length) return;
+    cancelSource();
+    publishItems([]);
+  }, [cancelSource, publishItems]);
+
+  // Typing while a file is decoding supersedes that read, just like replacing it.
+  const editSource = useCallback<typeof setSourceText>((value) => {
+    if (sourceReader.current) detachFile();
+    setSourceText(value);
+  }, [detachFile]);
   const resetUpload = () => replaceItems([]);
 
   const addFiles = (files: File[], options?: { replace?: boolean }) => {
@@ -162,7 +177,8 @@ const useFileUpload = (toolKey?: string) => {
     return false;
   };
 
-  const handleUploadRemove: UploadProps["onRemove"] = (file: UploadFile) => {
+  const handleUploadRemove = (file: UploadFile, stayInBatch = false) => {
+    if (stayInBatch && latestItems.current.length === 2) setKeepBatch(true);
     replaceItems(latestItems.current.filter((item) => item.uid !== file.uid));
   };
 
@@ -173,13 +189,14 @@ const useFileUpload = (toolKey?: string) => {
     readFile,
     setFileEncoding,
     sourceText,
-    setSourceText,
+    setSourceText: editSource,
     uploadMode,
     singleFileMode,
     setSingleFileMode,
     handleFileUpload,
     handleUploadRemove,
     handleUploadChange,
+    detachFile,
     resetUpload,
     addFiles,
   };

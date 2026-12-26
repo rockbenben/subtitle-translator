@@ -7,7 +7,7 @@ import type { SelectProps } from "antd";
 import { SearchOutlined, SwapOutlined, CaretRightOutlined, CaretDownOutlined, GlobalOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useLanguageOptions, filterLanguageOption } from "@/app/components/languages";
-import { LANGUAGE_GROUPS, LANGUAGE_PRESETS, getSupportedTargetCodes } from "@/app/lib/translation";
+import { LANGUAGE_GROUPS, LANGUAGE_PRESETS, getSupportedTargetCodes, isMethodSupportedForLanguage, isQwenMtLite } from "@/app/lib/translation";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
 import { useLocalStorage } from "@/app/hooks/useLocalStorage";
 import { collidesWithSource } from "@/app/utils/sourceLanguageRule";
@@ -29,6 +29,7 @@ interface LanguageSelectorProps {
   onOpenBatchMultiLang?: () => void;
   /** 当前翻译服务：决定「全选可用」的可用集合（不同服务支持的语言不同）。 */
   translationMethod: string;
+  translationModel?: string;
   /**
    * 翻译进行中整块禁用。语言在点「翻译」那一刻就被闭包快照定死,运行中改只会
    * 让控件翻转而产物纹丝不动 —— 想换语言,先取消(缓存即断点),改完再跑。
@@ -48,12 +49,17 @@ interface LanguageSelectorProps {
  *   selected chips above the grid let user see + remove individual picks;
  *   mobile single-column grid so long native labels don't overflow.
  */
-const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, multiLanguageMode, handleLanguageChange, handleSwapLanguages, setTargetLanguages, setMultiLanguageMode, onOpenBatchMultiLang, translationMethod, disabled = false }: LanguageSelectorProps) => {
+const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, multiLanguageMode, handleLanguageChange, handleSwapLanguages, setTargetLanguages, setMultiLanguageMode, onOpenBatchMultiLang, translationMethod, translationModel, disabled = false }: LanguageSelectorProps) => {
   const t = useTranslations("common");
   const tTranslation = useTranslations("translation");
   const { sourceOptions, targetOptions } = useLanguageOptions();
   const isMobile = useIsMobile();
-  const swapDisabled = disabled || sourceLanguage === "auto" || multiLanguageMode;
+  const restrictToModel = isQwenMtLite(translationMethod, translationModel);
+  const isAvailableForModel = useCallback(
+    (code: string) => !restrictToModel || isMethodSupportedForLanguage(translationMethod, code, translationModel),
+    [restrictToModel, translationMethod, translationModel],
+  );
+  const swapDisabled = disabled || sourceLanguage === "auto" || multiLanguageMode || !isAvailableForModel(sourceLanguage) || !isAvailableForModel(targetLanguage);
   const { token } = theme.useToken();
   const sourceSelectId = useId();
   const targetSelectId = useId();
@@ -67,12 +73,12 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
 
   // Wrap the prop callback so single-select picks land in the recent list.
   const handleLanguagePick = (type: "source" | "target", value: string) => {
+    if (!isAvailableForModel(value)) return;
     pushRecentLanguage(value);
     handleLanguageChange(type, value);
   };
 
   // Build a code → LangOption lookup for O(1) access while grouping.
-  const sourceByCode = useMemo(() => new Map(sourceOptions.map((o) => [o.value, o])), [sourceOptions]);
   const targetByCode = useMemo(() => new Map(targetOptions.map((o) => [o.value, o])), [targetOptions]);
 
   // For the single-select Selects: prepend a "Recent" optGroup when the user
@@ -80,8 +86,14 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
   // first-time users. Antd accepts a mixed array (options + optGroups), so the
   // wide return type is intentional.
   const buildSingleSelectOptions = useCallback(
-    (options: LangOption[], byCode: Map<string, LangOption>): SelectProps["options"] => {
+    (allOptions: LangOption[], selected: string): SelectProps["options"] => {
+      // Keep the label of a saved incompatible option on screen, but don't
+      // let it be re-selected or silently overwrite the stored preference.
+      const options = allOptions.flatMap((option) =>
+        isAvailableForModel(option.value) ? [option] : option.value === selected ? [{ ...option, disabled: true }] : [],
+      );
       if (recentLanguages.length === 0) return options;
+      const byCode = new Map(options.map((option) => [option.value, option]));
       const recentOpts = recentLanguages.map((c) => byCode.get(c)).filter((o): o is LangOption => !!o);
       if (recentOpts.length === 0) return options;
       const recentSet = new Set(recentLanguages);
@@ -91,10 +103,10 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
         { label: tTranslation("langGroupCommon"), options: rest },
       ];
     },
-    [recentLanguages, tTranslation],
+    [isAvailableForModel, recentLanguages, tTranslation],
   );
-  const sourceSelectOptions = useMemo(() => buildSingleSelectOptions(sourceOptions, sourceByCode), [sourceOptions, sourceByCode, buildSingleSelectOptions]);
-  const targetSelectOptions = useMemo(() => buildSingleSelectOptions(targetOptions, targetByCode), [targetOptions, targetByCode, buildSingleSelectOptions]);
+  const sourceSelectOptions = useMemo(() => buildSingleSelectOptions(sourceOptions, sourceLanguage), [sourceOptions, sourceLanguage, buildSingleSelectOptions]);
+  const targetSelectOptions = useMemo(() => buildSingleSelectOptions(targetOptions, targetLanguage), [targetOptions, targetLanguage, buildSingleSelectOptions]);
 
   // ── Multi-select popup state ─────────────────────────────────────────────
   // Track per-group expanded state. Common is expanded by default — that's
@@ -110,7 +122,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
   // 直接原文短路,lib/translation/pipeline.ts)。网格里摆出来就是邀请用户选它。
   // 判据用共享的那一份(utils/sourceLanguageRule)—— 显示层与写入口同源。
   const visibleGroups = useMemo(() => {
-    const groups = LANGUAGE_GROUPS.map((g) => ({ ...g, codes: g.codes.filter((c) => !collidesWithSource(c, sourceLanguage)) }));
+    const groups = LANGUAGE_GROUPS.map((g) => ({ ...g, codes: g.codes.filter((c) => !collidesWithSource(c, sourceLanguage) && isAvailableForModel(c)) }));
     if (!searchValue.trim()) return groups.filter((g) => g.codes.length > 0);
     return groups
       .map((g) => ({
@@ -121,7 +133,7 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
         }),
       }))
       .filter((g) => g.codes.length > 0);
-  }, [searchValue, targetByCode, sourceLanguage]);
+  }, [searchValue, targetByCode, sourceLanguage, isAvailableForModel]);
 
   const isExpanded = (key: string) => (searchValue.trim() ? true : !!expandedGroups[key]);
   const toggleGroup = (key: string) => {
@@ -130,18 +142,20 @@ const LanguageSelector = ({ sourceLanguage, targetLanguage, targetLanguages, mul
   };
 
   const handleCheckboxChange = (value: string, checked: boolean) => {
-    if (checked) setTargetLanguages([...new Set([...targetLanguages, value])]);
+    if (checked) {
+      if (isAvailableForModel(value)) setTargetLanguages([...new Set([...targetLanguages, value])]);
+    }
     else setTargetLanguages(targetLanguages.filter((v) => v !== value));
   };
 
   const applyPreset = (codes: readonly string[]) => {
     // 预设里也可能含源语言(「Top 10 World」这类清单是写死的)—— 一并剔掉。
-    setTargetLanguages([...new Set([...targetLanguages, ...codes.filter((c) => !collidesWithSource(c, sourceLanguage))])]);
+    setTargetLanguages([...new Set([...targetLanguages, ...codes.filter((c) => !collidesWithSource(c, sourceLanguage) && isAvailableForModel(c))])]);
   };
 
   const handleClearAll = () => setTargetLanguages([]);
 
-  const supportedTargetCodes = useMemo(() => getSupportedTargetCodes(translationMethod), [translationMethod]);
+  const supportedTargetCodes = useMemo(() => getSupportedTargetCodes(translationMethod, translationModel), [translationMethod, translationModel]);
   // 源语言不能同时当目标:translateCore 遇到 source === target 直接原文短路
   // (lib/translation/pipeline.ts),选进去只会产出一份「译文 = 原文」的文件,
   // 还被当成功计进导出条数。源语言是 auto 时它本就不在目标表里。

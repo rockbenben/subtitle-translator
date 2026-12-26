@@ -9,6 +9,8 @@
 // 集中的直接后果:每个翻译子项目的 CLI 都带全三种格式(字幕/Markdown/JSON),
 // scripts/cli.ts 静态 import 本文件,不再有运行时发现。
 
+import { collectJsonStringLeaves } from "./formats/jsonStringLeaves";
+import type { JsonValue } from "@/app/types/json";
 import type { TranslateBatchMeta, PipelineOutcome } from "./pipeline";
 import { splitTextIntoLines } from "@/app/utils/textUtils";
 import { inspectJsonNumbers } from "./formats/jsonNumbers";
@@ -27,7 +29,7 @@ import {
   type AssStylePreset,
   type BilingualFormat,
 } from "./formats/subtitle";
-import { MARKDOWN_DEFAULTS, filterMarkdownLines, restorePlaceholders, splitMarkdownSegments, mergeMarkdownSegments, applyRemoveCharsToMarkdown, applyRemoveCharsToSegments } from "./formats/markdown";
+import { MARKDOWN_DEFAULTS, filterMarkdownLines, splitMarkdownSegments, finishMarkdownSegments, applyRemoveCharsToMarkdown } from "./formats/markdown";
 import { softFilledIndices, mapSkippingSoftFilled } from "./softFill";
 
 /** CLI 驱动提供给 handler 的能力(翻译、清理、命令行开关)。 */
@@ -240,18 +242,7 @@ const markdownHandler: CliFormatHandler = {
         ? await ctx.translate(textsToTranslate, undefined, { lineNumbers: textLineNumbers, fileName: ctx.fileName })
         : { lines: [] as string[], failures: [], lastError: undefined, rateLimited: false };
 
-    // removeChars 在【合并之前】逐片段做,软填片段原样保留(applyRemoveCharsToSegments
-    // 与网页端 MDTranslator 共用同一份)。用占位符感知版,且必须在占位符还原
-    // 【之前】:还原后再清理会损坏受保护的代码/链接/LaTeX 正文,而通用逐行
-    // 清理命中 <<<…>>> 会毁掉 token 导致受保护块整块丢失 + 字面 token 泄漏。
-    const cleaned = applyRemoveCharsToSegments(outcome.lines, softFilledIndices(outcome), ctx.removeChars);
-    const merged = mergeMarkdownSegments(lineSegments, cleaned);
-
-    // ⚠ 输出【只 join contentLines】,不要像字幕那样把译文塞回原始 lines 数组:
-    // filterMarkdownLines 返回的 contentLines 已经是全文的降维表示(围栏代码、
-    // frontmatter、LaTeX 块等被折叠成【一行】占位符)。往原始 lines 里回填会
-    // 让被折叠的块出现两次 —— 原始围栏还在,占位符还原后又插一份。
-    return { content: restorePlaceholders(merged.join("\n"), parsed), ext };
+    return { content: finishMarkdownSegments(parsed, lineSegments, outcome.lines, softFilledIndices(outcome), ctx.removeChars), ext };
   },
 };
 
@@ -261,37 +252,6 @@ const markdownHandler: CliFormatHandler = {
 // 刻意不复刻网页版 JSONTranslator 的 JSONPath 选择器与 i18n 键配对:那是交互
 // 式功能(用户挑要翻哪些路径)。CLI 的默认语义是「整份文件的文案都翻」——
 // locale 文件的批处理场景,这就是想要的行为。需要按路径挑选时用网页端。
-
-/**
- * 收集所有字符串叶子,并为每个叶子留一个原地写回的 setter。
- * 用 setter 而不是路径字符串:键名里可能含点/方括号,拼路径再解析会在这类键上
- * 悄悄写错位置。
- */
-const collectStrings = (node: unknown, out: string[], setters: Array<(v: string) => void>): void => {
-  if (Array.isArray(node)) {
-    node.forEach((v, i) => {
-      if (typeof v === "string") {
-        out.push(v);
-        setters.push((nv) => {
-          node[i] = nv;
-        });
-      } else collectStrings(v, out, setters);
-    });
-    return;
-  }
-  if (node && typeof node === "object") {
-    const obj = node as Record<string, unknown>;
-    for (const k of Object.keys(obj)) {
-      const v = obj[k];
-      if (typeof v === "string") {
-        out.push(v);
-        setters.push((nv) => {
-          obj[k] = nv;
-        });
-      } else collectStrings(v, out, setters);
-    }
-  }
-};
 
 /**
  * JSON.parse/stringify 往返时,【整数样式的键】会被 V8 按数值升序排到所有字符串
@@ -319,7 +279,7 @@ const jsonHandler: CliFormatHandler = {
   extensions: [".json"],
 
   async run(text, ctx) {
-    let parsed: unknown;
+    let parsed: JsonValue;
     try {
       // ⚠ 【严格 JSON.parse,不是网页端的 preprocessJson】—— 这是一处【有意保留】
       // 的网页/CLI 分歧,别再"顺手统一"(已经统一过一次又退回来了):
@@ -360,35 +320,25 @@ const jsonHandler: CliFormatHandler = {
       }
     }
 
-    const values: string[] = [];
-    const setters: Array<(v: string) => void> = [];
-    // 根节点本身就是字符串叶子(`"Hello world"` 是合法 JSON)时 collectStrings
-    // 一个值都收不到 —— 会掉进下面「没有可译内容 → 原样往返」那条分支,把文件
-    // 原封不动写出来并打 ✔ exit 0,与真正的成功【无法区分】(CI 里
-    // `yarn cli … && upload` 会照发)。单独收一下。
-    if (typeof parsed === "string") {
-      values.push(parsed);
-      setters.push((nv) => {
-        parsed = nv;
-      });
-    } else collectStrings(parsed, values, setters);
+    const holder = { v: parsed };
+    const leaves = collectJsonStringLeaves(holder);
     // 没有字符串叶子(全是数字/布尔/空对象)不是失败 —— 与 markdown handler
     // 的「整篇都是代码块」同一判据(见上面那段注释)。返回 null 会让驱动记
     // 硬失败、整批 exit 1、这份文件不落盘:翻译 locale 树
     // `-i locales/*/messages.json -o out/` 时会静默少一个文件,还与真失败
     // 无法区分,盯 exit code 的 CI 直接卡住发布。原样往返写出。
     // (真正的空文件走不到这里:JSON.parse("") 已在上面抛 invalid JSON。)
-    if (values.length === 0) return { content: JSON.stringify(parsed, null, 2) + "\n", ext: "json" };
+    if (leaves.length === 0) return { content: JSON.stringify(holder.v, null, 2) + "\n", ext: "json" };
 
     // independent:各值互相独立且必须逐值往返(内嵌换行是值的一部分,错位
     // 即数据损坏)—— 驱动剥 chunkSize 走逐条路径,与网页版逐值调用同语义。
     const rawMode = ctx.flags["json-placeholder-mode"];
     const placeholderMode: JsonPlaceholderMode = rawMode === "i18next" || rawMode === "off" ? rawMode : "auto";
     const valuePolicy = jsonValuePolicy((value) => ctx.applyRemoveChars([value])[0], undefined, placeholderMode);
-    const outcome = await ctx.translate(values, undefined, { fileName: ctx.fileName, valuePolicy }, { independent: true });
-    outcome.lines.forEach((v, i) => setters[i](v));
+    const outcome = await ctx.translate(leaves.map((leaf) => leaf.value), undefined, { fileName: ctx.fileName, valuePolicy }, { independent: true });
+    outcome.lines.forEach((v, i) => leaves[i].write(v));
 
-    return { content: JSON.stringify(parsed, null, 2) + "\n", ext: "json" };
+    return { content: JSON.stringify(holder.v, null, 2) + "\n", ext: "json" };
   },
 };
 

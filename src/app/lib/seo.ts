@@ -11,6 +11,7 @@ import {
   AUTHOR,
   getOGLocale,
   getBcp47Locale,
+  getHreflang,
   extractToolContent,
   type ApplicationCategory,
   type ToolKey,
@@ -41,7 +42,7 @@ export function buildToolPageMetadata({ locale, title, description, path }: { lo
       canonical: fullUrl,
       languages: {
         "x-default": `${SITE_URL}/${routing.defaultLocale}/${path}`,
-        ...Object.fromEntries(routing.locales.map((lang) => [lang, `${SITE_URL}/${lang}/${path}`])),
+        ...Object.fromEntries(routing.locales.map((lang) => [getHreflang(lang), `${SITE_URL}/${lang}/${path}`])),
       },
     },
     openGraph: {

@@ -1,6 +1,6 @@
 import SparkMD5 from "spark-md5";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
-import { LLM_MODELS, defaultConfigs, deriveThinkingParams } from "./registry";
+import { LLM_MODELS, defaultConfigs, deriveThinkingParams, hasFixedTemperature } from "./registry";
 import type { GlossaryTerm } from "./glossary";
 import type { TranslationConfig } from "./types";
 import { completeOpenAICompatUrl, normalizePrompt, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS } from "./services/shared";
@@ -77,14 +77,14 @@ export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translatio
   if (LLM_MODELS.includes(translationMethod)) {
     const payload = {
       model: config?.model || "",
-      temperature: config?.temperature ?? 1.0,
+      temperature: hasFixedTemperature(translationMethod, config?.model ?? "", config?.url) ? undefined : config?.temperature ?? 1.0,
       systemPrompt: normalizePrompt(systemPrompt, DEFAULT_SYSTEM_PROMPT),
       userPrompt: normalizePrompt(userPrompt, DEFAULT_USER_PROMPT),
       fullText,
-      // Effort goes into the hash only when deriveThinkingParams says it'll
-      // actually be sent (tagged model + user picked an effort). Stale entries
-      // for untagged SKUs don't bloat the cache key. JSON.stringify drops the
-      // key when value is undefined, so cache-on vs cache-off shapes diverge.
+      // Effort goes into the hash only when deriveThinkingParams says it matters:
+      // listed models normalize off/auto to undefined, while custom models on
+      // thinking-capable providers distinguish "auto" (default), "off", and
+      // effort levels. JSON.stringify drops undefined, so off vs on diverge.
       reasoningEffort: deriveThinkingParams(translationMethod, config),
       // maxTokens: truncated output is a different translation than uncapped;
       // hash it when set. undefined and 0 hash identically (both = no cap)

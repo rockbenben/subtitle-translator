@@ -5,59 +5,83 @@ import { ColumnHeightOutlined } from "@ant-design/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import styles from "./diffPane.module.css";
 import type { DiffResult, DiffRow, InlineSpan } from "./diffEngine";
+import { buildDisplay } from "./displayRows";
+import { rowToRedlineSegments } from "./redline";
+import { sliceSyntaxTokens, type DiffHighlightLines, type SyntaxToken, type SyntaxTokenCategory } from "./syntaxTypes";
 
-interface DisplayItem { kind: "row" | "fold"; row?: DiffRow; index?: number; foldCount?: number; foldKey?: number; }
+export type DiffViewMode = "split" | "unified" | "redline";
 
-/** Collapse runs of same rows into a fold marker, keeping `context` unchanged
- *  lines above/below each change. A fold whose key is in `expanded` is rendered
- *  in full (user clicked to expand it). */
-function buildDisplay(rows: DiffRow[], diffOnly: boolean, expanded: Set<number>, context: number): DisplayItem[] {
-  if (!diffOnly) return rows.map((row, index) => ({ kind: "row", row, index }));
-  const out: DisplayItem[] = [];
-  let i = 0;
-  while (i < rows.length) {
-    if (rows[i].kind !== "same") {
-      out.push({ kind: "row", row: rows[i], index: i });
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < rows.length && rows[j].kind === "same") j++;
-    const runLen = j - i;
-    const head = i === 0 ? 0 : context;
-    const tail = j === rows.length ? 0 : context;
-    if (runLen <= head + tail || expanded.has(i)) {
-      for (let k = i; k < j; k++) out.push({ kind: "row", row: rows[k], index: k });
-    } else {
-      for (let k = i; k < i + head; k++) out.push({ kind: "row", row: rows[k], index: k });
-      out.push({ kind: "fold", foldCount: runLen - head - tail, foldKey: i });
-      for (let k = j - tail; k < j; k++) out.push({ kind: "row", row: rows[k], index: k });
-    }
-    i = j;
-  }
-  return out;
-}
+const HL_CLASS: Record<SyntaxTokenCategory, string> = {
+  comment: styles.hlCm,
+  keyword: styles.hlKw,
+  string: styles.hlSt,
+  constant: styles.hlCn,
+  function: styles.hlFn,
+  type: styles.hlTy,
+  variable: styles.hlVr,
+  property: styles.hlPr,
+  tag: styles.hlTg,
+  selector: styles.hlSl,
+  inserted: styles.hlIn,
+  deleted: styles.hlDl,
+};
 
-function spans(list: InlineSpan[] | undefined, fallback: string | undefined, side: "a" | "b", first: boolean) {
-  if (!list) return fallback ?? "";
-  return list.map((s, idx) =>
-    s.changed ? (
-      <span key={idx} className={first ? styles.fragFirst : side === "a" ? styles.fragDel : styles.fragAdd}>
-        {s.text}
+function renderSyntaxSlice(
+  lineText: string,
+  tokens: readonly SyntaxToken[] | undefined,
+  start: number,
+  end: number,
+  fallbackText: string,
+): React.ReactNode {
+  if (!tokens || tokens.length === 0) return fallbackText;
+  if (lineText.slice(start, end) !== fallbackText) return fallbackText;
+  const parts = sliceSyntaxTokens(lineText, tokens, start, end);
+  if (parts.length === 1 && !parts[0].category) return parts[0].text;
+  return parts.map((part, idx) =>
+    part.category ? (
+      <span key={idx} className={HL_CLASS[part.category]}>
+        {part.text}
       </span>
     ) : (
-      <React.Fragment key={idx}>{s.text}</React.Fragment>
+      <React.Fragment key={idx}>{part.text}</React.Fragment>
     ),
   );
 }
 
+function spans(
+  list: InlineSpan[] | undefined,
+  fallback: string | undefined,
+  side: "a" | "b",
+  tokens: readonly SyntaxToken[] | undefined,
+) {
+  const lineText = fallback ?? "";
+  if (!list) return renderSyntaxSlice(lineText, tokens, 0, lineText.length, lineText);
+  let offset = 0;
+  return list.map((s, idx) => {
+    const start = offset;
+    const end = start + s.text.length;
+    offset = end;
+    // As in HTML exports, reserve the changed fragment for the diff marker.
+    // Always keep deletion=red and addition=green semantically consistent;
+    // first-difference focus is indicated by the banner, gutter arrow, and rail.
+    return s.changed ? (
+      <span key={idx} className={side === "a" ? styles.fragDel : styles.fragAdd}>
+        {s.text}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{renderSyntaxSlice(lineText, tokens, start, end, s.text)}</React.Fragment>
+    );
+  });
+}
+
 /** One side's cell within a split-view row. Shows content on its side, a hatched gap otherwise. */
-function cell(row: DiffRow, side: "a" | "b") {
+function cell(row: DiffRow, side: "a" | "b", highlight: DiffHighlightLines | null | undefined) {
   const isLeft = side === "a";
   const shows = row.kind === "same" || row.kind === "mod" || (isLeft ? row.kind === "del" : row.kind === "add");
   const ln = isLeft ? row.aLine : row.bLine;
   const text = isLeft ? row.aText : row.bText;
   const spanList = isLeft ? row.aSpans : row.bSpans;
+  const tokens = shows && ln !== undefined ? (isLeft ? highlight?.aLines.get(ln) : highlight?.bLines.get(ln)) : undefined;
 
   let cls = styles.cell;
   if (!shows) cls += ` ${styles.gap}`;
@@ -70,7 +94,7 @@ function cell(row: DiffRow, side: "a" | "b") {
   return (
     <div className={cls}>
       <div className={styles.ln}>{shows ? ln : ""}</div>
-      <div className={styles.tx}>{shows ? (spanList ? spans(spanList, text, side, !!row.first) : text) : ""}</div>
+      <div className={styles.tx}>{shows ? spans(spanList, text, side, tokens) : ""}</div>
     </div>
   );
 }
@@ -78,33 +102,112 @@ function cell(row: DiffRow, side: "a" | "b") {
 /** Unified (inline) view: a modified row becomes a deletion line followed by an
  *  addition line; same/add/del stay single. Two line-number gutters (old | new),
  *  GitHub-style, so both numbers are readable in one column. */
-function unifiedLines(row: DiffRow, active: boolean): React.ReactNode {
-  const line = (key: string, kind: "same" | "del" | "add", aLn: number | undefined, bLn: number | undefined, text: string | undefined, spanList: InlineSpan[] | undefined, side: "a" | "b", first: boolean) => {
+function unifiedLines(
+  row: DiffRow,
+  active: boolean,
+  isHunkStart: boolean,
+  isHunkEnd: boolean,
+  highlight: DiffHighlightLines | null | undefined,
+): React.ReactNode {
+  const line = (
+    key: string,
+    kind: "same" | "del" | "add",
+    aLn: number | undefined,
+    bLn: number | undefined,
+    text: string | undefined,
+    spanList: InlineSpan[] | undefined,
+    side: "a" | "b",
+    first: boolean,
+    topEdge: boolean,
+    bottomEdge: boolean,
+    tokens: readonly SyntaxToken[] | undefined,
+  ) => {
     let cls = styles.urow;
     if (kind === "del") cls += ` ${styles.del}`;
     else if (kind === "add") cls += ` ${styles.add}`;
     if (first) cls += ` ${styles.first}`;
     if (active) cls += ` ${styles.current}`;
+    if (topEdge) cls += ` ${styles.currentTop}`;
+    if (bottomEdge) cls += ` ${styles.currentBottom}`;
     return (
       <div key={key} className={cls}>
         <div className={styles.uln}>{aLn ?? ""}</div>
         <div className={styles.uln}>{bLn ?? ""}</div>
-        <div className={styles.utx}>{spanList ? spans(spanList, text, side, first) : text}</div>
+        <div className={styles.utx}>{spans(spanList, text, side, tokens)}</div>
       </div>
     );
   };
 
+  const aTokens = row.aLine !== undefined ? highlight?.aLines.get(row.aLine) : undefined;
+  const bTokens = row.bLine !== undefined ? highlight?.bLines.get(row.bLine) : undefined;
+
   if (row.kind === "mod") {
     return (
       <>
-        {line("d", "del", row.aLine, undefined, row.aText, row.aSpans, "a", !!row.first)}
-        {line("a", "add", undefined, row.bLine, row.bText, row.bSpans, "b", false)}
+        {line("d", "del", row.aLine, undefined, row.aText, row.aSpans, "a", !!row.first, isHunkStart, false, aTokens)}
+        {line("a", "add", undefined, row.bLine, row.bText, row.bSpans, "b", false, false, isHunkEnd, bTokens)}
       </>
     );
   }
-  if (row.kind === "del") return line("d", "del", row.aLine, undefined, row.aText, row.aSpans, "a", !!row.first);
-  if (row.kind === "add") return line("a", "add", undefined, row.bLine, row.bText, row.bSpans, "b", !!row.first);
-  return line("s", "same", row.aLine, row.bLine, row.aText, undefined, "a", !!row.first);
+  if (row.kind === "del") return line("d", "del", row.aLine, undefined, row.aText, row.aSpans, "a", !!row.first, isHunkStart, isHunkEnd, aTokens);
+  if (row.kind === "add") return line("a", "add", undefined, row.bLine, row.bText, row.bSpans, "b", !!row.first, isHunkStart, isHunkEnd, bTokens);
+  return line("s", "same", row.aLine, row.bLine, row.aText, undefined, "a", !!row.first, isHunkStart, isHunkEnd, aTokens ?? bTokens);
+}
+
+/** Word-style redline view: single flowing document with inline <del> and <ins>. */
+function redlineRow(
+  row: DiffRow,
+  active: boolean,
+  isHunkStart: boolean,
+  isHunkEnd: boolean,
+  ignoreCase: boolean,
+  highlight: DiffHighlightLines | null | undefined,
+): React.ReactNode {
+  const segs = rowToRedlineSegments(row, ignoreCase);
+  const hasText = segs.some((s) => s.text !== "");
+  const bLineText = row.bText ?? row.aText ?? "";
+  const bTokens = row.bLine !== undefined
+    ? highlight?.bLines.get(row.bLine)
+    : row.aLine !== undefined
+      ? highlight?.aLines.get(row.aLine)
+      : undefined;
+
+  let cls = styles.rrow;
+  if (highlight) cls += ` ${styles.rrowCode}`;
+  if (row.kind === "del") cls += ` ${styles.rrowDel}`;
+  else if (row.kind === "add") cls += ` ${styles.rrowAdd}`;
+  if (row.first) cls += ` ${styles.first}`;
+  if (active) cls += ` ${styles.current}`;
+  if (isHunkStart) cls += ` ${styles.currentTop}`;
+  if (isHunkEnd) cls += ` ${styles.currentBottom}`;
+
+  let bPos = 0;
+  return (
+    <div className={cls}>
+      <div className={styles.rtx}>
+        {hasText ? (
+          segs.map((seg, idx) => {
+            if (seg.type === "del") {
+              return <del key={idx} className={styles.rdel}>{seg.text}</del>;
+            }
+            const start = bPos;
+            const end = start + seg.text.length;
+            bPos = end;
+            if (seg.type === "ins") {
+              return <ins key={idx} className={styles.rins}>{seg.text}</ins>;
+            }
+            return (
+              <React.Fragment key={idx}>
+                {renderSyntaxSlice(bLineText, bTokens, start, end, seg.text)}
+              </React.Fragment>
+            );
+          })
+        ) : (
+          <br aria-hidden="true" />
+        )}
+      </div>
+    </div>
+  );
 }
 
 export interface DiffPaneHandle {
@@ -123,8 +226,10 @@ interface Props {
   diffOnly: boolean;
   /** Unchanged context lines kept around each change when diffOnly is on. */
   context: number;
-  /** Side-by-side (default) or single-column inline view. */
-  view: "split" | "unified";
+  /** Side-by-side (default), single-column inline, or Word-style redline view. */
+  view: DiffViewMode;
+  /** Honor ignoreCase during on-demand redline tokenization. */
+  ignoreCase?: boolean;
   /** The hunk currently targeted by prev/next — its rows get a "current" highlight. */
   activeHunk?: { start: number; end: number };
   /** Index of the currently targeted hunk (for overview-ruler active tick highlight). */
@@ -144,21 +249,29 @@ interface Props {
   onPickHunk?: (hunkIndex: number) => void;
   /** Fullscreen mode: the pane flex-fills its container instead of the 72vh cap. */
   maximized?: boolean;
+  /** Optional controlled set of expanded fold keys. */
+  expanded?: ReadonlySet<number>;
+  /** Called when a user clicks a collapsed fold marker in controlled mode. */
+  onExpand?: (foldKey: number) => void;
+  /** Optional pre-tokenized per-line syntax highlights for both sides. */
+  highlight?: DiffHighlightLines | null;
+  syntaxStyle?: Record<string, string>;
   ref?: React.Ref<DiffPaneHandle>;
 }
 
-const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, ref }: Props) => {
+const DiffPane = ({ result, diffOnly, context, view, ignoreCase, activeHunk, activeHunkIndex, aLabel, bLabel, labels, hideHeader, embedded, onSelectHunk, onPickHunk, maximized, expanded, onExpand, highlight, syntaxStyle, ref }: Props) => {
   // Folds the user has clicked to expand. Reset during render (React's
   // "adjust state when a prop changes" pattern) whenever the diff changes, since
   // row indices (the fold keys) no longer correspond to the previous result.
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [localExpanded, setLocalExpanded] = useState<Set<number>>(new Set());
   const [prevResult, setPrevResult] = useState(result);
   if (prevResult !== result) {
     setPrevResult(result);
-    setExpanded(new Set());
+    if (!expanded) setLocalExpanded(new Set());
   }
 
-  const items = useMemo(() => buildDisplay(result.rows, diffOnly, expanded, context), [result.rows, diffOnly, expanded, context]);
+  const activeExpanded = expanded ?? localExpanded;
+  const items = useMemo(() => buildDisplay(result.rows, diffOnly, activeExpanded, context), [result.rows, diffOnly, activeExpanded, context]);
 
   // rows[] index → position in the (possibly folded) display list, for scroll-to
   // and for placing overview-ruler ticks against the actual scrollable content.
@@ -183,7 +296,7 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (view === "unified" ? 50 : 25),
+    estimateSize: () => (view === "unified" ? 50 : view === "redline" ? 34 : 25),
     overscan: 16,
   });
 
@@ -234,7 +347,7 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
     // the text itself — a pinned LTR paragraph is exactly what throws an Arabic
     // line's trailing ? to the reading start and reorders a mixed CSV row's fields,
     // so each line's content direction comes from the .tx/.utx rules instead.
-    <div className={rootCls} dir="ltr">
+    <div className={rootCls} style={syntaxStyle} dir="ltr">
       {!hideHeader && (
         <div className={`${styles.diffHeader}${hasRuler ? ` ${styles.diffHeaderWithRuler}` : ""}`}>
           {view === "split" ? (
@@ -247,6 +360,16 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
               <div className={styles.diffHeaderCell} title={sideBText}>
                 <i className={styles.dotB} aria-hidden />
                 <span className={styles.diffHeaderLabel}>{sideBText}</span>
+              </div>
+            </div>
+          ) : view === "redline" ? (
+            <div className={styles.diffHeaderRedline}>
+              <div className={styles.diffHeaderCell}>
+                <i className={styles.dotA} aria-hidden />
+                <span className={styles.diffHeaderLabel} title={sideAText}>{sideAText}</span>
+                <span className={styles.diffHeaderArrow} aria-hidden>→</span>
+                <i className={styles.dotB} aria-hidden />
+                <span className={styles.diffHeaderLabel} title={sideBText}>{sideBText}</span>
               </div>
             </div>
           ) : (
@@ -270,8 +393,16 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
             {virtualizer.getVirtualItems().map((vi) => {
               const it = items[vi.index];
               const isActive = !!activeHunk && it.index !== undefined && it.index >= activeHunk.start && it.index <= activeHunk.end;
+              const isHunkStart = isActive && it.index === activeHunk.start;
+              const isHunkEnd = isActive && it.index === activeHunk.end;
               const hunkI = it.kind === "row" && it.index !== undefined ? rowToHunk.get(it.index) : undefined;
               const selectable = hunkI !== undefined;
+              const splitRowCls = [
+                styles.row,
+                isActive && styles.current,
+                isHunkStart && styles.currentTop,
+                isHunkEnd && styles.currentBottom,
+              ].filter(Boolean).join(" ");
               return (
                 <div
                   key={vi.key}
@@ -281,17 +412,25 @@ const DiffPane = ({ result, diffOnly, context, view, activeHunk, activeHunkIndex
                   onClick={selectable ? () => onPickHunk?.(hunkI) : undefined}
                   style={{ transform: `translateY(${vi.start}px)` }}>
                   {it.kind === "fold" ? (
-                    <div className={styles.fold} onClick={() => setExpanded((prev) => new Set(prev).add(it.foldKey!))}>
+                    <button
+                      type="button"
+                      className={styles.fold}
+                      onClick={() => {
+                        if (onExpand) onExpand(it.foldKey!);
+                        else setLocalExpanded((prev) => new Set(prev).add(it.foldKey!));
+                      }}>
                       <ColumnHeightOutlined aria-hidden />
-                      <span>{labels?.foldHidden ? labels.foldHidden(it.foldCount ?? 0) : String(it.foldCount ?? 0)}</span>
-                    </div>
+                      <span dir="auto">{labels?.foldHidden ? labels.foldHidden(it.foldCount ?? 0) : String(it.foldCount ?? 0)}</span>
+                    </button>
                   ) : view === "unified" ? (
-                    unifiedLines(it.row!, isActive)
+                    unifiedLines(it.row!, isActive, isHunkStart, isHunkEnd, highlight)
+                  ) : view === "redline" ? (
+                    redlineRow(it.row!, isActive, isHunkStart, isHunkEnd, !!ignoreCase, highlight)
                   ) : (
-                    <div className={isActive ? `${styles.row} ${styles.current}` : styles.row}>
-                      {cell(it.row!, "a")}
+                    <div className={splitRowCls}>
+                      {cell(it.row!, "a", highlight)}
                       <div className={styles.split} />
-                      {cell(it.row!, "b")}
+                      {cell(it.row!, "b", highlight)}
                     </div>
                   )}
                 </div>

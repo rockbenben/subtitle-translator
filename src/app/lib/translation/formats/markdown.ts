@@ -708,3 +708,15 @@ export const applyRemoveCharsToMarkdown = (text: string, removeChars: string): s
     })
     .join("");
 };
+
+/** Clean translated slots before restoring protected Markdown, leaving failed slots intact. */
+export function finishMarkdownSegments(
+  parsed: PlaceholderMaps,
+  segments: MarkdownLineSegments[],
+  translations: string[],
+  softFilled: Set<number>,
+  removeChars: string,
+): string {
+  const cleaned = applyRemoveCharsToSegments(translations, softFilled, removeChars);
+  return restorePlaceholders(mergeMarkdownSegments(segments, cleaned).join("\n"), parsed);
+}

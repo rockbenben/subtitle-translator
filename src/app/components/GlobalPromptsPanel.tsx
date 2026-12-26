@@ -1,13 +1,14 @@
 "use client";
 
-import { Alert, Card, Form, Input, Typography } from "antd";
+import PreviewTextArea from "@/app/components/PreviewTextArea";
+import { textAreaSizing } from "@/app/lib/largeTextPolicy";
+import { Alert, Card, Form, Typography } from "antd";
 import { useTranslations } from "next-intl";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import PromptPresetPicker from "@/app/components/PromptPresetPicker";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
 
 const { Text } = Typography;
-const { TextArea } = Input;
 
 interface GlobalPromptsPanelProps {
   embedded?: boolean;
@@ -30,13 +31,13 @@ const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
       <PromptPresetPicker />
       <Form layout="vertical">
         <Form.Item label={t("systemPrompt")} extra={t("systemPromptExtra")} style={{ marginBottom: 12 }}>
-          <TextArea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} autoSize={{ minRows: 2, maxRows: 10 }} aria-label={t("systemPrompt")} />
+          <PreviewTextArea value={systemPrompt} onEdit={setSystemPrompt} {...textAreaSizing(systemPrompt, 2, 10)} aria-label={t("systemPrompt")} />
         </Form.Item>
         <Form.Item
           label={t("userPrompt")}
           extra={`${t("userPromptExtra")}: \${sourceLanguage} ${t("for")} ${tTranslation("sourceLanguage")}, \${targetLanguage} ${t("for")} ${tTranslation("targetLanguage")}, \${content} ${t("for")} ${t("textToTranslate")}, \${fullText} ${t("for")} ${t("fullText")}`}
           style={{ marginBottom: 0 }}>
-          <TextArea value={userPrompt} onChange={(e) => setUserPrompt(e.target.value)} autoSize={{ minRows: 3, maxRows: 16 }} aria-label={t("userPrompt")} />
+          <PreviewTextArea value={userPrompt} onEdit={setUserPrompt} {...textAreaSizing(userPrompt, 3, 16)} aria-label={t("userPrompt")} />
         </Form.Item>
       </Form>
     </>

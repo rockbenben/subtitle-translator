@@ -9,9 +9,9 @@ import { Flex, Tooltip, Typography } from "antd";
  * tooltip 包在标签上;hint 是标签下方的一行灰色说明,留在 label 外(补充说明不该变成点击区);
  * sub 表示从属缩进项。
  */
-const ToggleRow = ({ label, tooltip, hint, sub, children }: { label: ReactNode; tooltip?: ReactNode; hint?: ReactNode; sub?: boolean; children: ReactNode }) => (
+const ToggleRow = ({ label, tooltip, hint, sub, disabled, children }: { label: ReactNode; tooltip?: ReactNode; hint?: ReactNode; sub?: boolean; disabled?: boolean; children: ReactNode }) => (
   <Flex vertical gap={2} style={sub ? { paddingInlineStart: 16 } : undefined}>
-    <Flex component="label" className="cursor-pointer" justify="space-between" align="center" gap="small">
+    <Flex component="label" className={disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"} justify="space-between" align="center" gap="small">
       {tooltip ? (
         <Tooltip title={tooltip}>
           <span>{label}</span>

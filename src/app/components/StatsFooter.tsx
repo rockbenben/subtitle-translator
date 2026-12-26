@@ -22,6 +22,7 @@ interface StatsFooterProps {
   lineCount: string;
   /** 只读状态(超过字符上限时由 useTextStats 标记)。true 时显示锁图标 + 提示 */
   isReadOnly?: boolean;
+  action?: React.ReactNode;
   /**
    * 覆盖锁图标的悬停说明。默认是「超长只读」那条(common.readOnlyModeTooltip)。
    * 结果区用它换成「派生只读」—— 那里【永远】只读，原因不是超长，
@@ -30,13 +31,13 @@ interface StatsFooterProps {
   readOnlyTooltip?: string;
 }
 
-const StatsFooter = ({ charCount, lineCount, isReadOnly, readOnlyTooltip }: StatsFooterProps) => {
+const StatsFooter = ({ charCount, lineCount, isReadOnly, readOnlyTooltip, action }: StatsFooterProps) => {
   const t = useTranslations("common");
   const { token } = theme.useToken();
 
   return (
-    <Flex justify="space-between" align="center" className="mt-2">
-      <div>
+    <Flex justify="space-between" align="center" wrap gap={4} className="mt-2">
+      <Flex wrap align="center">
         {isReadOnly && (
           <Tooltip title={readOnlyTooltip ?? t("readOnlyModeTooltip")}>
             <Flex
@@ -53,7 +54,8 @@ const StatsFooter = ({ charCount, lineCount, isReadOnly, readOnlyTooltip }: Stat
             </Flex>
           </Tooltip>
         )}
-      </div>
+        {action}
+      </Flex>
       <Flex
         align="baseline"
         gap={6}

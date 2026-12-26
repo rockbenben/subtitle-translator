@@ -37,6 +37,27 @@ const BARE_SECONDS_TIME_REGEX = /^\d+(?:\.\d+)?[ \t]+-->[ \t]+\d+(?:\.\d+)?(?:[ 
 // (H:MM:SS)。VTT_SRT_TIME 强制 [,.] 小数位,这类行此前一票都计不上。
 // 与规范时间码互斥(规范行必含逗号/点 + 小数),不会重复计票。
 const COLON_TIME_NO_MS_REGEX = /^(?:\d{1,2}:)?\d{1,2}:\d{2}[ \t]+-->[ \t]+(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[ \t].*)?$/;
+// LRC veto 专用(不计票):行首(允许一个序号式前缀)即时间码形态 token
+// (裸秒/冒号任一,位数与小数位数不设上限,逗号/点/分号小数都算——分号
+// 覆盖 `00:00:01;000` 这类 drop-frame 写法),token 可被 []/<> 包裹,紧跟
+// 箭头(两侧空格可有可无、可为 Unicode 空格:\s 已含 NBSP 家族(U+00A0、
+// U+202F、U+3000、U+2009 等),另显式补 \s 不含的 U+200B ZWSP;单侧亦算)
+// 再跟一个同样形态的 token(亦可带 []/<> 包裹)。序号前缀只认数字、
+// #数字、cue-数字(cue 后可带 -、_ 或空格再跟数字),其后可带 `.`、`:` 或
+// `)` 并须以空白与时间码隔开——普通词行(如 `from 00:30 --> 01:00 ...`)
+// 或日期行(`2024-01-01 --> ...`,连字符不是冒号/小数分隔符)不在此列,
+// 部分箭头(`00:30 --> sing`)因结束 token 须为数字形态亦不命中。后缀
+// cue settings 不影响前缀匹配。
+// 覆盖计票正则认不出的异形:4 位以上小数(`00:00:01,0000`)、个位分钟
+// (`0:1.000`)、毫秒/无毫秒混排(`00:01.000-->00:03`)、逗号小数裸秒
+// (`0,00 --> 29,98`)、无空格/单侧空格箭头,以及上述分号、Unicode 空格、
+// 序号前缀、括号形态。这些形态不给 srt/vtt 计票,只否决 LRC —— 带
+// [mm:ss] 标注且箭头行属于上述形态的文件仍按原行为安全拒绝(error)。
+// 命中行必含 -->,命中集合是旧 includes("-->") veto 的子集;歌词行示例
+// `[00:01.00]Sing --> along`、`[00:01.00]00:30 --> 01:00` 不命中——
+// 其 [mm:ss] 标签 token 后紧跟的不是箭头。
+const ARROW_TIMECODE_VETO_REGEX =
+  /^(?:#?(?:\d+|[Cc][Uu][Ee](?:[-_ ]\d+|\d+))[.:)]?[\s\u200B]+)?[[<]?\d+(?:(?::\d+)+(?:[,.;]\d+)?|(?:[,.;]\d+)?)[\]>]?[\s\u200B]*-->[\s\u200B]*[[<]?\d+(?:(?::\d+)+(?:[,.;]\d+)?|(?:[,.;]\d+)?)[\]>]?/;
 
 // 识别字幕文件的类型
 export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "lrc" | "sbv" | "error" => {
@@ -47,6 +68,8 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
     srtCount = 0,
     lrcCount = 0,
     sbvCount = 0;
+  // 是否出现过箭头时间码行(见 ARROW_TIMECODE_VETO_REGEX)—— 只否决 LRC,不计票。
+  let hasArrowTimecodeLine = false;
 
   for (let i = 0; i < nonEmptyLines.length; i++) {
     const trimmed = nonEmptyLines[i].trim();
@@ -63,6 +86,9 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
 
     if (/^dialogue:\s*\d+,[^,]*,[^,]*,/i.test(trimmed)) {
       assCount++;
+    }
+    if (ARROW_TIMECODE_VETO_REGEX.test(trimmed)) {
+      hasArrowTimecodeLine = true;
     }
     // 匹配时间行
     if (VTT_SRT_TIME.test(trimmed)) {
@@ -102,13 +128,21 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
   if (assCount > 0 && assCount > Math.max(vttCount, srtCount, lrcCount, sbvCount)) {
     return "ass";
   }
-  // LRC 判定要求文件【完全没有】--> 箭头:真 LRC 不含箭头时间行;cue 文本
+  // LRC 判定要求文件【没有箭头时间码行】:真 LRC 不含箭头时间行;cue 文本
   // 里内嵌 [mm:ss] 标注的 SRT/VTT(歌词字幕、转录稿)曾被票数压过误判成
-  // LRC。用宽松的 includes("-->") 而非带空格要求的时间码正则 —— 无空格箭头
-  // 的 SRT(00:00:01,000-->00:00:02,000)两个计数都是 0,照样会误判。
+  // LRC。veto 用 ARROW_TIMECODE_VETO_REGEX(行首可选序号前缀 + 时间码
+  // token + 箭头 + 时间码 token,token 可带 []/<> 包裹,箭头两侧空格可有
+  // 可无、可为 Unicode 空格(含显式 \u200B),亦覆盖无空格/单侧空格与异形
+  // 小数位、个位分钟、毫秒混排、逗号/分号小数),不认裸 --> 子串 ——
+  // 如 [00:01.00]Sing --> along 与标签后紧跟范围的
+  // [00:01.00]00:30 --> 01:00 不命中该式,不 veto。
+  // veto 只否决 LRC、不给 srt/vtt 计票:计票正则保持原样(仅带空格的规范/
+  // 裸秒/省毫秒形态计票),故被 veto 的无空格/异形箭头文件按原行为落到下方
+  // 判定(规范带空格形态有票 → srt;纯无空格/异形形态零票 → error 安全
+  // 拒绝,下游提取门不变,SBV 教学文件里的无空格箭头示例行也不再抢票)。
   // sbvCount === 0 同理:真 LRC 不含 SBV 时间行,带 [mm:ss] 标注的 SBV 转录稿
   // 不能被 LRC 票数压过。
-  if (lrcCount > 0 && vttCount === 0 && srtCount === 0 && sbvCount === 0 && !nonEmptyLines.some((l) => l.includes("-->"))) {
+  if (lrcCount > 0 && vttCount === 0 && srtCount === 0 && sbvCount === 0 && !hasArrowTimecodeLine) {
     return "lrc";
   }
   // 无 WEBVTT 头(头部在上面 i===0 已提前返回)的点分隔毫秒文件按 SRT 处理:
@@ -507,6 +541,61 @@ const convertTimeToAss = (time: string): string => {
 const STYLE_TRANSLATION = "Default" as const;
 const STYLE_ORIGINAL = "Secondary" as const;
 
+// SRT/VTT 的字体颜色名(取字幕里实际会出现的几个,值同 CSS)。
+const FONT_COLOR_NAMES: Record<string, string> = {
+  white: "ffffff",
+  black: "000000",
+  red: "ff0000",
+  green: "008000",
+  lime: "00ff00",
+  blue: "0000ff",
+  yellow: "ffff00",
+  cyan: "00ffff",
+  aqua: "00ffff",
+  magenta: "ff00ff",
+  fuchsia: "ff00ff",
+  orange: "ffa500",
+  gray: "808080",
+  grey: "808080",
+};
+// 按正文顺序读取 ASS 覆盖块、SRT 字体标签及带 VTT 类名的样式标签。
+const INLINE_STYLE_TAG = /\{[^{}]*\}|<(\/?)(?:([ibus])(?:\.[^\s>]+)?[ \t]*|font(?=[ \t>])([^>]*))>/gi;
+const FONT_COLOR_ATTR = /(?:^|\s)color\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+const parseFontAssColor = (attrs: string): string | null => {
+  const match = FONT_COLOR_ATTR.exec(attrs);
+  const token = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim().replace(/^#/, "").toLowerCase();
+  if (!token) return null;
+  let rgb = Object.hasOwn(FONT_COLOR_NAMES, token) ? FONT_COLOR_NAMES[token] : token;
+  if (/^[\da-f]{3}$/.test(rgb)) rgb = `${rgb[0]}${rgb[0]}${rgb[1]}${rgb[1]}${rgb[2]}${rgb[2]}`;
+  const [, r, g, b] = rgb.match(/^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/) ?? [];
+  return r ? `&H${b}${g}${r}&` : null;
+};
+
+const inlineStylesToAss = (text: string): string => {
+  if (!text.includes("<")) return text;
+  const depth: Record<string, number> = { i: 0, b: 0, u: 0, s: 0 };
+  const colors: string[] = [];
+
+  return text.replace(INLINE_STYLE_TAG, (tag: string, slash: string, name: string | undefined, attrs = "") => {
+    // 原有 ASS 块直接保留，只转换 SRT/VTT 的标签。
+    if (tag[0] === "{") return tag;
+    if (name) {
+      const key = name.toLowerCase();
+      if (!slash) return ++depth[key] === 1 ? `{\\${key}1}` : "";
+      if (depth[key] > 0) depth[key]--;
+      return depth[key] === 0 ? `{\\${key}0}` : "";
+    }
+
+    // 无色 <font> 继承外层颜色，关闭时恢复上一层。
+    const previous = colors.at(-1) ?? "";
+    if (slash) colors.pop();
+    else colors.push(parseFontAssColor(attrs) ?? previous);
+    const current = colors.at(-1) ?? "";
+    return current === previous ? "" : `{\\c${current}}`;
+  });
+};
+
 /**
  * 构建 ASS 双语字幕的 [Events] body(Dialogue 行列表,不含 assHeader)。
  * 用于 SRT/VTT 源 + 双语 + format=ass 场景。
@@ -539,7 +628,8 @@ export const buildAssBilingualBody = (
   // 宽度自适应换行(#69):对最终 Dialogue 正文按角色包折(译文/原文字号不同,
   // 见 wrapAssDialogueText)。时机必须在最终 map —— 多行 cue 以字面 \N 聚合,
   // 包折器按它分段;放回聚合循环会把两半的换行插错位。排在末位,避免位置实参错位。
-  wrapText?: (text: string, role: "translation" | "original") => string
+  wrapText?: (text: string, role: "translation" | "original") => string,
+  reviewed?: ReadonlyMap<number, string>
 ): string => {
   type CueEntry = { assStart: string; assEnd: string; translation: string; original: string; originalOnly: boolean };
   // Map key = 时间码行的【行号】(findTimeLineIndexBefore):文本 key 会把时间码
@@ -576,8 +666,16 @@ export const buildAssBilingualBody = (
     }
   });
 
-  return Array.from(subtitles.values())
-    .map(({ assStart, assEnd, translation, original, originalOnly }) => {
+  return Array.from(subtitles)
+    .map(([timeIndex, { assStart, assEnd, translation, original, originalOnly }]) => {
+      const edit = reviewed?.get(timeIndex);
+      if (edit !== undefined) {
+        translation = edit.replace(/\n/g, "\\N");
+        originalOnly = !translation.trim();
+      }
+      // 先转标签再包折:覆盖标签按零宽计,字面 <i> 会被算进行宽。
+      translation = inlineStylesToAss(translation);
+      original = inlineStylesToAss(original);
       // 宽度自适应换行在最终成文上做:译文/原文按各自字号(29 vs 38 字容量)独立包折。
       const transText = wrapText ? wrapText(translation, "translation") : translation;
       const origText = wrapText ? wrapText(original, "original") : original;
@@ -657,7 +755,7 @@ const groupCues = (lines: string[], contentIndices: number[], translatedLines: s
  * 拼 SRT,绝不重扫正文。对规范输入与旧 vttToSrt 路径逐字节一致(时间码 .→,、
  * 丢弃 cue settings / WEBVTT / NOTE / cue id、剥 VTT 内联标签、cue 间一个空行)。
  */
-export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], translatedLines: string[], isOriginalFirst: boolean, softFilled?: ReadonlySet<number>, emptied?: ReadonlySet<number>): string => {
+export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], translatedLines: string[], isOriginalFirst: boolean, softFilled?: ReadonlySet<number>, emptied?: ReadonlySet<number>, reviewed?: ReadonlyMap<number, string>): string => {
   let seq = 0;
   const cues: string[] = [];
   for (const [timeIdx, group] of groupCues(lines, contentIndices, translatedLines, softFilled, emptied)) {
@@ -667,7 +765,8 @@ export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], 
     // 会在时间轴后紧跟一个空行,而空行是 SRT 的 cue 分隔符 —— 整条 cue 被截断。
     // 有意清空的槽位除外:填空格(不断 cue、视觉空白),整条 cue 全空时只出原文。
     const trans = fillEmptyTranslations(group.trans.map((line) => stripVttInline(line)), origs, group.emptiedFlags);
-    const body = joinBilingualHalves(origs.join("\n"), trans.join("\n"), isOriginalFirst, "\n", group.originalOnly);
+    const edit = reviewed?.get(timeIdx);
+    const body = joinBilingualHalves(origs.join("\n"), edit ?? trans.join("\n"), isOriginalFirst, "\n", edit === undefined ? group.originalOnly : !edit.trim());
     cues.push(`${seq}\n${normalizeVttTimeLine(lines[timeIdx].trim())}\n${body}`);
   }
   // 与 vttToSrt 收尾一致:合并 3+ 连续空行(空译文留下的尾随空行 + cue 间空行)
@@ -1431,6 +1530,8 @@ export const buildNativeAssRebuild = (
  * quirks). removeChars/ASS-tag-restore happen BEFORE this (see callers).
  */
 export const assembleSubtitleOutput = (input: {
+  /** Reviewed timed cues keyed by source timecode line. Edits may change the number of text lines. */
+  reviewedTimedCues?: ReadonlyMap<number, string>;
   /** All physical lines of the source file. */
   lines: string[];
   /** Physical index of each translatable content line (from filterSubLines). */
@@ -1477,6 +1578,10 @@ export const assembleSubtitleOutput = (input: {
 }): string => {
   const { lines, contentIndices, contentLines, fileType, assContentStartIndex, tagMaps, isBilingual, isOriginalFirst, bilingualFormat, assNativeRebuild, assStyle, sourceLanguage, exportLang, softFilledIndices: softFilled, emptiedIndices: emptied, assAutoWrap } = input;
   // 每个槽位装配为一个物理行;ASS 的硬换行已由 restore 转成字面 \\N。
+  let reviewed = input.reviewedTimedCues;
+  if (reviewed && fileType === "vtt") {
+    reviewed = new Map(Array.from(reviewed, ([i, text]) => [i, stripVttInline(text)]));
+  }
   const convertVttToAss = isBilingual && fileType === "vtt" && bilingualFormat === "ass";
   const translatedLines = input.translatedLines.map((line) => (convertVttToAss ? stripVttInline(line) : line).replace(/\r\n?|\n/g, " "));
   if (isBilingual && fileType === "ass" && assNativeRebuild) {
@@ -1489,11 +1594,11 @@ export const assembleSubtitleOutput = (input: {
       : undefined;
     // 同时导出原生 VTT 时，contentLines 仍保有说话人标注。
     const originals = fileType === "vtt" ? contentLines.map((line) => stripVttInline(line)) : contentLines;
-    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText)}`;
+    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText, reviewed)}`;
   }
   if (isBilingual && fileType === "vtt" && bilingualFormat === "srt") {
     // 按源 cue 结构生成 SRT，正文里形似时间码的行也属于当前 cue。
-    return buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied);
+    return buildVttBilingualSrt(lines, contentIndices, translatedLines, isOriginalFirst, softFilled, emptied, reviewed);
   }
 
   // null = "drop from final join" sentinel,用于 SRT/VTT 多行 cue 聚合后跳过补位行
@@ -1598,13 +1703,14 @@ export const assembleSubtitleOutput = (input: {
   // 同一个 cue 的原文和译文各自成组，避免多行字幕逐行交错。
   if (isBilingual && (fileType === "srt" || fileType === "vtt" || fileType === "sbv")) {
     const cueGroups = groupCues(lines, contentIndices, translatedLines, softFilled, emptied, fileType === "sbv" ? SBV_TIME_REGEX : undefined);
-    cueGroups.forEach((group) => {
+    cueGroups.forEach((group, timeIndex) => {
       // cue 内非首行从输出中移除:内容并进首行的双语体。
       for (const idx of group.indices.slice(1)) outputLines[idx] = null;
       // 空译文回退原文以保持行对齐。removeChars 主动清空的行用空格占位，整组清空时只出原文。
       const allOrig = group.origs.join("\n");
       const allTrans = fillEmptyTranslations(group.trans, group.origs, group.emptiedFlags).join("\n");
-      outputLines[group.firstIndex] = joinBilingualHalves(allOrig, allTrans, isOriginalFirst, "\n", group.originalOnly);
+      const edit = reviewed?.get(timeIndex);
+      outputLines[group.firstIndex] = joinBilingualHalves(allOrig, edit ?? allTrans, isOriginalFirst, "\n", edit === undefined ? group.originalOnly : !edit.trim());
     });
   }
 

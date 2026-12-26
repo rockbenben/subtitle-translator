@@ -2,7 +2,7 @@
 
 import "./uploadSourceCard.css";
 import { useRef, type ComponentProps, type ReactNode } from "react";
-import { App, Button, Card, Space, Tooltip, Upload } from "antd";
+import { App, Button, Card, Space, Spin, Tooltip, Upload } from "antd";
 import type { UploadProps } from "antd";
 import { ClearOutlined, UploadOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import type useFileUpload from "@/app/hooks/useFileUpload";
 import { formatRejectedFileNames, isAcceptedFile, partitionAcceptedFiles } from "@/app/utils";
 
 type UploadState = Pick<ReturnType<typeof useFileUpload>, "sourceText" | "setSourceText" | "fileList" | "uploadMode" | "singleFileMode" | "handleFileUpload" | "handleUploadRemove" | "handleUploadChange" | "resetUpload"> & {
+  isFileProcessing?: boolean;
   multipleFiles?: ReturnType<typeof useFileUpload>["multipleFiles"];
   addFiles?: ReturnType<typeof useFileUpload>["addFiles"];
 };
@@ -30,6 +31,9 @@ interface UploadSourceCardProps {
   onClear?: () => void;
   /** 源被替换(拖入新文件 / 删文件)时连带清掉的产物。 */
   onSourceChange?: () => void;
+  /** Keep a stopped batch when adding or removing files within multi-file mode. */
+  onBatchChange?: (removed?: File) => void;
+  onAddToSingle?: (file: File) => boolean;
   /** 运行中锁定上传、编辑与清空。 */
   locked?: boolean;
   rows?: number;
@@ -52,13 +56,20 @@ interface UploadSourceCardProps {
  * - `showUploadList` 传裸布尔:Upload 的 disabled 才会连带撤掉文件列表的删除 ✕。
  * - 多文件模式下源文本框只在 `uploadMode === "single"` 时出现(单文件工具永远是 single)。
  */
-const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = false, onClear, onSourceChange, locked = false, rows, autoSize, textDirection, className, itemRender, extraActions, hasClearableContent = false, children }: UploadSourceCardProps) => {
+const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = false, onClear, onSourceChange, onBatchChange, onAddToSingle, locked = false, rows, autoSize, textDirection, className, itemRender, extraActions, hasClearableContent = false, children }: UploadSourceCardProps) => {
   const t = useTranslations("common");
   const { message } = App.useApp();
   const uploadWrapRef = useRef<HTMLDivElement>(null);
   const single = !multiFile || upload.singleFileMode;
   const isEmpty = !hasClearableContent && !upload.sourceText && upload.fileList.length === 0 && (upload.multipleFiles?.length ?? 0) === 0;
   const formatsDisplay = formatsHint ?? fileTypes.label;
+  const notifyAdd = () => {
+    const current = upload.fileList[0]?.localFile;
+    if (!single && onBatchChange && current) onBatchChange();
+    else if (!single && upload.uploadMode === "single" && current && onAddToSingle) return onAddToSingle(current);
+    else onSourceChange?.();
+    return true;
+  };
   const warnUnsupported = (rejected: readonly Pick<File, "name">[]) => {
     message.warning(t("unsupportedFileFormat", { files: formatRejectedFileNames(rejected), formats: formatsDisplay }));
   };
@@ -69,7 +80,7 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
     if (accepted.length === 0) return;
 
     const filesToAdd = single ? accepted.slice(0, 1) : accepted;
-    onSourceChange?.();
+    if (!notifyAdd()) return;
     if (upload.addFiles) {
       upload.addFiles(filesToAdd, { replace: single });
     } else {
@@ -84,7 +95,9 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
       {...dropProps}
       title={
         <span className="upload-source-title">
-          <span className="upload-source-dot" aria-hidden />
+          {upload.isFileProcessing ? (
+            <span role="status" aria-label={t("pleaseWait")}><Spin size="small" /></span>
+          ) : <span className="upload-source-dot" aria-hidden />}
           <span>{t("sourceArea")}</span>
         </span>
       }
@@ -123,7 +136,6 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
         <Upload
           disabled={locked || undefined}
           customRequest={({ file }) => {
-            onSourceChange?.();
             upload.handleFileUpload(file as File);
           }}
           accept={fileTypes.accept}
@@ -136,12 +148,15 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
               if (rejected[0] === file) warnUnsupported(rejected);
               return Upload.LIST_IGNORE;
             }
+            if (!notifyAdd()) return Upload.LIST_IGNORE;
             if (single) upload.resetUpload();
             return undefined;
           }}
           onRemove={(file) => {
-            onSourceChange?.();
-            return upload.handleUploadRemove(file);
+            const stayInBatch = !single && !!onBatchChange && upload.fileList.length > 1;
+            if (stayInBatch) onBatchChange(upload.fileList.find((item) => item.uid === file.uid)?.localFile);
+            else onSourceChange?.();
+            return upload.handleUploadRemove(file, stayInBatch);
           }}
           onChange={upload.handleUploadChange}
           fileList={upload.fileList}
@@ -163,6 +178,7 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
       {upload.uploadMode === "single" && (
         <div className="upload-source-editor">
           <SourceArea
+            documentId={upload.fileList[0]?.uid}
             variant="borderless"
             textDirection={textDirection}
             locked={locked}

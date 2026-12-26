@@ -19,7 +19,7 @@ import { getLangDir } from "rtl-detect";
 import { useNavGroups } from "@/app/components/projects";
 import { groupOf, pathOf, type ToolKey } from "@/app/lib/toolRegistry";
 import { isChineseLocale } from "@/app/utils";
-import { feedbackHref } from "./config";
+import { feedbackHref, getGithubInfo } from "./config";
 import { LanguageSelector } from "./LanguageSelector";
 import { DesktopNav } from "./DesktopNav";
 
@@ -28,30 +28,6 @@ const CommandPalette = dynamic(() => import("./CommandPalette").then((module) =>
 const MobileNavDrawer = dynamic(() => import("./MobileNavDrawer"), { ssr: false });
 
 const iconStyle = { fontSize: 18 };
-
-/**
- * 路径到 GitHub 仓库映射
- * Path to GitHub repository mapping
- */
-const PATH_TO_GITHUB_MAP: Record<string, string> = {
-  "subtitle-translator": "https://github.com/rockbenben/subtitle-translator",
-  "json-translate": "https://github.com/rockbenben/json-translate",
-  "md-translator": "https://github.com/rockbenben/md-translator",
-  "text-splitter": "https://github.com/rockbenben/text-splitter",
-  "text-joiner": "https://github.com/rockbenben/text-joiner",
-  "brace-expander": "https://github.com/rockbenben/brace-expander",
-  "text-diff": "https://github.com/rockbenben/text-diff",
-  "chinese-conversion": "https://github.com/rockbenben/chinese-conversion",
-  "novel-processor": "https://github.com/rockbenben/novel-processor",
-};
-
-const DEFAULT_GITHUB = "https://github.com/rockbenben/web-tools-by-ai";
-
-const getGithubInfo = (pathname: string): { url: string; repoName: string | null } => {
-  const match = Object.entries(PATH_TO_GITHUB_MAP).find(([key]) => pathname.includes(key));
-  if (!match) return { url: DEFAULT_GITHUB, repoName: null };
-  return { url: match[1], repoName: match[0] };
-};
 
 const getCurrentMenuKey = (pathname: string): string => {
   const segments = pathname.split("/").filter(Boolean);
@@ -142,7 +118,6 @@ export function Navigation({ standaloneTool }: { standaloneTool?: ToolKey }) {
                   height: 24,
                   borderRadius: 6,
                   background: "var(--accent)",
-                  color: "#ffffff",
                   alignItems: "center",
                   justifyContent: "center",
                   flexShrink: 0,

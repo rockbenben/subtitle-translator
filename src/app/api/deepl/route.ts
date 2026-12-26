@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as deepl from "deepl-node";
+import { readBodyCapped } from "../readBodyCapped";
 
 interface TranslationRequest {
   text: string;
@@ -15,13 +16,25 @@ const TARGET_LANG_MAPPING: Record<string, string> = {
   pt: "pt-BR",
 };
 
-// 默认重试 5 次,连接超时 60s。
-const options = { maxRetries: 5, minTimeout: 60000 };
+// No SDK-level retries: deepl-node's maxRetries adds up to N retries AFTER the
+// first attempt and minTimeout acts as a per-attempt timeout floor (6×60s under
+// the client's pRetry would amplify to ~24 upstream calls and mask 429s from
+// rateLimitGate). Keep a single attempt with the 10s SDK default timeout floor.
+const options = { maxRetries: 0, minTimeout: 10000 };
+
+// Hard ceiling on incoming proxy payload (1 MiB, >100× default 5000-char chunk).
+const MAX_REQUEST_BODY_BYTES = 1_048_576;
 
 export async function POST(req: NextRequest) {
+  const capped = await readBodyCapped(req, MAX_REQUEST_BODY_BYTES);
+  if (capped.kind === "too-large") {
+    return NextResponse.json({ error: "Request body too large" }, { status: 413 });
+  }
+
   let parsed: unknown;
   try {
-    parsed = await req.json();
+    if (capped.kind !== "ok") throw new Error("Request body could not be read");
+    parsed = JSON.parse(capped.text);
   } catch {
     // Must not fall through to the generic 500 below — the browser client's
     // isRetryableError retries every 5xx three times, and a body that failed to
@@ -50,6 +63,7 @@ export async function POST(req: NextRequest) {
     }
 
     const target_lang = TARGET_LANG_MAPPING[rawTargetLang] || rawTargetLang;
+    // deepl-node exposes no per-call AbortSignal; single-attempt 10s floor bounds abandoned calls.
     const translator = new deepl.Translator(authKey, options);
 
     const result = await translator.translateText(

@@ -1,4 +1,6 @@
+import { nvidiaFields } from "../../lib/translation/nvidiaModels";
 import { NextRequest, NextResponse } from "next/server";
+import { readBodyCapped } from "../readBodyCapped";
 
 interface NvidiaRequest {
   apiKey?: string;
@@ -6,7 +8,7 @@ interface NvidiaRequest {
   model: string;
   temperature?: number;
   top_p?: number;
-  chat_template_kwargs?: Record<string, unknown>;
+  reasoning_effort?: unknown;
 }
 
 const NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -60,10 +62,19 @@ function parseJsonObject(raw: string): ChatCompletion | undefined {
   return undefined;
 }
 
+// Hard ceiling on incoming proxy payload (2 MiB, leaving headroom for ${fullText} prompts).
+const MAX_REQUEST_BODY_BYTES = 2_097_152;
+
 export async function POST(req: NextRequest) {
+  const capped = await readBodyCapped(req, MAX_REQUEST_BODY_BYTES);
+  if (capped.kind === "too-large") {
+    return NextResponse.json({ error: "Request body too large" }, { status: 413 });
+  }
+
   let parsed: unknown;
   try {
-    parsed = await req.json();
+    if (capped.kind !== "ok") throw new Error("Request body could not be read");
+    parsed = JSON.parse(capped.text);
   } catch {
     // Must not fall through to the generic 500 below — the browser client's
     // isRetryableError retries every 5xx three times, and a body that failed to
@@ -82,7 +93,7 @@ export async function POST(req: NextRequest) {
   const body = parsed as NvidiaRequest;
 
   try {
-    const { apiKey, messages, model, temperature, top_p, chat_template_kwargs } = body;
+    const { apiKey, messages, model, temperature, top_p, reasoning_effort } = body;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: "Missing or invalid parameter: messages must be a non-empty array" }, { status: 400 });
@@ -109,7 +120,7 @@ export async function POST(req: NextRequest) {
 
     if (temperature !== undefined) requestBody.temperature = temperature;
     if (top_p !== undefined) requestBody.top_p = top_p;
-    if (chat_template_kwargs !== undefined) requestBody.chat_template_kwargs = chat_template_kwargs;
+    Object.assign(requestBody, nvidiaFields(model, reasoning_effort));
 
     // Forward the incoming request's abort signal: when the browser gives up
     // (per-request timeout in useTranslationState, or the user cancels), Next

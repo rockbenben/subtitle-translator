@@ -2,23 +2,24 @@
 
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
 import { ConfigProvider, App, theme, Layout } from "antd";
+import type { Locale } from "antd/es/locale";
 import { ReactNode, useEffect } from "react";
 import { useMounted } from "@/app/hooks/useMounted";
 import { useLocale } from "next-intl";
 import { getLangDir } from "rtl-detect";
 import { antdThemeFor, ANTD_CSS_VAR_KEY } from "./antdTheme";
 
-type ThemesProviderProps = { children: ReactNode };
+type ThemesProviderProps = { children: ReactNode; antdLocale?: Locale };
 
-export default function ThemesProvider({ children }: ThemesProviderProps) {
+export default function ThemesProvider({ children, antdLocale }: ThemesProviderProps) {
   return (
     <NextThemesProvider attribute="class" defaultTheme="system" enableSystem>
-      <AntdConfigProvider>{children}</AntdConfigProvider>
+      <AntdConfigProvider antdLocale={antdLocale}>{children}</AntdConfigProvider>
     </NextThemesProvider>
   );
 }
 
-function AntdConfigProvider({ children }: ThemesProviderProps) {
+function AntdConfigProvider({ children, antdLocale }: ThemesProviderProps) {
   const { resolvedTheme } = useTheme();
   const locale = useLocale();
   const direction = getLangDir(locale);
@@ -33,7 +34,7 @@ function AntdConfigProvider({ children }: ThemesProviderProps) {
   };
 
   return (
-    <ConfigProvider direction={direction} button={{ autoInsertSpace: false }} theme={config}>
+    <ConfigProvider locale={antdLocale} direction={direction} button={{ autoInsertSpace: false }} theme={config}>
       {/* 下移避开 56px 吸顶顶栏，防止全局提示遮挡导航 */}
       <App message={{ top: 64 }}>
         <AccentSync />

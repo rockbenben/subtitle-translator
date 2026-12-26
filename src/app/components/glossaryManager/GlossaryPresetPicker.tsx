@@ -68,10 +68,28 @@ const GlossaryPresetPicker = () => {
         </Popconfirm>
       </Flex>
       <Modal title={t("presetNew")} open={createOpen} onOk={handleCreate} onCancel={() => setCreateOpen(false)} width={isMobile ? "90vw" : undefined}>
-        <Input placeholder={t("presetNamePlaceholder")} value={presetName} onChange={(e) => setPresetName(e.target.value)} onPressEnter={handleCreate} autoFocus />
+        <Input
+          placeholder={t("presetNamePlaceholder")}
+          value={presetName}
+          onChange={(e) => setPresetName(e.target.value)}
+          onPressEnter={(e) => {
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            handleCreate();
+          }}
+          autoFocus
+        />
       </Modal>
       <Modal title={t("presetRename")} open={renameOpen} onOk={handleRename} onCancel={() => setRenameOpen(false)} width={isMobile ? "90vw" : undefined}>
-        <Input placeholder={t("presetNamePlaceholder")} value={presetName} onChange={(e) => setPresetName(e.target.value)} onPressEnter={handleRename} autoFocus />
+        <Input
+          placeholder={t("presetNamePlaceholder")}
+          value={presetName}
+          onChange={(e) => setPresetName(e.target.value)}
+          onPressEnter={(e) => {
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            handleRename();
+          }}
+          autoFocus
+        />
       </Modal>
     </Flex>
   );

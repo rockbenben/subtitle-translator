@@ -30,6 +30,7 @@ import {
   DiffOutlined,
   MergeCellsOutlined,
   AppstoreOutlined,
+  FilePdfOutlined,
 } from "@ant-design/icons";
 import { useTranslations, useLocale } from "next-intl";
 import { isChineseLocale } from "@/app/utils";
@@ -60,6 +61,7 @@ const externalTools: ExternalTool[] = [
   { key: "aishort", title: "AI Short", icon: <ExperimentOutlined /> },
   { key: "legendtalk", titleKey: "navigation.externalTools.legendtalk", icon: <MessageOutlined /> },
   { key: "imgprompt", titleKey: "navigation.externalTools.imgprompt", icon: <BgColorsOutlined /> },
+  { key: "reflowpdf", title: "ReflowPDF", icon: <FilePdfOutlined /> },
   { key: "learndata", titleKey: "navigation.externalTools.learndata", icon: <BookOutlined />, chineseOnly: true },
   { key: "hub365", titleKey: "navigation.externalTools.hub365", icon: <AppstoreOutlined /> },
 ];
@@ -71,10 +73,10 @@ const getExternalHref = (key: string, locale: string, isChinese: boolean): strin
       if (locale === "zh-hant") return "https://www.aishort.top/zh-Hant";
       if (locale === "id") return "https://www.aishort.top/ind";
       return `https://www.aishort.top/${locale}`;
-    case "chatbox":
-      return `http://chat.newzone.top/?lang=${isChinese ? "zh" : "en"}`;
     case "imgprompt":
       return `https://prompt.newzone.top/${locale}`;
+    case "reflowpdf":
+      return `https://pdf.newzone.top/${locale}/`;
     case "legendtalk":
       return `https://talk.newzone.top/${locale}`;
     case "learndata":

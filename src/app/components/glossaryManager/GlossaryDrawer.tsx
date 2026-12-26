@@ -6,7 +6,8 @@ import { PlusOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, SearchO
 import { useTranslations } from "next-intl";
 import { useTranslationContext } from "@/app/components/TranslationContext";
 import { languages } from "@/app/lib/translation/languages-data";
-import { readTextFile, getErrorMessage } from "@/app/utils";
+import { readTextFile } from "@/app/utils/readTextFile";
+import { getErrorMessage } from "@/app/utils";
 import { mergeImportedTerms, parseGlossaryTsv, type GlossaryTerm } from "@/app/lib/translation/glossary";
 import { useFileExport } from "@/app/hooks/useFileExport";
 import { useIsMobile } from "@/app/hooks/useIsMobile";

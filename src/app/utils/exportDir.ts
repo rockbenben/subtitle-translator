@@ -158,6 +158,21 @@ const readGrantedHandle = async (toolKey: string): Promise<ExportDirHandle | nul
   }
 };
 
+/** 每批任务独立编号，0 表示默认下载目录。浏览器重读句柄后对象会变，同名目录也可能在不同位置。 */
+export const createExportDestinationTracker = () => {
+  const destinations: (string | FileSystemDirectoryHandle)[] = [];
+  return async (): Promise<number> => {
+    if (!currentTool) return 0;
+    const dir = nativeExportDir ? await getExportDirName(currentTool) : await readGrantedHandle(currentTool);
+    if (!dir) return 0;
+    for (const [index, prior] of destinations.entries()) {
+      if (dir === prior) return index + 1;
+      if (typeof dir !== "string" && typeof prior !== "string" && await dir.isSameEntry(prior).catch(() => false)) return index + 1;
+    }
+    return destinations.push(dir);
+  };
+};
+
 /** 该工具当前生效的导出目录名（浏览器只给文件夹名，不给完整路径）。没有则 null。 */
 export const getExportDirName = async (toolKey: string): Promise<string | null> => {
   // 【这条路不许抛】调用方是 ExportFolder 挂载时的 `void refreshDir().then()`，抛出去

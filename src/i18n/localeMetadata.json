@@ -1,0 +1,21 @@
+{
+  "zh": { "ogLocale": "zh_CN", "htmlLang": "zh-CN", "hreflang": "zh-CN" },
+  "zh-hant": { "ogLocale": "zh_TW", "htmlLang": "zh-TW", "hreflang": "zh-Hant" },
+  "en": { "ogLocale": "en_US" },
+  "pt": { "ogLocale": "pt_BR", "htmlLang": "pt-BR", "hreflang": "pt-BR" },
+  "es": { "ogLocale": "es_ES" },
+  "hi": { "ogLocale": "hi_IN" },
+  "ar": { "ogLocale": "ar_SA" },
+  "fr": { "ogLocale": "fr_FR" },
+  "de": { "ogLocale": "de_DE" },
+  "ja": { "ogLocale": "ja_JP" },
+  "ko": { "ogLocale": "ko_KR" },
+  "ru": { "ogLocale": "ru_RU" },
+  "vi": { "ogLocale": "vi_VN" },
+  "th": { "ogLocale": "th_TH" },
+  "tr": { "ogLocale": "tr_TR" },
+  "bn": { "ogLocale": "bn_BD" },
+  "id": { "ogLocale": "id_ID" },
+  "it": { "ogLocale": "it_IT" },
+  "hu": { "ogLocale": "hu_HU" }
+}

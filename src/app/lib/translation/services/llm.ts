@@ -1,31 +1,23 @@
 // Translation services - LLM APIs (OpenAI, DeepSeek, Gemini, etc.)
 
-import type { ReasoningEffort, ThinkingDirective, TranslateTextParams, TranslationService } from "../types";
+import type { TranslateTextParams, TranslationService } from "../types";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "../config";
 import {
   defaultConfigs,
-  hasOwnLevelsTable,
-  GLM_5_3_ALWAYS_THINKING_RE,
-  isAdaptiveThinkingClaude,
-  isAlwaysThinkingClaude,
-  isBetweenToolsOffClaude,
-  isCustomModel,
-  isThinkingModel,
   isApiKeyOptional,
-  matchesThinkingGeneration,
-  pickThinkingLevel,
-  resolveEffortForModel,
+  modelSelectionError,
+  hasFixedTemperature,
   relayHintWouldHelp,
   resolveWireEndpoint,
-  TOKENHUB_ADAPTIVE_RE,
-  TOKENHUB_ALWAYS_THINKING_RE,
   OPENAI_COMPAT_KEYS,
   OPENAI_COMPAT_PROVIDERS,
   getProviderEndpoints,
-  getProviderModels,
+  classifyEndpointUrl,
   type OpenAICompatProviderKey,
   type OpenAICompatProviderSpec,
 } from "../registry";
+import { buildThinkingExtraBody, buildClaudeThinkingBody, buildGeminiThinkingConfig, buildNvidiaThinkingParams } from "./thinking";
+export { buildThinkingExtraBody, buildClaudeThinkingBody, buildGeminiThinkingConfig, buildNvidiaThinkingParams } from "./thinking";
 import { getAIModelPromptParts } from "../utils";
 import { isNetworkError } from "@/app/utils/errorUtils";
 
@@ -59,10 +51,11 @@ type OpenAICompatRequestConfig = {
    */
   sessionHeader?: string;
   extraBody?: Record<string, unknown>;
+  contentFormat?: "mistral";
 };
 
 const openAICompatRequest = async (cfg: OpenAICompatRequestConfig): Promise<string> => {
-  const { params, serviceName, endpoint, defaultModel, defaultTemperature, extraHeaders, sessionHeader, extraBody } = cfg;
+  const { params, serviceName, endpoint, defaultModel, defaultTemperature, extraHeaders, sessionHeader, extraBody, contentFormat } = cfg;
   const { apiKey, model, temperature } = params;
   const { effectiveSystemPrompt, prompt } = preparePrompts(params);
   // apiKey 可选的服务跳过 requireApiKey —— 判据查 registry 的 isApiKeyOptional,
@@ -101,7 +94,7 @@ const openAICompatRequest = async (cfg: OpenAICompatRequestConfig): Promise<stri
     }),
     signal: params.signal,
   });
-  return getOpenAICompatContent(data, serviceName);
+  return getOpenAICompatContent(data, serviceName, contentFormat);
 };
 
 // Factory adapter over registry.resolveWireEndpoint(唯一的出口地址计算,
@@ -110,211 +103,26 @@ const openAICompatRequest = async (cfg: OpenAICompatRequestConfig): Promise<stri
 const resolveEndpoint = (key: OpenAICompatProviderKey, spec: OpenAICompatProviderSpec, params: TranslateTextParams): string =>
   resolveWireEndpoint(key, { url: params.url, useRelay: spec.defaultUseRelay !== undefined && params.useRelay, relayBase: params.relayBase });
 
-// ═════════════════════════════════════════════════════════════════════════
-// Two-tier OpenAI-compat service generation:
-//   - TIER 1 (thinking-aware): registered in THINKING_BUILDERS below. Each
-//     entry is `gated(service, shape)` — the shared gate + one effort→wire shape.
-//   - TIER 2 (base / no builder): OPENAI_COMPAT provider 里【没有】THINKING_BUILDERS
-//     条目的那些 —— 名单由这两处派生，别在这里重列（重列过一次就漂过一次）。Factory returns
-//     a pass-through service. isThinkingCapableProvider is false for these, so the
-//     UI offers no thinking control at all — including on custom SKUs.
-// Adding a thinking-capable provider = tag its SKU(s) in the registry + add one
-// `gated(...)` entry here. Service implementation is auto-derived.
-// ═════════════════════════════════════════════════════════════════════════
-
-type ExtraBodyBuilder = (params: TranslateTextParams) => Record<string, unknown>;
-
-// An effort→wire-payload shape. `effort` is the orchestrator-derived reasoning
-// level: a value = thinking ON, undefined = OFF. For server-default-ON vendors the
-// OFF branch MUST return an EXPLICIT disable, never `{}` — omitting silently bills
-// reasoning tokens (the DeepSeek "10M tokens" MD-translation report).
-type EffortShape = (effort: ReasoningEffort | undefined, model?: string) => Record<string, unknown>;
-
-// The gate every thinking-aware OpenAI-compat provider shares: inject a payload
-// ONLY for a registry-tagged (= known) model — untagged user-typed SKUs are left
-// alone because we don't know their protocol (forcing a param could break an
-// unrelated model). Factors the per-vendor `isThinkingModel(...) ? shape : {}`
-// boilerplate into one place so each provider only declares its wire shape.
-//
-// Custom (untagged) models on a thinking-capable provider get the 3-state
-// Off/On/Auto control (default Off):
-//   - Off(默认)→ 发【显式 disable】:server-default-ON 的 custom SKU(mimo-v2-omni
-//     这类)只有显式关才真的关,省略会静默烧推理 token(DeepSeek「10M tokens」事故)。
-//   - effort → ENABLE shape;Auto → 完全省略(逃生口)。
-// ⚠ 这个默认对「拒绝 thinking 参数」的新旗舰是已知代价:手填 kimi-k3(只收顶层
-// reasoning_effort)在没碰过任何开关的默认态就会收到 thinking:{type:"disabled"}
-// 而 4xx —— 逃生口是把思考档切到 Auto。这不是漏洞是取舍:未知 SKU 无从判断
-// 「省略安全」还是「显式关才安全」,两边都有真实事故,选了防静默计费的那边。
-// Listed-but-untagged models (mistral-large-latest) never reach here with an
-// effort — deriveThinkingParams returns undefined for them. Tagged models keep
-// full control (disable when off).
-const gated =
-  (service: OpenAICompatProviderKey, shape: EffortShape): ExtraBodyBuilder =>
-  (p) => {
-    const model = p.model || OPENAI_COMPAT_PROVIDERS[service].defaultModel;
-    const effort = p.reasoningEffort;
-    // Tagged model: 2-state (absence → disable, effort → enable).
-    if (isThinkingModel(service, model)) return shape(effort === "auto" ? undefined : effort, model);
-    // Custom model: 3-state Off/On/Auto. DEFAULT (absence → undefined) is Off → send
-    // the explicit disable; "auto" → omit (the escape for SKUs a STRICT provider would
-    // 422 on the disable); effort → enable. The disable/enable are the user's call —
-    // a 422 from an unsupported SKU surfaces as a translation error.
-    if (isCustomModel(service, model)) {
-      if (effort === "auto") return {};
-      return shape(effort, model); // undefined (default Off) → disable; effort → enable
-    }
-    // Listed-but-untagged model (e.g. mistral-large-latest): known non-thinking → OMIT.
-    return {};
-  };
-
-// ── Shared wire shapes (reused across vendors with identical protocols) ──────
-//
-// 思考档位定义与官方文档统一收敛在 registry.ts，此处按各厂商线格式协议分流。
-
-// Binary `thinking: {type}` — Moonshot (Kimi), Doubao (Seed), Zhipu (GLM), MiMo.
-const thinkingType: EffortShape = (e) => ({ thinking: { type: e ? "enabled" : "disabled" } });
-
-// Binary `enable_thinking` boolean — SiliconFlow / 阿里百炼 Token Plan / Baidu ERNIE (Qianfan).
-// 官方参数为顶层 enable_thinking 布尔值（非 thinking 对象）。
-const enableThinking: EffortShape = (e) => ({ enable_thinking: !!e });
-
-// 厂商无关闭值的型号：关闭态发该 SKU 官方最低档 effort（如 grok、groq、stepfun、kimi-k3 等）。
-const lowestTierOnly =
-  (service: OpenAICompatProviderKey): EffortShape =>
-  (e, model) => ({ reasoning_effort: pickThinkingLevel(service, model ?? OPENAI_COMPAT_PROVIDERS[service].defaultModel, e) });
-
-// 「thinking: { type: "adaptive" }」族：MiniMax M3 / TokenHub minimax-m3。
-const adaptiveThinking: EffortShape = (e) => ({ thinking: { type: e ? "adaptive" : "disabled" } });
-
-// 支持显式 "none" 关闭的型号（如 Qwen 3.8 / Cerebras qwen）。
-const reasoningEffortOrNone: EffortShape = (e) => ({ reasoning_effort: e ?? "none" });
-
-// OpenAI / Azure OpenAI：根据 SKU 是否声明 thinkingLevels 决定关闭值。
-// 声明档位表者官方无 none，关闭态取最低档；未声明者发显式 "none"。
-const openaiEffort =
-  (service: OpenAICompatProviderKey): EffortShape =>
-  (e, model) => {
-    const sku = model ?? OPENAI_COMPAT_PROVIDERS[service].defaultModel;
-    const levels = getProviderModels(service).find((m) => m.value === sku)?.thinkingLevels;
-    return { reasoning_effort: levels?.length ? pickThinkingLevel(service, sku, e) : e ?? "none" };
-  };
-
-// `reasoning_effort` binary high|none — Cohere (command-a-reasoning) + Mistral.
-const reasoningEffortBinary: EffortShape = (e) => ({ reasoning_effort: e ? "high" : "none" });
-
-// Qwen3.8 (DashScope)：开启态发 reasoning_effort（枚举映射：high -> xhigh），关闭态发 enable_thinking: false。
-const QWEN_EFFORT: Record<ReasoningEffort, string> = { low: "low", medium: "medium", high: "xhigh" };
-const qwenThinking: EffortShape = (e) => (e ? { reasoning_effort: QWEN_EFFORT[e] } : { enable_thinking: false });
-
-// 火山方舟（豆包按量线）：开启态发顶层 reasoning_effort，关闭态发 thinking: { type: "disabled" }。
-const doubaoThinking: EffortShape = (e) => (e ? { reasoning_effort: e } : { thinking: { type: "disabled" } });
-
-// DeepSeek V4: thinking:{type} + reasoning_effort (always "high" tier).
-// Exported for the "10M tokens" regression test.
-export const buildDeepseekExtraBody: EffortShape = (e) => (e ? { thinking: { type: "enabled" }, reasoning_effort: "high" } : { thinking: { type: "disabled" } });
-
-// MiniMax：M3.1 Flash 强制思考（adaptive + reasoning_effort，不收 disabled）；M3 支持 disabled 关闭。
-const minimaxThinking: EffortShape = (e, model) =>
-  model === "MiniMax-M3.1-Flash"
-    ? { thinking: { type: "adaptive" }, reasoning_effort: pickThinkingLevel("minimax", model, e) }
-    : adaptiveThinking(e);
-
-// TokenHub（腾讯）：分流规则与 registry 保持一致。
-// ① minimax-m3 族：仅接受 adaptive/disabled；
-// ② 官方不支持关闭族（glm-5.3 / kimi-k3）：发官方最低档 reasoning_effort；
-// ③ 其它可开关型号：发 thinking: { type: "enabled" | "disabled" }。
-const tokenhubThinking: EffortShape = (e, model) => {
-  const id = model ?? OPENAI_COMPAT_PROVIDERS.tokenhub.defaultModel;
-  if (TOKENHUB_ADAPTIVE_RE.test(id)) return adaptiveThinking(e);
-  if (TOKENHUB_ALWAYS_THINKING_RE.test(id)) return lowestTierOnly("tokenhub")(e, id);
-  return thinkingType(e);
-};
-
-// (No temperature handling here: providers whose lineup rejects/locks the param
-// simply omit `defaultTemperature` in their registry spec — the factory then
-// never sends it. See OpenAICompatProviderSpec.defaultTemperature.)
-
-const THINKING_BUILDERS: Partial<Record<OpenAICompatProviderKey, ExtraBodyBuilder>> = {
-  // `reasoning_effort` enum, explicit "none" off (server-default-ON)
-  openai: gated("openai", openaiEffort("openai")),
-  // Azure 镜像 openai 同形态（部署名映射同一批 GPT-5 SKU）。
-  azureopenai: gated("azureopenai", openaiEffort("azureopenai")),
-  // Grok: 官方无 none，关闭态发最低档 low。
-  grok: gated("grok", lowestTierOnly("grok")),
-  // DeepSeek V4: thinking:{type} + reasoning_effort (always "high" tier)
-  deepseek: gated("deepseek", buildDeepseekExtraBody),
-  // Qwen3: enable_thinking + reasoning_effort
-  qwen: gated("qwen", qwenThinking),
-  // Moonshot: K2.x 用 thinking:{type}；kimi-k3 仅思考模式，关闭态发最低档 low。
-  moonshot: gated("moonshot", (e, model) =>
-    matchesThinkingGeneration("moonshot", model ?? "")
-      ? lowestTierOnly("moonshot")(e, model!)
-      : thinkingType(e),
-  ),
-  doubao: gated("doubao", doubaoThinking),
-  // GLM-5.3 系仅接受 thinking:{type:"enabled"} 配 reasoning_effort，关闭态映射到最低档 low。
-  zhipu: gated("zhipu", (e, model) => ({ thinking: { type: "enabled" }, reasoning_effort: pickThinkingLevel("zhipu", model!, e) })),
-  // Step 3.7 Flash: 官方无 none/disabled，关闭态发最低档。
-  stepfun: gated("stepfun", lowestTierOnly("stepfun")),
-  mimo: gated("mimo", thinkingType),
-  minimax: gated("minimax", minimaxThinking),
-  // SiliconFlow / 千帆: 顶层 enable_thinking 布尔值。
-  siliconflow: gated("siliconflow", enableThinking),
-  qianfan: gated("qianfan", enableThinking),
-  // Binary reasoning_effort high|none (server-default-ON): Cohere + Mistral.
-  cohere: gated("cohere", reasoningEffortBinary),
-  mistral: gated("mistral", reasoningEffortBinary),
-  // OpenRouter: 统一 reasoning 对象。关不掉的型号发最低档 effort，可关闭型号发 { enabled: false }。
-  openrouter: gated("openrouter", (e, model) => {
-    const mandatory = !!getProviderModels("openrouter").find((m) => m.value === model)?.thinkingLevels?.length;
-    if (!e) return { reasoning: mandatory ? { effort: pickThinkingLevel("openrouter", model!, undefined) } : { enabled: false } };
-    return { reasoning: { effort: resolveEffortForModel("openrouter", model!, e) } };
-  }),
-  // Groq: gpt-oss 官方无 none，关闭态发最低档 low。
-  groq: gated("groq", lowestTierOnly("groq")),
-  // Cerebras: gpt-oss 关不掉（发最低档 low）；qwen-3.8-27b 支持 none 关闭。
-  cerebras: gated("cerebras", (e, model) =>
-    hasOwnLevelsTable("cerebras", model ?? OPENAI_COMPAT_PROVIDERS.cerebras.defaultModel)
-      ? lowestTierOnly("cerebras")(e, model!)
-      : reasoningEffortOrNone(e),
-  ),
-  volcengine: gated("volcengine", thinkingType),
-  // 阿里百炼 Token Plan: 裸 enable_thinking 布尔值；glm-5.3 系仅思考模式，发最低档 reasoning_effort。
-  alibaba: gated("alibaba", (e, model) =>
-    GLM_5_3_ALWAYS_THINKING_RE.test(model ?? OPENAI_COMPAT_PROVIDERS.alibaba.defaultModel)
-      ? lowestTierOnly("alibaba")(e, model!)
-      : enableThinking(e),
-  ),
-  // TokenHub: 腾讯大模型服务平台（逐型号分流规则见 tokenhubThinking）。
-  tokenhub: gated("tokenhub", tokenhubThinking),
-};
-
-// Exposed for the SERVER_DEFAULT_THINKING_ON invariant test: the thinking extra
-// body a provider injects for given params (so tests can assert OFF → non-empty
-// disable payload). Returns {} for providers with no builder.
-export const buildThinkingExtraBody = (service: OpenAICompatProviderKey, params: TranslateTextParams): Record<string, unknown> => THINKING_BUILDERS[service]?.(params) ?? {};
-
-// Factory: generate a TranslationService from a provider spec key, optionally
-// wiring in a thinking extra-body builder. 网络错误 → 可行动提示的改写不在
-// 这里 —— 它对每个服务都一样,统一在 withNetworkHint(services/index.ts)。
-const makeOpenAICompat = (key: OpenAICompatProviderKey, extraBodyBuilder?: ExtraBodyBuilder): TranslationService => {
+const makeOpenAICompat = (key: OpenAICompatProviderKey): TranslationService => {
   const spec = OPENAI_COMPAT_PROVIDERS[key] as OpenAICompatProviderSpec;
-  return async (params) =>
-    openAICompatRequest({
+  return async (params) => {
+    const error = modelSelectionError(key, params);
+    if (error) throw new Error(error);
+    return openAICompatRequest({
       params,
       serviceName: spec.label,
       endpoint: resolveEndpoint(key, spec, params),
       defaultModel: spec.defaultModel,
-      defaultTemperature: spec.defaultTemperature,
+      defaultTemperature: hasFixedTemperature(key, params.model || spec.defaultModel, params.url) ? undefined : spec.defaultTemperature,
       extraHeaders: spec.extraHeaders,
       sessionHeader: spec.sessionHeader,
-      extraBody: extraBodyBuilder?.(params),
+      extraBody: buildThinkingExtraBody(key, params),
+      contentFormat: key === "mistral" ? "mistral" : undefined,
     });
+  };
 };
 
-// Auto-generate every OpenAI-compat service: each provider gets a base service,
-// thinking-aware ones additionally pick up their builder from the registry.
-const openAICompatServicesBase = Object.fromEntries(OPENAI_COMPAT_KEYS.map((k) => [k, makeOpenAICompat(k, THINKING_BUILDERS[k])])) as Record<OpenAICompatProviderKey, TranslationService>;
+const openAICompatServicesBase = Object.fromEntries(OPENAI_COMPAT_KEYS.map((k) => [k, makeOpenAICompat(k)])) as Record<OpenAICompatProviderKey, TranslationService>;
 
 // DeepSeek extra wrap: the generic relay-hint (CORS → "API Relay") already comes
 // from withNetworkHint (services/index.ts); DeepSeek additionally rewrites a 403
@@ -371,15 +179,10 @@ export const gemini: TranslationService = async (params) => {
   const key = requireApiKey("Gemini", apiKey);
   const effectiveModel = model || defaultConfigs.gemini.model!;
 
-  // Gemini 3.x thinking control lives in buildGeminiThinkingConfig — read the
-  // three-state behaviour there, not here (a duplicated summary drifted once
-  // already: it claimed unlisted SKUs omit the level on Off, while the builder
-  // sends the lowest level; only "auto" omits).
-  //
   // No temperature: Gemini 3.x strongly recommends the default (1.0; lower
   // values risk looping/degraded reasoning) — the config has no temperature
   // field (registry), so the request omits it and the server default applies.
-  const generationConfig: Record<string, unknown> = buildGeminiThinkingConfig(effectiveModel, reasoningEffort);
+  const generationConfig: Record<string, unknown> = buildGeminiThinkingConfig(effectiveModel, reasoningEffort, params.url);
 
   // Auth via x-goog-api-key header — the only form the official docs still
   // document (the ?key= query param has been removed from ai.google.dev's
@@ -461,21 +264,19 @@ export const YANDEX_DIRECT_ENDPOINT = getProviderEndpoints("yandex")![0].url;
 
 export const yandex: TranslationService = async (params) => {
   const model = buildYandexModelUri(params.model, params.folderId);
+  // The current official Chat example carries OpenAI-Project in addition to
+  // the model URI. An explicit gpt:// URI decides the folder, not a stale UI
+  // field, and a user-supplied gateway does not inherit this header.
+  const official = classifyEndpointUrl("yandex", params.url);
+  const folder = /^gpt:\/\/([^/]+)\//i.exec(model)?.[1] ?? params.folderId?.trim();
   return openAICompatRequest({
     params: { ...params, model },
     serviceName: "Yandex",
     endpoint: resolveWireEndpoint("yandex", { url: params.url, useRelay: params.useRelay, relayBase: params.relayBase }),
     defaultModel: model,
     defaultTemperature: defaultConfigs.yandex.temperature as number,
+    extraHeaders: official.kind === "default" && folder ? { "OpenAI-Project": folder } : undefined,
   });
-};
-
-// NVIDIA NIM 的思考参数通过 chat_template_kwargs 传递。
-// 仅对打标且非空的 DeepSeek 思考模型发送 chat_template_kwargs: { thinking: true }。
-export const buildNvidiaThinkingParams = (reasoningEffort: ThinkingDirective | undefined, model: string): Record<string, unknown> => {
-  if (!isThinkingModel("nvidia", model)) return {};
-  if (!reasoningEffort || reasoningEffort === "auto") return {};
-  return { chat_template_kwargs: { thinking: true } };
 };
 
 export const nvidia: TranslationService = async (params) => {
@@ -483,7 +284,7 @@ export const nvidia: TranslationService = async (params) => {
   const { effectiveSystemPrompt, prompt } = preparePrompts(params);
 
   const effectiveModel = model || defaultConfigs.nvidia.model!;
-  const thinkingParams = buildNvidiaThinkingParams(reasoningEffort, effectiveModel);
+  const thinkingParams = buildNvidiaThinkingParams(reasoningEffort, effectiveModel, url);
 
   const requestBody: Record<string, unknown> = {
     messages: [
@@ -575,65 +376,13 @@ export const llm: TranslationService = async (params) => {
 // workerParity.test.ts 再拿它去钉 Worker 的 PROVIDER_URLS。
 export const CLAUDE_DIRECT_ENDPOINT = getProviderEndpoints("claude")![0].url;
 
-/**
- * Gemini 的 generationConfig 构造（具名导出供 provider catalog 同步）。
- * 档位表由 registry 提供，关闭态映射到最低档（Gemma 4 的 minimal 会关闭思考）。
- */
-export const buildGeminiThinkingConfig = (model: string, directive: ThinkingDirective | undefined): Record<string, unknown> => {
-  // Gemini 2.x/1.x 不支持 thinkingLevel。
-  if (/^gemini-[12]\./.test(model)) return {};
-  const out: Record<string, unknown> = {};
-  const level = (want?: ReasoningEffort) => pickThinkingLevel("gemini", model, want);
-  if (isThinkingModel("gemini", model)) {
-    out.thinkingConfig = { thinkingLevel: level(directive && directive !== "auto" ? directive : undefined) };
-  } else if (isCustomModel("gemini", model) && directive !== "auto") {
-    // Custom model 3-state: default Off (undefined) → lowest accepted level;
-    // effort → that level; "auto" → omit (skip thinkingConfig, follow server default).
-    out.thinkingConfig = { thinkingLevel: level(directive || undefined) };
-  }
-  return out;
-};
-
-// Request-shaping for Claude's thinking generations — exported for thinking.test.ts.
-// - Adaptive gen: effort → thinking:{type:"adaptive"} + output_config.effort;
-//   关闭态分三种：Always-on（不发 thinking）、Sonnet 5.5（发 between_tools）、其余老世代（发 disabled）。
-// - Extended gen (Haiku 4.5, Sonnet 4.6): effort → thinking:{type:"enabled", budget_tokens}。
-export const buildClaudeThinkingBody = (model: string, directive: ThinkingDirective | undefined): { maxTokens: number; body: Record<string, unknown> } => {
-  const adaptive = isAdaptiveThinkingClaude(model);
-  const alwaysOn = isAlwaysThinkingClaude(model);
-  const autoDirective = directive === "auto";
-  const effort: ReasoningEffort | undefined = autoDirective ? undefined : directive;
-  const betweenToolsOff = adaptive && !effort && !autoDirective && !alwaysOn && isBetweenToolsOffClaude(model);
-  // Anthropic requires budget_tokens < max_tokens. When thinking may engage, raise max_tokens to 16384.
-  const mayThink = !!effort || (adaptive && (autoDirective || alwaysOn || betweenToolsOff));
-  const body: Record<string, unknown> = {};
-  if (adaptive) {
-    if (effort) {
-      body.thinking = { type: "adaptive" };
-      body.output_config = { effort };
-    } else if (!autoDirective) {
-      if (alwaysOn) {
-        // Always-on SKU: omit thinking param
-      } else if (betweenToolsOff) {
-        body.thinking = { type: "between_tools" };
-      } else {
-        body.thinking = { type: "disabled" };
-      }
-    }
-  } else if (effort) {
-    const CLAUDE_BUDGET: Record<ReasoningEffort, number> = { low: 4096, medium: 10000, high: 12000 };
-    body.thinking = { type: "enabled", budget_tokens: CLAUDE_BUDGET[effort] };
-  }
-  return { maxTokens: mayThink ? 16384 : 8096, body };
-};
-
 export const claude: TranslationService = async (params) => {
   const { apiKey, model, reasoningEffort, useRelay } = params;
   const { effectiveSystemPrompt, promptPrefix, promptSuffix } = preparePrompts(params);
 
   const key = requireApiKey("Claude", apiKey);
   const effectiveModel = model || defaultConfigs.claude.model!;
-  const { maxTokens, body: thinkingBody } = buildClaudeThinkingBody(effectiveModel, reasoningEffort);
+  const { maxTokens, body: thinkingBody } = buildClaudeThinkingBody(effectiveModel, reasoningEffort, params.url);
 
   // Block arrays (not plain strings) are the form that accepts `cache_control`
   // — required since Claude is the ONLY provider where prompt caching is off

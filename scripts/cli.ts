@@ -30,7 +30,8 @@ import { REQUIRES_EXPLICIT_SOURCE, isMethodSupportedForLanguage } from "../src/a
 import { isDefiniteAuthFailure } from "../src/app/lib/translation/retry";
 import { migrateConfig } from "../src/app/lib/translation/config";
 import { sanitizeSettings, isTranslationSettings, pickRuntimeGlobals, type TranslationSettings } from "../src/app/lib/translation/settingsSchema";
-import { validateTranslationInputs } from "../src/app/hooks/translation/validation";
+import { sameLanguageCode } from "../src/app/utils/sourceLanguageRule";
+import { validateTranslationCredentials } from "../src/app/hooks/translation/validation";
 import type { TranslationConfig } from "../src/app/lib/translation/types";
 import { deriveGlossaryHelpers } from "../src/app/lib/translation/glossary";
 import { applyRemoveCharsToLines } from "../src/app/utils/textUtils";
@@ -493,20 +494,9 @@ const main = async (): Promise<number> => {
   }
 
   // 跳过与源语言相同的目标，其余目标继续翻译，避免把原文写成成功的译文文件。
-  //    比较【大小写不敏感】,与紧邻上方按 pathKey 折叠目标语言的那段同一判据:
-  //    `-f en -t EN` 裸串比不相等 → EN 活下来 → 语言表校验只打一句听着无害的
-  //    warning → translateCore 的同语言短路(也是裸串比)同样不触发 → 每一行都
-  //    真的发出 en→EN 请求,计费、写出 movie.EN.srt、exit 0。正是本段注释说它要
-  //    防的那件事。localeCompare 的 sensitivity:"accent" 只忽略大小写,不会把
-  //    zh-hans/zh-hant 这类真不同的标签折到一起。
-  // toLowerCase 而非 localeCompare:后者不传 locale 时用【宿主默认排序规则】——
-  // 土耳其语环境把 i/I 视为不同字母,`it` vs `IT` 判不相等,这条守卫在那台机器上
-  // 静默失效(照常计费翻一遍 it→IT)。toLowerCase 是 Unicode 默认映射、与环境无关,
-  // 也正是紧邻上方 pathKey 折叠输入路径用的同一种比较。
-  const sameLang = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const selfTargets = targets.filter((lang) => sameLang(sourceLanguage, lang));
+  const selfTargets = targets.filter((lang) => sameLanguageCode(sourceLanguage, lang));
   if (selfTargets.length > 0) {
-    targets = targets.filter((lang) => !sameLang(sourceLanguage, lang));
+    targets = targets.filter((lang) => !sameLanguageCode(sourceLanguage, lang));
     if (targets.length === 0) {
       console.error(`error: source and target language are both "${selfTargets[0]}" — nothing to translate.`);
       return 2;
@@ -514,9 +504,7 @@ const main = async (): Promise<number> => {
     console.error(`warning: skipping ${selfTargets.map((l) => `"${l}"`).join(", ")} — same as the source language.`);
   }
 
-  // ② 凭据(与语言无关)。multiLanguageMode:true + targetLanguages:[] 只走
-  //    凭据分支;sourceLanguage/targetLanguage 在该形态下不会被读。
-  const cred = validateTranslationInputs({ config: baseConfig, method, sourceLanguage: "auto", targetLanguage: "zh", multiLanguageMode: true, targetLanguages: [] });
+  const cred = validateTranslationCredentials(method, baseConfig);
   if (!cred.ok) {
     console.error(`error: ${"errorKey" in cred ? `method "${method}" ${CRED_ERROR_TEXT[cred.errorKey]}` : cred.errorMessage}`);
     return 2;

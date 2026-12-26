@@ -116,7 +116,10 @@ const PromptPresetPicker = () => {
           placeholder={t("presetNamePlaceholder")}
           value={presetName}
           onChange={(e) => setPresetName(e.target.value)}
-          onPressEnter={handleSavePreset}
+          onPressEnter={(e) => {
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            handleSavePreset();
+          }}
           autoFocus
         />
       </Modal>

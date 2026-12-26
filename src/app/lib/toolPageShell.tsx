@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
@@ -31,7 +31,7 @@ export async function ToolPageShell({ toolKey, locale, children }: { toolKey: To
   return (
     <NextIntlClientProvider messages={clientMessages}>
       <article>
-        <Suspense>{children}</Suspense>
+        {children}
       </article>
     </NextIntlClientProvider>
   );

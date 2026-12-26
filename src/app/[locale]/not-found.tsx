@@ -1,9 +1,5 @@
 "use client";
 
-// 桌面自维护文件(sync 的 [locale] 规则只含 /error.tsx,本文件不同步)——
-// 与上游 web-tools-by-ai 的 [locale]/not-found.tsx 手工对齐:上游升级了本地化 +
-// 5s 倒计时 + 首页按钮时这边跟一遍。NotFound 命名空间由 SHARED_NAMESPACES 随同步带入。
-
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -19,6 +15,7 @@ export default function NotFound() {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations("NotFound");
+  const tCommon = useTranslations("common");
   const homePath = `/${locale}`;
   const [countdown, setCountdown] = useState(5);
 
@@ -41,7 +38,7 @@ export default function NotFound() {
         subTitle={`${t("description")} (${countdown}s)`}
         extra={
           <Link href={homePath}>
-            <Button type="primary">{t("goHome")}</Button>
+            <Button type="primary">{tCommon("goHome")}</Button>
           </Link>
         }
       />

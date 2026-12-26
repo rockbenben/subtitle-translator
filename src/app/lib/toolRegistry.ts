@@ -7,6 +7,7 @@
  * GlobalSchemas, ToolPageShell) live in seo.ts / toolPageShell.tsx and
  * re-import from here.
  */
+import metadata from "@/i18n/localeMetadata.json";
 import pkg from "../../../package.json";
 
 export const SITE_URL = "https://tools.newzone.top";
@@ -23,36 +24,26 @@ export const SITE_VERSION: string = pkg.version;
  * Map internal locale codes to OpenGraph locale format (language_TERRITORY).
  * For BCP-47 (Schema.org `inLanguage`) we transform underscore → hyphen.
  */
-const OG_LOCALE_MAP: Record<string, string> = {
-  zh: "zh_CN",
-  "zh-hant": "zh_TW",
-  en: "en_US",
-  pt: "pt_BR",
-  es: "es_ES",
-  hi: "hi_IN",
-  ar: "ar_SA",
-  fr: "fr_FR",
-  de: "de_DE",
-  ja: "ja_JP",
-  ko: "ko_KR",
-  ru: "ru_RU",
-  vi: "vi_VN",
-  th: "th_TH",
-  tr: "tr_TR",
-  bn: "bn_BD",
-  id: "id_ID",
-  it: "it_IT",
-  hu: "hu_HU",
-};
+const localeMetadata: Record<string, { ogLocale: string; htmlLang?: string; hreflang?: string }> = metadata;
 
 /** Convert internal locale to OpenGraph locale format (e.g. "zh" → "zh_CN") */
 export function getOGLocale(locale: string): string {
-  return OG_LOCALE_MAP[locale] ?? locale;
+  return localeMetadata[locale]?.ogLocale ?? locale;
 }
 
 /** Convert internal locale to BCP-47 tag for Schema.org inLanguage (e.g. "zh" → "zh-CN") */
 export function getBcp47Locale(locale: string): string {
   return getOGLocale(locale).replace("_", "-");
+}
+
+/** Normalize internal locale code to canonical hreflang attribute (e.g. "zh-hant" → "zh-Hant"). */
+export function getHreflang(locale: string): string {
+  return localeMetadata[locale]?.hreflang ?? locale;
+}
+
+/** Normalize internal locale code to BCP-47 html[lang] attribute (e.g. "zh-hant" → "zh-TW"). */
+export function getHtmlLang(locale: string): string {
+  return localeMetadata[locale]?.htmlLang ?? locale;
 }
 
 /**

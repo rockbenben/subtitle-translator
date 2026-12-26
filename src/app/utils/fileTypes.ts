@@ -21,7 +21,7 @@ const fileTypes = {
     extensions: [".srt", ".ass", ".ssa", ".vtt", ".sbv", ".lrc"],
   },
   data: {
-    extensions: [".csv", ".tsv", ".xml", ".jsonl", ".ndjson", ".rss", ".atom"],
+    extensions: [".csv", ".tsv", ".xml", ".jsonl", ".ndjson", ".jsonc", ".json5", ".rss", ".atom"],
     displayExtensions: [".csv", ".tsv", ".xml", ".jsonl"],
   },
   yaml: {
@@ -36,11 +36,11 @@ const fileTypes = {
     displayExtensions: [".html", ".css", ".js", ".ts", ".tsx"],
   },
   code: {
-    extensions: [".py", ".java", ".sql", ".c", ".cpp", ".h", ".hpp", ".cs", ".go", ".rs", ".rb", ".php", ".sh", ".bash", ".ps1", ".bat", ".kt", ".swift", ".lua", ".pl", ".r", ".scala", ".dart", ".gradle", ".groovy", ".clj", ".ex", ".exs", ".erl", ".hs", ".jl", ".vb", ".fs", ".m", ".mm", ".zig", ".nim", ".proto", ".prisma", ".sol"],
+    extensions: [".py", ".java", ".sql", ".c", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".cs", ".go", ".rs", ".rb", ".php", ".sh", ".bash", ".zsh", ".ps1", ".psm1", ".psd1", ".bat", ".kt", ".kts", ".swift", ".lua", ".pl", ".pm", ".r", ".scala", ".dart", ".gradle", ".groovy", ".clj", ".ex", ".exs", ".heex", ".erl", ".hs", ".jl", ".vb", ".fs", ".m", ".mm", ".zig", ".nim", ".proto", ".prisma", ".sol", ".mts", ".cts", ".asm", ".s", ".diff", ".patch"],
     displayExtensions: [".py", ".java", ".go", ".rs", ".sql"],
   },
   markup: {
-    extensions: [".rst", ".tex", ".adoc", ".asciidoc", ".org"],
+    extensions: [".rst", ".tex", ".adoc", ".asciidoc", ".org", ".mdx"],
     displayExtensions: [".rst", ".tex"],
   },
 } as const satisfies Record<string, FileTypeDefinition>;
