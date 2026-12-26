@@ -10,6 +10,7 @@ export interface PendingUpdate {
   /// 用户点了 Skip 流量照花,且 capabilities 也被迫开 download-and-install)。
   /// JS 插件的 Progress 事件只给 chunkLength,总量在 Started 事件里,这里累加。
   downloadAndInstall: (onProgress?: DownloadProgress) => Promise<void>;
+  close: () => Promise<void>;
 }
 
 export interface UpdateCheckResult {
@@ -24,23 +25,34 @@ export const checkForUpdates = async (): Promise<UpdateCheckResult> => {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();
     if (!update) return { hasUpdate: false };
+    let closed = false;
+    const close = async () => {
+      if (closed) return;
+      closed = true;
+      try { await update.close(); } catch (error) { console.warn("Could not release updater resources", error); }
+    };
     return {
       hasUpdate: true,
       update: {
         version: update.version,
         currentVersion: update.currentVersion,
+        close,
         downloadAndInstall: async (onProgress) => {
           let downloaded = 0;
           let total: number | null = null;
-          await update.download((event) => {
-            if (event.event === "Started") {
-              total = event.data.contentLength ?? null;
-            } else if (event.event === "Progress") {
-              downloaded += event.data.chunkLength;
-              onProgress?.(downloaded, total);
-            }
-          });
-          await update.install();
+          try {
+            await update.download((event) => {
+              if (event.event === "Started") {
+                total = event.data.contentLength ?? null;
+              } else if (event.event === "Progress") {
+                downloaded += event.data.chunkLength;
+                onProgress?.(downloaded, total);
+              }
+            });
+            await update.install();
+          } finally {
+            await close();
+          }
         },
       },
     };

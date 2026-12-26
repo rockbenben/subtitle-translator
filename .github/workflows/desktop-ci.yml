@@ -36,7 +36,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 24
           cache: yarn
 
       - name: Install Rust toolchain
@@ -52,12 +52,20 @@ jobs:
       - name: Install frontend dependencies
         run: yarn install --frozen-lockfile
 
+      - name: Desktop version consistency
+        run: node src-tauri/update-version.js --check
+
       - name: ESLint
         run: yarn lint
 
       # next build 的 TS 阶段只盖 app graph,scripts/*.check.ts 这些不在其中
       - name: TypeScript
-        run: yarn typecheck
+        run: |
+          yarn next typegen
+          yarn typecheck
+
+      - name: Frontend tests
+        run: yarn test
 
       - name: Cross-repo contract checks
         shell: bash
@@ -65,6 +73,9 @@ jobs:
           npx tsx scripts/exportDirNative.check.ts
           npx tsx scripts/languagePreference.check.ts
           npx tsx scripts/localeBoot.check.ts
+
+      - name: Build desktop frontend
+        run: yarn build:tauri
 
       - name: Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml

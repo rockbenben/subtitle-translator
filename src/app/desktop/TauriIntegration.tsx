@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { useTheme } from "next-themes";
 import { useAutoUpdate } from "./useAutoUpdate";
 import { useLanguagePreference } from "./useLanguagePreference";
 import { isTauriRuntime, openExternalLink } from "./externalLink";
@@ -38,6 +39,15 @@ installNativeExportDir();
 export default function TauriIntegration() {
   useAutoUpdate();
   useLanguagePreference([...routing.locales]);
+  const { resolvedTheme } = useTheme();
+  useEffect(() => {
+    if (!isTauriRuntime() || (resolvedTheme !== "light" && resolvedTheme !== "dark")) return;
+    let active = true;
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
+      if (active) return getCurrentWindow().setTheme(resolvedTheme);
+    }).catch((error) => console.warn("Could not sync native window theme", error));
+    return () => { active = false; };
+  }, [resolvedTheme]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;

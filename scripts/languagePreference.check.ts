@@ -6,7 +6,7 @@
  *   npx tsx scripts/languagePreference.check.ts
  */
 import assert from "node:assert/strict";
-import { decideLanguage } from "../src/app/desktop/useLanguagePreference";
+import { decideLanguage, resolveSystemLocale } from "../src/app/desktop/useLanguagePreference";
 
 const valid = ["en", "zh", "zh-hant", "ja"];
 const d = (o: Partial<Parameters<typeof decideLanguage>[0]>) => decideLanguage({ current: "en", stored: null, system: "en", valid, redirectDone: false, ...o });
@@ -33,4 +33,9 @@ assert.deepEqual(d({ current: "ja", stored: "zh", redirectDone: true }), { persi
 // stored 是已下线/被手改的语言：不跳到一个不存在的 locale，修复成当前值。
 assert.deepEqual(d({ stored: "xx" }), { persist: "en" });
 
-console.log("decideLanguage: 7 checks passed");
+assert.deepEqual(d({ stored: "xx", system: "ja" }), { redirectTo: "ja", persist: "ja" });
+for (const variant of ["zh-MO", "zh-Hant", "ZH-TW", "zh-HK"]) assert.equal(resolveSystemLocale([variant], valid), "zh-hant");
+assert.equal(resolveSystemLocale(["xx", "ja-JP", "en"], valid), "ja");
+assert.equal(resolveSystemLocale(["zh-CN"], valid), "zh");
+assert.equal(resolveSystemLocale(["xx"], valid), "");
+console.log("decideLanguage and system locale: 15 checks passed");

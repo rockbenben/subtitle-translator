@@ -14,6 +14,7 @@
  *   npx tsx scripts/localeBoot.check.ts
  */
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -56,4 +57,22 @@ assert(
   "boot script must actually be registered on the webview builder",
 );
 
-console.log(`locale boot contract: 5 checks passed (${rustLocales.length} locales)`);
+// Execute the actual initialization script against a synthetic browser: it must match
+// React-side locale resolution and preserve query/hash without writing storage.
+const script = body.replace("__VALID__", rustLocales.map((l) => JSON.stringify(l)).join(","));
+for (const [stored, languages, expected] of [
+  [null, ["zh-MO", "en"], "zh-hant"],
+  [null, ["xx", "ja-JP"], "ja"],
+  ["zh", ["ja-JP"], "zh"],
+  ["xx", ["ZH-hant", "en"], "zh-hant"],
+  [null, ["xx"], null],
+] as const) {
+  let path: string | null = null;
+  runInNewContext(script, {
+    location: { pathname: "/en/", search: "?test=1", hash: "#preview", replace: (v: string) => { path = v; } },
+    localStorage: { getItem: () => stored, setItem: () => { throw new Error("unexpected preference write"); } },
+    navigator: { language: languages[0], languages },
+  });
+  assert.equal(path, expected ? `/${expected}/?test=1#preview` : null);
+}
+console.log(`locale boot contract: 10 checks passed (${rustLocales.length} locales)`);

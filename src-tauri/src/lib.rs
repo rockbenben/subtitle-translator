@@ -27,18 +27,29 @@ fn export_dir_file(app: &tauri::AppHandle) -> Option<PathBuf> {
 /// 保持系统默认下载目录，而不是把文件写进一个不存在的路径后静默失败。
 fn load_export_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     let raw = std::fs::read_to_string(export_dir_file(app)?).ok()?;
-    let dir = PathBuf::from(raw.trim());
+    let dir = PathBuf::from(raw);
     dir.is_dir().then_some(dir)
 }
 
-fn save_export_dir(app: &tauri::AppHandle, dir: &Path) {
-    let Some(file) = export_dir_file(app) else {
-        return;
-    };
-    if let Some(parent) = file.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(file, dir.to_string_lossy().as_ref());
+/// Persist the chosen directory before reporting success. A failed save must not
+/// replace the previous setting or cause exports to silently use another path.
+fn persist_export_dir(file: &Path, dir: &Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    let parent = file.parent().ok_or_else(|| Error::new(ErrorKind::InvalidInput, "no config directory"))?;
+    let value = dir.to_str().ok_or_else(|| Error::new(ErrorKind::InvalidInput, "export directory is not UTF-8"))?;
+    std::fs::create_dir_all(parent)?;
+    let (tmp, mut output) = create_unique_file(parent, "export-dir.tmp")?
+        .ok_or_else(|| Error::new(ErrorKind::AlreadyExists, "no temporary config file available"))?;
+    let result = output.write_all(value.as_bytes()).and_then(|_| output.sync_all());
+    drop(output);
+    let result = result.and_then(|_| std::fs::rename(&tmp, file));
+    if result.is_err() { let _ = std::fs::remove_file(&tmp); }
+    result
+}
+
+fn save_export_dir(app: &tauri::AppHandle, dir: &Path) -> Result<(), String> {
+    let file = export_dir_file(app).ok_or("no app config dir")?;
+    persist_export_dir(&file, dir).map_err(|e| e.to_string())
 }
 
 /// 当前导出目录，给工具页那个按钮显示用。None = 系统默认下载目录。
@@ -53,7 +64,7 @@ fn get_export_dir(app: tauri::AppHandle) -> Option<String> {
 /// 跑在 tauri 的异步运行时线程池上，不是主线程 —— 这正是 tauri 文档给 blocking
 /// 对话框 API 推荐的形态。托盘菜单事件在主线程，所以那边用 spawn 转过来调它。
 #[tauri::command]
-async fn choose_export_dir(app: tauri::AppHandle) -> Option<String> {
+async fn choose_export_dir(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let mut dialog = app.dialog().file();
@@ -61,9 +72,10 @@ async fn choose_export_dir(app: tauri::AppHandle) -> Option<String> {
     if let Some(start) = load_export_dir(&app).or_else(|| app.path().download_dir().ok()) {
         dialog = dialog.set_directory(start);
     }
-    let dir = dialog.blocking_pick_folder()?.into_path().ok()?;
-    save_export_dir(&app, &dir);
-    Some(dir.display().to_string())
+    let Some(picked) = dialog.blocking_pick_folder() else { return Ok(None); };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    save_export_dir(&app, &dir)?;
+    Ok(Some(dir.display().to_string()))
 }
 
 /// 忘掉已选目录，导出回到系统下载目录（工具页那个 ↺ 按钮）。
@@ -208,10 +220,11 @@ var current=seg?seg[1].toLowerCase():null;
 if(!current)return;
 var stored=null;
 try{stored=localStorage.getItem(KEY);}catch(e){}
-var sys=(navigator.language||"en").toLowerCase();
-var sysLocale=sys.indexOf("zh")===0?(/tw|hk|hant/.test(sys)?"zh-hant":"zh"):sys.split("-")[0];
-var pref=stored;
-if(!pref&&VALID.indexOf(sysLocale)!==-1)pref=sysLocale;
+var pref=stored&&VALID.indexOf(stored)!==-1?stored:null;
+if(!pref){var languages=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"en"];
+for(var i=0;i<languages.length;i++){var parts=languages[i].toLowerCase().split("-");
+var candidate=parts[0]==="zh"?(/(^|-)(tw|hk|mo|hant)(-|$)/.test(languages[i].toLowerCase())?"zh-hant":"zh"):parts[0];
+if(VALID.indexOf(candidate)!==-1){pref=candidate;break;}}}
 if(pref&&VALID.indexOf(pref)!==-1&&pref!==current){
 location.replace(location.pathname.replace(/^\/[a-z]{2}(?:-[a-z]+)?/i,"/"+pref)+location.search+location.hash);
 }
@@ -685,6 +698,27 @@ mod tests {
     std::fs::create_dir_all(&dir).unwrap();
     dir
   }
+
+    #[test]
+    fn export_dir_config_save_reports_failure_and_preserves_existing_state() {
+      let dir = unique_temp_dir();
+      let config = dir.join("export-dir.txt");
+      let first = dir.join("first");
+      let second = dir.join("second");
+      std::fs::create_dir(&first).unwrap();
+      std::fs::create_dir(&second).unwrap();
+      persist_export_dir(&config, &first).unwrap();
+      assert_eq!(std::fs::read_to_string(&config).unwrap(), first.to_str().unwrap());
+      persist_export_dir(&config, &second).unwrap();
+      assert_eq!(std::fs::read_to_string(&config).unwrap(), second.to_str().unwrap());
+      let blocked = dir.join("blocked");
+      std::fs::create_dir(&blocked).unwrap();
+      assert!(persist_export_dir(&blocked, &first).is_err());
+      assert!(blocked.is_dir());
+      assert_eq!(std::fs::read_to_string(&config).unwrap(), second.to_str().unwrap());
+      assert!(!dir.join("export-dir.tmp").exists());
+      std::fs::remove_dir_all(&dir).ok();
+    }
 
   #[test]
   fn unique_file_yields_without_touching_existing() {

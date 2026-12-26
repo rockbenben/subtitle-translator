@@ -47,6 +47,8 @@
 
 ## capabilities 最小权限(`capabilities/default.json`)
 
+- 主窗口仅本地，共用 `core:default` 已收窄为窗口主题及更新资源释放命令：`core:window:allow-set-theme`、`core:resources:allow-close`。
+
 - `opener:default` 被拆成 `allow-open-url` + `allow-default-urls`:
   外链拦截器只调 `openUrl`(scheme 限 http/https/mailto/tel);
   default 集合里的 `reveal-item-in-dir` 没有调用点,不收。

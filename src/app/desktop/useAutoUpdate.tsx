@@ -29,6 +29,7 @@ export const useAutoUpdate = ({ startupDelay = 3000, checkInterval = 24 * 60 * 6
         cancelText: t.remindLater,
         okText: t.installNow,
         focusable: { autoFocusButton: "cancel" },
+        afterClose: () => { void update.close(); },
         footer: (_, { CancelBtn, OkBtn }) => (
           <Flex gap={8} justify="flex-end" wrap>
             <CancelBtn />
@@ -78,7 +79,7 @@ export const useAutoUpdate = ({ startupDelay = 3000, checkInterval = 24 * 60 * 6
       try {
         skipped = localStorage.getItem(SKIPPED_KEY) || "";
       } catch {}
-      if (skipped === r.update.version) return;
+      if (skipped === r.update.version) { await r.update.close(); return; }
       confirm(r.update);
     }
   }, [confirm]);

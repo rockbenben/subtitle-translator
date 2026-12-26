@@ -16,12 +16,18 @@ const read = () => {
     return null;
   }
 };
-const localeOf = (p: string) => p.match(/^\/([a-z]{2}(-[a-z]+)?)/i)?.[1] ?? null;
-const systemLocale = () => {
-  const s = (typeof navigator !== "undefined" && navigator.language) || "en";
-  if (s.startsWith("zh")) return /TW|HK|Hant/i.test(s) ? "zh-hant" : "zh";
-  return s.split("-")[0];
+const localeOf = (p: string) => p.match(/^\/([a-z]{2}(-[a-z]+)?)(?=\/|$)/i)?.[1].toLowerCase() ?? null;
+export const resolveSystemLocale = (languages: readonly string[], valid: readonly string[]): string => {
+  for (const language of languages) {
+    const parts = language.toLowerCase().split("-");
+    const locale = parts[0] === "zh" ? (parts.some((part) => ["tw", "hk", "mo", "hant"].includes(part)) ? "zh-hant" : "zh") : parts[0];
+    if (valid.includes(locale)) return locale;
+  }
+  return "";
 };
+const systemLocale = (valid: string[]) => resolveSystemLocale(
+  navigator.languages?.length ? navigator.languages : [navigator.language], valid,
+);
 
 // MODULE-level, not a ref: survives the [locale] layout remount a switch triggers, so
 // the redirect runs exactly once per app launch and never bounces a switch (gotcha #11).
@@ -64,13 +70,13 @@ export const decideLanguage = ({
   // 跳转已经发生过（或用户刚在切换器里选了语言）：当前 locale 就是偏好。
   if (redirectDone) return { persist: current };
 
-  let pref = stored;
+  let pref = stored && valid.includes(stored) ? stored : null;
   let persist: string | undefined;
   if (!pref && valid.includes(system)) {
     pref = system; // 首次启动 → 跟随系统语言
     persist = system;
   }
-  // stored 不在 valid 里（版本间删过语言、被手改过）时一并落到这里修复成 current。
+  // 无效的历史偏好回退到实际受支持的系统语言；两者都不匹配才修复为 current。
   if (pref && valid.includes(pref) && pref !== current) return { redirectTo: pref, persist };
   return { persist: current };
 };
@@ -86,7 +92,7 @@ export function useLanguagePreference(valid: string[]) {
     const { redirectTo, persist } = decideLanguage({
       current,
       stored: read(),
-      system: systemLocale(),
+      system: systemLocale(valid),
       valid,
       redirectDone: sessionRedirectDone,
     });
@@ -96,6 +102,6 @@ export function useLanguagePreference(valid: string[]) {
     // 一致，改它等于给每次上游同步埋一个永久冲突点。导航一律经过这里，用户在
     // 切换器里的手动选择同样会被这条路径记下来。
     if (persist) setPreferredLanguage(persist);
-    if (redirectTo) router.replace(pathname.replace(/^\/[a-z]{2}(-[a-z]+)?/i, `/${redirectTo}`)); // SOFT redirect
+    if (redirectTo) router.replace(pathname.replace(/^\/[a-z]{2}(-[a-z]+)?(?=\/|$)/i, `/${redirectTo}`) + window.location.search + window.location.hash); // SOFT redirect
   }, [pathname, router, valid]);
 }
