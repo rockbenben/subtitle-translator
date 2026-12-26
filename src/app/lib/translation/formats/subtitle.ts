@@ -558,9 +558,8 @@ const FONT_COLOR_NAMES: Record<string, string> = {
   gray: "808080",
   grey: "808080",
 };
-// 匹配 SRT/VTT 内联样式标签:<i>/<b>/<u>/<s> 与带 VTT 类名的 <i.whisper>,不碰 <ibus> 或 `I <3 you`。
-const INLINE_STYLE_TAG = /<(?:([ibus])(?:\.[^\s>]+)?|\/([ibus]))>/gi;
-const INLINE_FONT_TAG = /<(\/?)font(?=\s|>)([^>]*)>/gi;
+// 按正文顺序读取 ASS 覆盖块、SRT 字体标签及带 VTT 类名的样式标签。
+const INLINE_STYLE_TAG = /\{[^{}]*\}|<(\/?)(?:([ibus])(?:\.[^\s>]+)?[ \t]*|font(?=[ \t>])([^>]*))>/gi;
 const FONT_COLOR_ATTR = /(?:^|\s)color\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 
 const parseFontAssColor = (attrs: string): string | null => {
@@ -573,34 +572,28 @@ const parseFontAssColor = (attrs: string): string | null => {
   return r ? `&H${b}${g}${r}&` : null;
 };
 
-/**
- * SRT/VTT 的内联样式标签 → ASS 覆盖标签。libass 不认识 <i>/<font color>,
- * 会把它们当正文画到画面上。颜色栈同时避免无色 <font> 留下悬空 {\c} 与嵌套误清外层颜色。
- */
 const inlineStylesToAss = (text: string): string => {
   if (!text.includes("<")) return text;
-  const colorStack: (string | null)[] = [];
-  const activeColor = (): string | null => {
-    for (let i = colorStack.length - 1; i >= 0; i--) {
-      if (colorStack[i] !== null) return colorStack[i];
+  const depth: Record<string, number> = { i: 0, b: 0, u: 0, s: 0 };
+  const colors: string[] = [];
+
+  return text.replace(INLINE_STYLE_TAG, (tag: string, slash: string, name: string | undefined, attrs = "") => {
+    // 原有 ASS 块直接保留，只转换 SRT/VTT 的标签。
+    if (tag[0] === "{") return tag;
+    if (name) {
+      const key = name.toLowerCase();
+      if (!slash) return ++depth[key] === 1 ? `{\\${key}1}` : "";
+      if (depth[key] > 0) depth[key]--;
+      return depth[key] === 0 ? `{\\${key}0}` : "";
     }
-    return null;
-  };
-  return text
-    .replace(INLINE_STYLE_TAG, (_, open: string | undefined, close: string | undefined) =>
-      open ? `{\\${open.toLowerCase()}1}` : `{\\${close!.toLowerCase()}0}`,
-    )
-    .replace(INLINE_FONT_TAG, (_, close: string, attrs: string) => {
-      if (close) {
-        if (colorStack.length === 0) return "";
-        if (colorStack.pop() === null) return "";
-        const prev = activeColor();
-        return prev ? `{\\c${prev}}` : "{\\c}";
-      }
-      const color = parseFontAssColor(attrs);
-      colorStack.push(color);
-      return color ? `{\\c${color}}` : "";
-    });
+
+    // 无色 <font> 继承外层颜色，关闭时恢复上一层。
+    const previous = colors.at(-1) ?? "";
+    if (slash) colors.pop();
+    else colors.push(parseFontAssColor(attrs) ?? previous);
+    const current = colors.at(-1) ?? "";
+    return current === previous ? "" : `{\\c${current}}`;
+  });
 };
 
 /**

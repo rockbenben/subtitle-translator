@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ClearOutlined } from "@ant-design/icons";
 import { App, Button, ConfigProvider, Flex, Popconfirm, Typography, theme } from "antd";
 import { useTranslations } from "next-intl";
 import { translationCache } from "@/app/lib/storage/indexedDBStorage";
 
 const PREFETCH_TTL_MS = 2000;
+const HOVER_DELAY_MS = 150;
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -27,10 +28,23 @@ export default function ClearTranslationCache({ compact = false }: ClearTranslat
   const [size, setSize] = useState<string>();
   const estimate = useRef<AbortController | null>(null);
   const fetchedAt = useRef(0);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const confirmOpen = useRef(false);
 
-  useEffect(() => () => estimate.current?.abort(), []);
+  const cancelEstimate = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    estimate.current?.abort();
+    estimate.current = null;
+  }, []);
+
+  useEffect(() => cancelEstimate, [cancelEstimate, componentDisabled]);
+
+  const cancelPrefetch = () => {
+    if (!confirmOpen.current) cancelEstimate();
+  };
 
   const refreshSize = () => {
+    window.clearTimeout(hoverTimer.current);
     if (componentDisabled || estimate.current) return;
     if (fetchedAt.current && Date.now() - fetchedAt.current < PREFETCH_TTL_MS) return;
 
@@ -51,17 +65,13 @@ export default function ClearTranslationCache({ compact = false }: ClearTranslat
   };
 
   const onOpenChange = (open: boolean) => {
-    if (!open) {
-      estimate.current?.abort();
-      estimate.current = null;
-      return;
-    }
-    refreshSize();
+    confirmOpen.current = open;
+    if (open) refreshSize();
+    else cancelEstimate();
   };
 
   const resetTranslationCache = async () => {
-    estimate.current?.abort();
-    estimate.current = null;
+    cancelEstimate();
     try {
       const count = await translationCache.clear();
       fetchedAt.current = 0;
@@ -99,8 +109,14 @@ export default function ClearTranslationCache({ compact = false }: ClearTranslat
         size="small"
         type={compact ? "text" : "default"}
         icon={<ClearOutlined aria-hidden />}
-        onPointerEnter={refreshSize}
+        onPointerEnter={() => {
+          if (componentDisabled || confirmOpen.current || estimate.current) return;
+          window.clearTimeout(hoverTimer.current);
+          hoverTimer.current = window.setTimeout(refreshSize, HOVER_DELAY_MS);
+        }}
+        onPointerLeave={cancelPrefetch}
         onFocus={refreshSize}
+        onBlur={cancelPrefetch}
         style={{
           maxInlineSize: "100%",
           blockSize: "auto",
