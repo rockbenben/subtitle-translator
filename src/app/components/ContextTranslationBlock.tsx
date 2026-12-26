@@ -103,7 +103,7 @@ const ContextTranslationBlock = ({ enabled, onEnabledChange, disabled = false, c
     <section
       style={{
         background: enabled ? token.colorPrimaryBg : token.colorFillQuaternary,
-        border: `1px solid ${enabled ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
+        ...(enabled ? { border: `1px solid ${token.colorPrimaryBorder}` } : {}),
         borderRadius: token.borderRadius,
         padding: compact ? "8px 10px" : token.paddingSM,
         marginBottom: compact ? 10 : token.marginSM,

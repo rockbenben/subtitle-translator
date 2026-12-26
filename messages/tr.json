@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Araç veya biçim ara (SRT, Markdown, JSON)...",
     "quickJump": "Hızlı geçiş",
     "recentTools": "Son kullanılanlar",
-    "pinnedTools": "Sabitlenenler",
-    "pinTool": "Aracı sabitle",
-    "unpinTool": "Sabitlemeyi kaldır",
     "featuredTranslation": "Yapay zekâ ile çeviri",
-    "trustOpenSource": "Ücretsiz ve açık kaynak",
-    "trustLocalFirst": "Tarayıcıda yerel işleme",
-    "trustMultiEngine": "30+ yapay zekâ motoru",
     "footerTagline": "Ücretsiz ve açık kaynak · Yerel kullanım öncelikli",
     "commandPaletteHint": "↑↓ Gezin · Enter Aç · Esc Kapat"
   },

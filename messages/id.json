@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Cari alat atau format (SRT, Markdown, JSON)...",
     "quickJump": "Lompat cepat",
     "recentTools": "Baru digunakan",
-    "pinnedTools": "Disematkan",
-    "pinTool": "Sematkan alat",
-    "unpinTool": "Lepas sematan",
     "featuredTranslation": "Terjemahan AI",
-    "trustOpenSource": "Gratis & sumber terbuka",
-    "trustLocalFirst": "Pemrosesan lokal di browser",
-    "trustMultiEngine": "30+ mesin AI",
     "footerTagline": "Gratis & sumber terbuka · Penggunaan lokal diutamakan",
     "commandPaletteHint": "↑↓ Pilih · Enter Buka · Esc Tutup"
   },

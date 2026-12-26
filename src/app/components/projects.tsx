@@ -126,13 +126,6 @@ const GROUP_ICONS: Record<ToolGroup | "otherTools", React.ReactNode> = {
   otherTools: <ToolOutlined aria-hidden />,
 };
 
-/** 核心翻译套件展示的格式微标签 */
-export const TOOL_TAGS: Partial<Record<ToolKey, readonly string[]>> = {
-  subtitleTranslator: ["SRT", "ASS", "VTT", "LRC"],
-  mdTranslator: ["Markdown", "MDX", "Code"],
-  jsonTranslate: ["i18n", "JSONPath", "Batch"],
-};
-
 /** 跨语种格式/用途检索词，供首页过滤与 ⌘K 命令面板命中文件后缀与常见别名 */
 export const TOOL_KEYWORDS = {
   subtitleTranslator: ["srt", "ass", "ssa", "vtt", "sbv", "lrc", "subtitle", "video", "bilingual"],

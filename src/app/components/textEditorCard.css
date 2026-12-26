@@ -1,15 +1,35 @@
+.text-editor-card.ant-card {
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.text-editor-card > .ant-card-head {
+  padding-block: 8px;
+  min-height: 50px;
+}
 .upload-source-title {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-size: 15px;
 }
-
+.upload-source-title > .anticon {
+  color: var(--accent-text);
+  font-size: 17px;
+}
+.text-editor-card > .ant-card-head .ant-btn-sm {
+  min-height: 30px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .text-editor-card > .ant-card-head > .ant-card-head-wrapper {
   flex-wrap: wrap;
-  column-gap: 8px;
+  gap: 6px 8px;
 }
 .text-editor-card > .ant-card-head .ant-card-head-title {
   flex: 1 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 .text-editor-card > .ant-card-head .ant-card-extra {
@@ -26,4 +46,8 @@
 .text-editor-card .ant-input-affix-wrapper-borderless:focus-within {
   outline: none;
   box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ant-card.text-editor-card { transition: none; }
 }

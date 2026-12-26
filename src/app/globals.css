@@ -178,6 +178,30 @@ h6 {
   padding-inline: clamp(16px, 4vw, 24px);
 }
 
+.tool-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 19px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+[data-category="textParser"].tool-icon {
+  color: light-dark(#04765f, #61e1c1);
+  background: rgb(16 185 145 / 13%);
+}
+[data-category="jsonParser"].tool-icon {
+  color: light-dark(#7141c4, #c2a2ff);
+  background: rgb(146 91 255 / 13%);
+}
+[data-category="dataParser"].tool-icon {
+  color: light-dark(#9c5505, #ffbf62);
+  background: rgb(245 158 11 / 14%);
+}
+
 .site-main {
   flex: 1;
   padding-block: 20px 40px;
@@ -316,7 +340,15 @@ h6 {
   .ant-flex.site-header-inner {
     padding-inline: 10px;
   }
-  .nav-brand-mark:not(:only-child) {
+}
+
+@media (max-width: 405px) {
+  .nav-brand {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .nav-brand-name {
     display: none;
   }
 }
@@ -378,6 +410,13 @@ h6 {
 :root :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 禁用态主导出按钮退为无框浅灰文字，避免在空态结果栏里突兀地画一个灰框。 */
+.ant-btn.ant-btn-variant-solid.result-export-btn:disabled {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* Skip-to-content link */

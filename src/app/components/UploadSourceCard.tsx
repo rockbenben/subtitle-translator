@@ -4,7 +4,7 @@ import "./uploadSourceCard.css";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { App, Button, Card, Space, Spin, Tooltip, Upload } from "antd";
 import type { UploadProps } from "antd";
-import { ClearOutlined, UploadOutlined } from "@ant-design/icons";
+import { ClearOutlined, FileTextOutlined, UploadOutlined } from "@ant-design/icons";
 import { useTranslations } from "next-intl";
 import { useFileDrop } from "@/app/hooks/useFileDrop";
 import SourceArea from "@/app/components/SourceArea";
@@ -97,7 +97,7 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
         <span className="upload-source-title">
           {upload.isFileProcessing ? (
             <span role="status" aria-label={t("pleaseWait")}><Spin size="small" /></span>
-          ) : <span className="upload-source-dot" aria-hidden />}
+          ) : <FileTextOutlined aria-hidden />}
           <span>{t("sourceArea")}</span>
         </span>
       }
@@ -105,7 +105,8 @@ const UploadSourceCard = ({ upload, stats, fileTypes, formatsHint, multiFile = f
         <Space size={4} wrap>
           <Tooltip title={t("dragAndDropText")}>
             <Button
-              type="text"
+              color="primary"
+              variant="text"
               size="small"
               disabled={locked || undefined}
               icon={<UploadOutlined aria-hidden />}

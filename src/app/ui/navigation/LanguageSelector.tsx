@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Button, Dropdown, Input, Drawer, Row, Col, theme, Grid } from "antd";
 import { TranslationOutlined, CheckOutlined } from "@ant-design/icons";
@@ -66,6 +66,7 @@ export function LanguageSelector() {
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
 
+  const triggerRef = useRef<HTMLAnchorElement | HTMLButtonElement>(null);
   const [langOpen, setLangOpen] = useState(false);
   const [langQuery, setLangQuery] = useState("");
   const [urlSuffix, setUrlSuffix] = useState("");
@@ -148,8 +149,20 @@ export function LanguageSelector() {
     </>
   );
 
+  // The custom Dropdown panel is not a Menu; Escape otherwise closes it
+  // through rc-dropdown and leaves focus on BODY after destroying the input.
+  // Restore only for explicit keyboard dismissal, never for outside clicks
+  // or locale navigation, which have their own focus destinations.
+  const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    handleOpenChange(false);
+    triggerRef.current?.focus();
+  };
   const desktopPanel = (
     <div
+      onKeyDownCapture={handlePanelKeyDown}
       style={{
         width: 600,
         maxWidth: "90vw",
@@ -167,7 +180,7 @@ export function LanguageSelector() {
   // 交给 isMobile 的话静态 HTML 永远出移动分支，hydrate 后桌面才补上语言名，头部会抖。
   // isMobile 只留面板形态（Drawer / Dropdown）的选择，那要点开才可见。
   const trigger = (
-    <Button className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={`${currentLanguage} · ${t("common.selectLanguage")}`} onClick={isMobile ? () => handleOpenChange(true) : undefined}>
+    <Button ref={triggerRef} aria-expanded={langOpen} className="lang-btn" type="text" icon={<TranslationOutlined />} aria-label={`${currentLanguage} · ${t("common.selectLanguage")}`} onClick={isMobile ? () => handleOpenChange(true) : undefined}>
       {currentLanguage}
     </Button>
   );

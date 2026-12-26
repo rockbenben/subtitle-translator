@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Search tools or formats (SRT, Markdown, JSON)...",
     "quickJump": "Quick jump",
     "recentTools": "Recently used",
-    "pinnedTools": "Pinned",
-    "pinTool": "Pin tool",
-    "unpinTool": "Unpin tool",
     "featuredTranslation": "AI Translation",
-    "trustOpenSource": "Free & open source",
-    "trustLocalFirst": "Local browser processing",
-    "trustMultiEngine": "30+ AI engines",
     "footerTagline": "Free & open source · Local-first",
     "commandPaletteHint": "↑↓ Navigate · Enter Open · Esc Close"
   },

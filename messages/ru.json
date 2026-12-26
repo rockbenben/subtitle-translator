@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Поиск инструментов или форматов (SRT, Markdown, JSON)...",
     "quickJump": "Быстрый переход",
     "recentTools": "Недавние",
-    "pinnedTools": "Закреплённые",
-    "pinTool": "Закрепить инструмент",
-    "unpinTool": "Открепить инструмент",
     "featuredTranslation": "ИИ-перевод",
-    "trustOpenSource": "Бесплатно и с открытым кодом",
-    "trustLocalFirst": "Локальная обработка в браузере",
-    "trustMultiEngine": "30+ ИИ-движков",
     "footerTagline": "Бесплатно и с открытым кодом · Приоритет локальной обработки",
     "commandPaletteHint": "↑↓ Выбор · Enter Открыть · Esc Закрыть"
   },

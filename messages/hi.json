@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "टूल या फ़ॉर्मैट खोजें (SRT, Markdown, JSON)...",
     "quickJump": "त्वरित जंप",
     "recentTools": "हाल ही में उपयोग किए गए",
-    "pinnedTools": "पिन किए गए",
-    "pinTool": "टूल पिन करें",
-    "unpinTool": "पिन हटाएं",
     "featuredTranslation": "AI अनुवाद",
-    "trustOpenSource": "मुफ़्त और ओपन सोर्स",
-    "trustLocalFirst": "लोकल ब्राउज़र प्रोसेसिंग",
-    "trustMultiEngine": "30+ AI इंजन",
     "footerTagline": "मुफ़्त और ओपन सोर्स · लोकल उपयोग को प्राथमिकता",
     "commandPaletteHint": "↑↓ चुनें · Enter खोलें · Esc बंद करें"
   },

@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Tìm công cụ hoặc định dạng (SRT, Markdown, JSON)...",
     "quickJump": "Chuyển nhanh",
     "recentTools": "Dùng gần đây",
-    "pinnedTools": "Đã ghim",
-    "pinTool": "Ghim công cụ",
-    "unpinTool": "Bỏ ghim",
     "featuredTranslation": "Dịch thuật bằng AI",
-    "trustOpenSource": "Miễn phí & mã nguồn mở",
-    "trustLocalFirst": "Xử lý cục bộ trên trình duyệt",
-    "trustMultiEngine": "30+ mô hình AI",
     "footerTagline": "Miễn phí & mã nguồn mở · Ưu tiên xử lý cục bộ",
     "commandPaletteHint": "↑↓ Chọn · Enter Mở · Esc Đóng"
   },

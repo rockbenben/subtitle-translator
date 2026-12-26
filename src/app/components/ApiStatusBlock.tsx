@@ -147,7 +147,6 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
     <section
       style={{
         background: token.colorFillQuaternary,
-        border: `1px solid ${token.colorBorderSecondary}`,
         ...(startAccentColor ? { borderInlineStart: `3px solid ${startAccentColor}` } : {}),
         borderRadius: token.borderRadius,
         padding: token.paddingSM,
@@ -157,7 +156,13 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
         <Space size="small">
           <ApiOutlined />
           <Typography.Text strong>{t("translationAPI")}</Typography.Text>
-          <Tag color={tagColor[status]} style={{ margin: 0 }}>{tagText[status]}</Tag>
+          {status === "free" || status === "configured" ? (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {tagText[status]}
+            </Typography.Text>
+          ) : (
+            <Tag color={tagColor[status]} style={{ margin: 0 }}>{tagText[status]}</Tag>
+          )}
         </Space>
         {activeModel && (
           <Tooltip title={activeModel}>
@@ -220,11 +225,13 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
       <Flex justify="space-between" align="center" wrap gap={4} style={{ marginTop: token.marginXS }}>
         <Space size="small" wrap>
           <Button
+            type="text"
             size="small"
             icon={<ThunderboltOutlined aria-hidden />}
             onClick={handleTest}
             loading={sessionStatus === "testing"}
-            disabled={disabled || status === "needs-config" || status === "testing"}>
+            disabled={disabled || status === "needs-config" || status === "testing"}
+            style={{ paddingInline: 4 }}>
             {t("testConnection")}
           </Button>
           {/* 术语表主页面入口 —— 直接打开独立的术语表管理抽屉(setGlossaryOpen),

@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "搜尋工具或格式（如 SRT、Markdown、JSON）…",
     "quickJump": "快速跳轉",
     "recentTools": "最近使用",
-    "pinnedTools": "已收藏",
-    "pinTool": "收藏工具",
-    "unpinTool": "取消收藏",
     "featuredTranslation": "AI 翻譯",
-    "trustOpenSource": "免費開源",
-    "trustLocalFirst": "純本地處理",
-    "trustMultiEngine": "30+ AI 引擎",
     "footerTagline": "免費開源 · 本機優先",
     "commandPaletteHint": "↑↓ 選擇 · Enter 開啟 · Esc 關閉"
   },

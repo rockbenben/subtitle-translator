@@ -588,12 +588,14 @@ const SubtitleTranslator = () => {
   };
 
 
+  const optionsId = React.useId();
+  const optionsTitle = tSubtitle("subtitleFormat");
+
   return (
     <div aria-busy={isFileProcessing || undefined}>
-      <div className={styles.workspace}>
-        <div className={styles.workbenchGrid}>
-          {/* Left Column: Upload, Inspection Strip, Primary Action & Live Stream */}
-          <div className={styles.paneCol}>
+      <div className="translation-workspace">
+        <div className="translation-workbench">
+          <div className="translation-source">
             <UploadSourceCard upload={upload} stats={sourceStats} fileTypes={uploadFileTypes} multiFile textDirection="auto" locked={isTranslating || exporting} onClear={clearResults} onSourceChange={clearResults} onBatchChange={onBatchChange} onAddToSingle={onAddToSingle}>
               {notice}
               {uploadMode === "single" && sourceText.trim() && (
@@ -627,18 +629,79 @@ const SubtitleTranslator = () => {
                 ) : null
               )}
             </UploadSourceCard>
+          </div>
 
+          <Card
+            className="translation-panel translation-setup"
+            title={
+              <h2 className="translation-panel-title">
+                <ControlOutlined aria-hidden />
+                <span>{t("configuration")}</span>
+              </h2>
+            }
+            extra={
+              <Space size={4}>
+                <TranslationSettingsExport disabled={isTranslating} onExport={exportSettings} />
+                <Tooltip title={tTranslation("importSettingTooltip")}>
+                  <Button
+                    type="text"
+                    icon={<ImportOutlined aria-hidden />}
+                    size="small"
+                    disabled={isTranslating}
+                    onClick={async () => {
+                      await importSettings();
+                    }}
+                    aria-label={tTranslation("importSettingTooltip")}
+                  />
+                </Tooltip>
+              </Space>
+            }>
+            <Form layout="vertical" className="translation-languages">
+              <LanguageSelector
+                sourceLanguage={sourceLanguage}
+                targetLanguage={targetLanguage}
+                targetLanguages={targetLanguages}
+                multiLanguageMode={multiLanguageMode}
+                handleLanguageChange={handleLanguageChange}
+                handleSwapLanguages={handleSwapLanguages}
+                setTargetLanguages={setTargetLanguages}
+                setMultiLanguageMode={setMultiLanguageMode}
+                onOpenBatchMultiLang={() => setMultiLangModalOpen(true)}
+                translationMethod={translationMethod}
+                translationModel={translationModel}
+                disabled={isTranslating}
+              />
+            </Form>
+
+            <ApiStatusBlock disabled={isTranslating} />
+
+            {LLM_MODELS.includes(translationMethod) && (
+              <ContextTranslationBlock
+                enabled={contextAware}
+                onEnabledChange={setContextAware}
+                disabled={isTranslating}
+                compact
+              />
+            )}
+          </Card>
+
+          <div className="translation-run">
             {!isRunActiveOrStopped && (
-              <div className={styles.actionFooter}>
+              <div className="translation-action-row">
                 <Button
                   type="primary"
                   size="large"
-                  block
                   icon={<GlobalOutlined aria-hidden />}
-                  className={styles.translateBtn}
+                  className="translation-start"
                   disabled={exporting || isFileProcessing}
                   onClick={handleStartTranslate}>
                   {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
+                </Button>
+                <Button
+                  href={`#${optionsId}`}
+                  icon={<ControlOutlined aria-hidden />}
+                  className="translation-options-jump">
+                  {optionsTitle}
                 </Button>
               </div>
             )}
@@ -654,203 +717,161 @@ const SubtitleTranslator = () => {
             />
           </div>
 
-          {/* Right Column: Slimmed Craft Studio Configuration */}
-          <div className={styles.paneCol}>
-            <Card
-              title={t("configuration")}
-              extra={
-                <Space size={4}>
-                  <TranslationSettingsExport disabled={isTranslating} onExport={exportSettings} />
-                  <Tooltip title={tTranslation("importSettingTooltip")}>
-                    <Button
-                      type="text"
-                      icon={<ImportOutlined aria-hidden />}
-                      size="small"
-                      disabled={isTranslating}
-                      onClick={async () => {
-                        await importSettings();
-                      }}
-                      aria-label={tTranslation("importSettingTooltip")}
-                    />
-                  </Tooltip>
-                </Space>
-              }>
-              <Form layout="vertical" className="w-full !mb-3">
-                <LanguageSelector
-                  sourceLanguage={sourceLanguage}
-                  targetLanguage={targetLanguage}
-                  targetLanguages={targetLanguages}
-                  multiLanguageMode={multiLanguageMode}
-                  handleLanguageChange={handleLanguageChange}
-                  handleSwapLanguages={handleSwapLanguages}
-                  setTargetLanguages={setTargetLanguages}
-                  setMultiLanguageMode={setMultiLanguageMode}
-                  onOpenBatchMultiLang={() => setMultiLangModalOpen(true)}
-                  translationMethod={translationMethod}
-                  translationModel={translationModel}
+          <Card
+            id={optionsId}
+            tabIndex={-1}
+            className="translation-panel translation-options"
+            title={
+              <h2 className="translation-panel-title">
+                <FileTextOutlined aria-hidden />
+                <span>{optionsTitle}</span>
+              </h2>
+            }>
+            <div className={styles.outputSection}>
+
+              <div className={styles.controlGroup}>
+                <span className={styles.controlLabelRow}>{tSubtitle("outputModeLabel")}</span>
+                <Segmented
                   disabled={isTranslating}
+                  block
+                  size="small"
+                  value={exportMode}
+                  onChange={(value) => setExportMode(value as "translatedOnly" | "bilingual" | "both")}
+                  options={[
+                    { label: tSubtitle("translatedOnly"), value: "translatedOnly" },
+                    { label: tSubtitle("bilingual"), value: "bilingual" },
+                    {
+                      label: (
+                        <Tooltip title={tSubtitle("bilingualTooltip")}>
+                          <div>{tSubtitle("exportBoth")}</div>
+                        </Tooltip>
+                      ),
+                      value: "both",
+                    },
+                  ]}
                 />
-              </Form>
+              </div>
 
-              <ApiStatusBlock disabled={isTranslating} />
-
-              {LLM_MODELS.includes(translationMethod) && (
-                <ContextTranslationBlock
-                  enabled={contextAware}
-                  onEnabledChange={setContextAware}
-                  disabled={isTranslating}
-                  compact
-                />
-              )}
-
-              <div className={styles.outputSection}>
-                <div className={styles.sectionHeading}>
-                  <FileTextOutlined aria-hidden />
-                  <span>{tSubtitle("subtitleFormat")}</span>
-                </div>
-
+              {needsBilingual && (
                 <div className={styles.controlGroup}>
-                  <span className={styles.controlLabelRow}>{tSubtitle("outputModeLabel")}</span>
+                  <span className={styles.controlLabelRow}>{tSubtitle("bilingualOrderLabel")}</span>
                   <Segmented
                     disabled={isTranslating}
                     block
                     size="small"
-                    value={exportMode}
-                    onChange={(value) => setExportMode(value as "translatedOnly" | "bilingual" | "both")}
+                    value={bilingualOrder}
+                    onChange={(value) => setBilingualOrder(value as BilingualOrder)}
                     options={[
-                      { label: tSubtitle("translatedOnly"), value: "translatedOnly" },
-                      { label: tSubtitle("bilingual"), value: "bilingual" },
-                      {
-                        label: (
-                          <Tooltip title={tSubtitle("bilingualTooltip")}>
-                            <div>{tSubtitle("exportBoth")}</div>
-                          </Tooltip>
-                        ),
-                        value: "both",
-                      },
+                      // i18n key 跟 enum value 同名;UI 文案保留用户视角的"译文在上/下"
+                      { label: tSubtitle("translationFirst"), value: "translationFirst" },
+                      { label: tSubtitle("originalFirst"), value: "originalFirst" },
                     ]}
                   />
                 </div>
+              )}
 
-                {needsBilingual && (
-                  <div className={styles.controlGroup}>
-                    <span className={styles.controlLabelRow}>{tSubtitle("bilingualOrderLabel")}</span>
-                    <Segmented
-                      disabled={isTranslating}
-                      block
-                      size="small"
-                      value={bilingualOrder}
-                      onChange={(value) => setBilingualOrder(value as BilingualOrder)}
-                      options={[
-                        // i18n key 跟 enum value 同名;UI 文案保留用户视角的"译文在上/下"
-                        { label: tSubtitle("translationFirst"), value: "translationFirst" },
-                        { label: tSubtitle("originalFirst"), value: "originalFirst" },
-                      ]}
-                    />
-                  </div>
-                )}
+              {showBilingualFormatChoice && (
+                <div className={styles.controlGroup}>
+                  <span className={styles.controlLabelRow}>
+                    <span>{tSubtitle("bilingualFormatLabel")}</span>
+                    <Tooltip title={tSubtitle("bilingualFormatTooltip")}>
+                      <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
+                    </Tooltip>
+                  </span>
+                  <Segmented
+                    disabled={isTranslating}
+                    block
+                    size="small"
+                    value={bilingualFormat}
+                    onChange={(value) => setBilingualFormat(value as BilingualFormat)}
+                    options={[
+                      { label: "ASS", value: "ass" },
+                      { label: "SRT", value: "srt" },
+                    ]}
+                  />
+                </div>
+              )}
 
-                {showBilingualFormatChoice && (
-                  <div className={styles.controlGroup}>
-                    <span className={styles.controlLabelRow}>
-                      <span>{tSubtitle("bilingualFormatLabel")}</span>
-                      <Tooltip title={tSubtitle("bilingualFormatTooltip")}>
-                        <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
-                      </Tooltip>
-                    </span>
-                    <Segmented
-                      disabled={isTranslating}
-                      block
-                      size="small"
-                      value={bilingualFormat}
-                      onChange={(value) => setBilingualFormat(value as BilingualFormat)}
-                      options={[
-                        { label: "ASS", value: "ass" },
-                        { label: "SRT", value: "srt" },
-                      ]}
-                    />
-                  </div>
-                )}
+              {showNativeRebuildChoice && (
+                <div className={styles.controlGroup}>
+                  <span className={styles.controlLabelRow}>
+                    <span>{tSubtitle("assNativeModeLabel")}</span>
+                    <Tooltip title={tSubtitle("assNativeModeTooltip")}>
+                      <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
+                    </Tooltip>
+                  </span>
+                  <Segmented
+                    disabled={isTranslating}
+                    block
+                    size="small"
+                    value={assNativeRebuild ? "rebuild" : "source"}
+                    onChange={(value) => setAssNativeRebuild(value === "rebuild")}
+                    options={[
+                      { label: tSubtitle("assNativeModeSource"), value: "source" },
+                      { label: tSubtitle("assNativeModeRebuild"), value: "rebuild" },
+                    ]}
+                  />
+                </div>
+              )}
 
-                {showNativeRebuildChoice && (
-                  <div className={styles.controlGroup}>
-                    <span className={styles.controlLabelRow}>
-                      <span>{tSubtitle("assNativeModeLabel")}</span>
-                      <Tooltip title={tSubtitle("assNativeModeTooltip")}>
-                        <QuestionCircleOutlined aria-hidden className={styles.helpIcon} />
-                      </Tooltip>
-                    </span>
-                    <Segmented
-                      disabled={isTranslating}
-                      block
-                      size="small"
-                      value={assNativeRebuild ? "rebuild" : "source"}
-                      onChange={(value) => setAssNativeRebuild(value === "rebuild")}
-                      options={[
-                        { label: tSubtitle("assNativeModeSource"), value: "source" },
-                        { label: tSubtitle("assNativeModeRebuild"), value: "rebuild" },
-                      ]}
-                    />
-                  </div>
-                )}
-
-                {showAssStyle && (
-                  <Tooltip title={tSubtitle("assStyleTooltip")}>
-                    <Button
-                      block
-                      icon={<FormatPainterOutlined aria-hidden />}
-                      disabled={isTranslating}
-                      onClick={() => setAssStyleOpen(true)}
-                      className={styles.assStyleBtn}>
+              {showAssStyle && (
+                <Tooltip title={tSubtitle("assStyleTooltip")}>
+                  <Button
+                    block
+                    disabled={isTranslating}
+                    onClick={() => setAssStyleOpen(true)}
+                    className={styles.assStyleBtn}>
+                    <span className={styles.assStyleLabel}>
+                      <FormatPainterOutlined aria-hidden />
                       <span>{tSubtitle("assStyleButton")}</span>
-                      <Tag className={styles.assPresetTag}>
-                        {tSubtitle(`assPreset${safeAssPreset.charAt(0).toUpperCase()}${safeAssPreset.slice(1)}`)}
-                      </Tag>
-                    </Button>
-                  </Tooltip>
-                )}
+                    </span>
+                    <span className={styles.assPresetName}>
+                      {tSubtitle(`assPreset${safeAssPreset.charAt(0).toUpperCase()}${safeAssPreset.slice(1)}`)}
+                    </span>
+                  </Button>
+                </Tooltip>
+              )}
 
-                <TranslationExportOptions className={styles.zipRow} options={options} disabled={isTranslating || exporting} />
-              </div>
+              <TranslationExportOptions className={styles.zipRow} options={options} disabled={isTranslating || exporting} />
+            </div>
 
-              <Collapse
-                ghost
-                size="small"
-                className={styles.advancedCollapse}
-                activeKey={advancedOpen ? ["advanced"] : []}
-                onChange={(keys) => setAdvancedOpen(Array.isArray(keys) ? keys.includes("advanced") : keys === "advanced")}
-                items={[
-                  {
-                    key: "advanced",
-                    label: (
-                      <Space>
-                        <ControlOutlined aria-hidden />
-                        <Text strong>{t("advancedSettings")}</Text>
-                      </Space>
-                    ),
-                    children: (
-                      <AdvancedTranslationSettings
-                        disabled={isTranslating}
-                        customFileName={customFileName}
-                        lockedBatchTemplate={lockedBatchTemplate}
-                        setCustomFileName={setCustomFileName}
-                        removeChars={removeChars}
-                        setRemoveChars={setRemoveChars}
-                        retryCount={retryCount}
-                        setRetryCount={setRetryCount}
-                        requestTimeoutSec={requestTimeoutSec}
-                        setRequestTimeoutSec={setRequestTimeoutSec}
-                        useCache={useCache}
-                        setUseCache={setUseCache}
-                        singleFileMode={singleFileMode}
-                        setSingleFileMode={setSingleFileMode}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </Card>
-          </div>
+            <Collapse
+              ghost
+              size="small"
+              className={styles.advancedCollapse}
+              activeKey={advancedOpen ? ["advanced"] : []}
+              onChange={(keys) => setAdvancedOpen(Array.isArray(keys) ? keys.includes("advanced") : keys === "advanced")}
+              items={[
+                {
+                  key: "advanced",
+                  label: (
+                    <Space>
+                      <ControlOutlined aria-hidden style={{ color: "var(--text-secondary)" }} />
+                      <Text strong>{t("advancedSettings")}</Text>
+                    </Space>
+                  ),
+                  children: (
+                    <AdvancedTranslationSettings
+                      disabled={isTranslating}
+                      customFileName={customFileName}
+                      lockedBatchTemplate={lockedBatchTemplate}
+                      setCustomFileName={setCustomFileName}
+                      removeChars={removeChars}
+                      setRemoveChars={setRemoveChars}
+                      retryCount={retryCount}
+                      setRetryCount={setRetryCount}
+                      requestTimeoutSec={requestTimeoutSec}
+                      setRequestTimeoutSec={setRequestTimeoutSec}
+                      useCache={useCache}
+                      setUseCache={setUseCache}
+                      singleFileMode={singleFileMode}
+                      setSingleFileMode={setSingleFileMode}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </Card>
         </div>
 
         {/* Partial-failure panel: auto-retried once, still-failed lines kept originals */}
@@ -891,12 +912,12 @@ const SubtitleTranslator = () => {
 
               <div className={styles.outputActions}>
                 {effectiveView === "extracted" ? (
-                  <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={() => copyToClipboard(extractedText)}>
+                  <Button type="text" size="small" icon={<CopyOutlined aria-hidden />} onClick={() => copyToClipboard(extractedText)}>
                     {t("copy")}
                   </Button>
                 ) : (
                   <>
-                    <Button size="small" icon={<CopyOutlined aria-hidden />} onClick={handleCopyResult}>
+                    <Button type="text" size="small" icon={<CopyOutlined aria-hidden />} onClick={handleCopyResult}>
                       {t("copy")}
                     </Button>
                     {preview && failedIds.length > 0 && (

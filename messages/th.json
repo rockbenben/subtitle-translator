@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "ค้นหาเครื่องมือหรือรูปแบบไฟล์ (SRT, Markdown, JSON)...",
     "quickJump": "ทางลัดด่วน",
     "recentTools": "ใช้งานล่าสุด",
-    "pinnedTools": "ปักหมุดไว้",
-    "pinTool": "ปักหมุดเครื่องมือ",
-    "unpinTool": "เลิกปักหมุด",
     "featuredTranslation": "การแปลด้วย AI",
-    "trustOpenSource": "ฟรีและโอเพนซอร์ส",
-    "trustLocalFirst": "ประมวลผลบนเบราว์เซอร์โดยตรง",
-    "trustMultiEngine": "เอนจิน AI กว่า 30 ตัว",
     "footerTagline": "ฟรีและโอเพนซอร์ส · เน้นการทำงานบนเครื่อง",
     "commandPaletteHint": "↑↓ เลือก · Enter เปิด · Esc ปิด"
   },
