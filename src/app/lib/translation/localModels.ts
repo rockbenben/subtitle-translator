@@ -21,7 +21,11 @@ export function getLocalModelListUrl(value?: string): string | undefined {
 
 export async function readLocalModels(value: string, apiKey: string | undefined, signal: AbortSignal): Promise<LocalModelListResult> {
   const url = getLocalModelListUrl(value);
-  if (!url) return { status: "unavailable" };
+  if (!url || signal.aborted) return { status: "unavailable" };
+  const request = new AbortController();
+  const cancel = () => request.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  const timeout = setTimeout(cancel, 8000);
   try {
     const key = apiKey?.trim();
     const response = await fetch(url, {
@@ -30,10 +34,13 @@ export async function readLocalModels(value: string, apiKey: string | undefined,
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      signal: request.signal,
     });
-    if (response.status === 401 || response.status === 403) return { status: "auth" };
-    if (!response.ok) return { status: "unavailable" };
+    if (!response.ok) {
+      // We only need the status. Stop downloading any remaining error body.
+      request.abort();
+      return { status: response.status === 401 || response.status === 403 ? "auth" : "unavailable" };
+    }
     const payload = await response.json() as { data?: unknown } | null;
     if (!Array.isArray(payload?.data)) return { status: "unavailable" };
     const ids = [...new Set(payload.data.flatMap((entry: unknown) => {
@@ -43,5 +50,8 @@ export async function readLocalModels(value: string, apiKey: string | undefined,
     return ids.length ? { status: "ready", ids } : { status: "empty" };
   } catch {
     return { status: "unavailable" };
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", cancel);
   }
 }

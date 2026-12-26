@@ -461,7 +461,16 @@ const ServiceSettingsForm = ({ service, topBarLeft }: ServiceSettingsFormProps) 
               </Flex>
             </Flex>
             <Modal title={t("presetSave")} open={presetModalOpen} onOk={handleSavePreset} onCancel={() => setPresetModalOpen(false)} width={isMobile ? "90vw" : undefined}>
-              <Input placeholder={t("presetNamePlaceholder")} value={presetName} onChange={(e) => setPresetName(e.target.value)} onPressEnter={handleSavePreset} autoFocus />
+              <Input
+                placeholder={t("presetNamePlaceholder")}
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                onPressEnter={(e) => {
+                  if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                  handleSavePreset();
+                }}
+                autoFocus
+              />
             </Modal>
           </div>
         )}

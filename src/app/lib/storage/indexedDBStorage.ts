@@ -68,7 +68,11 @@ const getDB = (): Promise<IDBPDatabase<TranslationCacheDB>> => {
 
   if (!dbPromise) {
     let wasBlocked = false;
-    let rejectBlocked: ((error: Error) => void) | undefined;
+    let rejectBlocked!: (error: Error) => void;
+    const blockedPromise = new Promise<never>((_resolve, reject) => {
+      rejectBlocked = reject;
+    });
+    blockedPromise.catch(() => undefined);
 
     const rawOpen = openDB<TranslationCacheDB>(DB_NAME, DB_VERSION, {
       upgrade(db, oldVersion, _newVersion, tx) {
@@ -87,7 +91,7 @@ const getDB = (): Promise<IDBPDatabase<TranslationCacheDB>> => {
         // Fail fast so callers degrade to cache-miss instead of hanging at 0%.
         wasBlocked = true;
         dbPromise = null;
-        rejectBlocked?.(new Error("IndexedDB upgrade blocked by an older open tab"));
+        rejectBlocked(new Error("IndexedDB upgrade blocked by an older open tab"));
       },
       blocking(_currentVersion, _blockedVersion, event) {
         (event.target as IDBDatabase | null)?.close?.();
@@ -105,11 +109,6 @@ const getDB = (): Promise<IDBPDatabase<TranslationCacheDB>> => {
       }
       return db;
     });
-
-    const blockedPromise = new Promise<never>((_resolve, reject) => {
-      rejectBlocked = reject;
-    });
-    blockedPromise.catch(() => undefined);
 
     dbPromise = Promise.race([managedOpen, blockedPromise]).catch((error) => {
       dbPromise = null;
