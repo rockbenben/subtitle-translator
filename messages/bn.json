@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "টুল বা ফরম্যাট খুঁজুন (SRT, Markdown, JSON)...",
     "quickJump": "দ্রুত যান",
     "recentTools": "সম্প্রতি ব্যবহৃত",
-    "pinnedTools": "পিন করা",
-    "pinTool": "টুল পিন করুন",
-    "unpinTool": "পিন সরান",
     "featuredTranslation": "AI অনুবাদ",
-    "trustOpenSource": "বিনামূল্যে ও ওপেন সোর্স",
-    "trustLocalFirst": "ব্রাউজারে লোকাল প্রসেসিং",
-    "trustMultiEngine": "৩০+ AI ইঞ্জিন",
     "footerTagline": "বিনামূল্যে ও ওপেন সোর্স · স্থানীয় ব্যবহারে অগ্রাধিকার",
     "commandPaletteHint": "↑↓ নির্বাচন · Enter খুলুন · Esc বন্ধ"
   },

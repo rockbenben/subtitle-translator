@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Eszközök vagy formátumok keresése (SRT, Markdown, JSON)...",
     "quickJump": "Gyorsugrás",
     "recentTools": "Nemrég használt",
-    "pinnedTools": "Kitűzve",
-    "pinTool": "Eszköz kitűzése",
-    "unpinTool": "Kitűzés feloldása",
     "featuredTranslation": "AI-fordítás",
-    "trustOpenSource": "Ingyenes és nyílt forráskódú",
-    "trustLocalFirst": "Helyi böngészős feldolgozás",
-    "trustMultiEngine": "30+ AI motor",
     "footerTagline": "Ingyenes és nyílt forráskódú · Helyi használatra tervezve",
     "commandPaletteHint": "↑↓ Léptetés · Enter Megnyitás · Esc Bezárás"
   },

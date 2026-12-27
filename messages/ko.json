@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "도구 또는 형식 검색 (SRT, Markdown, JSON)…",
     "quickJump": "빠른 이동",
     "recentTools": "최근 사용",
-    "pinnedTools": "고정됨",
-    "pinTool": "도구 고정",
-    "unpinTool": "고정 해제",
     "featuredTranslation": "AI 번역",
-    "trustOpenSource": "무료 오픈소스",
-    "trustLocalFirst": "로컬 브라우저 처리",
-    "trustMultiEngine": "30+ AI 엔진",
     "footerTagline": "무료 오픈소스 · 로컬 우선",
     "commandPaletteHint": "↑↓ 이동 · Enter 열기 · Esc 닫기"
   },

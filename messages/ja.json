@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "ツールや形式を検索（SRT、Markdown、JSON など）…",
     "quickJump": "クイック移動",
     "recentTools": "最近使用",
-    "pinnedTools": "ピン留め",
-    "pinTool": "ピン留めする",
-    "unpinTool": "ピン留めを解除",
     "featuredTranslation": "AI 翻訳",
-    "trustOpenSource": "無料・オープンソース",
-    "trustLocalFirst": "ローカルブラウザ処理",
-    "trustMultiEngine": "30+ AI エンジン",
     "footerTagline": "無料・オープンソース · ローカル優先",
     "commandPaletteHint": "↑↓ 選択 · Enter 開く · Esc 閉じる"
   },

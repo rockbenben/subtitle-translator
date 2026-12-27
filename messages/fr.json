@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Rechercher un outil ou format (SRT, Markdown, JSON)...",
     "quickJump": "Accès rapide",
     "recentTools": "Utilisés récemment",
-    "pinnedTools": "Épinglés",
-    "pinTool": "Épingler l'outil",
-    "unpinTool": "Désépingler l'outil",
     "featuredTranslation": "Traduction par IA",
-    "trustOpenSource": "Gratuit et open source",
-    "trustLocalFirst": "Traitement local dans le navigateur",
-    "trustMultiEngine": "30+ moteurs d'IA",
     "footerTagline": "Gratuit et open source · Priorité au local",
     "commandPaletteHint": "↑↓ Parcourir · Enter Ouvrir · Esc Fermer"
   },

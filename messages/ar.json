@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "ابحث عن أداة أو تنسيق (SRT، Markdown، JSON)...",
     "quickJump": "انتقال سريع",
     "recentTools": "المستخدمة مؤخراً",
-    "pinnedTools": "المثبّتة",
-    "pinTool": "تثبيت الأداة",
-    "unpinTool": "إلغاء التثبيت",
     "featuredTranslation": "الترجمة بالذكاء الاصطناعي",
-    "trustOpenSource": "مجاني ومفتوح المصدر",
-    "trustLocalFirst": "معالجة محلية في المتصفح",
-    "trustMultiEngine": "أكثر من 30 محرك ذكاء اصطناعي",
     "footerTagline": "مجاني ومفتوح المصدر · الأولوية للعمل محليًا",
     "commandPaletteHint": "↑↓ تنقّل · Enter فتح · Esc إغلاق"
   },

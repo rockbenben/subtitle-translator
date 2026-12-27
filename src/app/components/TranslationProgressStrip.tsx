@@ -124,7 +124,7 @@ const TranslationProgressStrip = ({
         key: "timings",
         label: tTranslation("translationTimings"),
         children: (
-          <ul className={styles.timingList} role="list">
+          <ul className={styles.timingList} role="list" aria-label={tTranslation("translationTimings")}>
             {timings.map(({ fileName, targetLanguage, provider, model, elapsedMs, status }, index) => (
               <li key={index} className={styles.timingRow}>
                 <div className={styles.timingMeta}>

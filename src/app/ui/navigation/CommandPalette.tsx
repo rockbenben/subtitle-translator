@@ -6,12 +6,12 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar, Button, Empty, Flex, Input, Modal, theme } from "antd";
 import type { InputRef } from "antd";
-import { SearchOutlined, PushpinFilled, HistoryOutlined, EnterOutlined } from "@ant-design/icons";
+import { SearchOutlined, HistoryOutlined, EnterOutlined } from "@ant-design/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { projects, TOOL_KEYWORDS, toolHref } from "@/app/components/projects";
 import { groupOf, TOOL_GROUPS, type ToolGroup, type ToolKey } from "@/app/lib/toolRegistry";
 import { useMounted } from "@/app/hooks/useMounted";
-import { usePinnedTools, useRecentTools } from "@/app/hooks/useToolHistory";
+import { useRecentTools } from "@/app/hooks/useToolHistory";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -48,7 +48,6 @@ export function CommandPalette({ open, onClose, standaloneTool }: CommandPalette
   const t = useTranslations();
   const { token } = theme.useToken();
   const mounted = useMounted();
-  const { pinnedTools } = usePinnedTools();
   const { recentTools } = useRecentTools();
 
   const [query, setQuery] = useState("");
@@ -111,20 +110,8 @@ export function CommandPalette({ open, onClose, standaloneTool }: CommandPalette
     }
 
     const list: PaletteSection[] = [];
-    if (mounted && pinnedTools.length > 0) {
-      const rows = pinnedTools
-        .map((k) => byKey.get(k))
-        .filter((item): item is ResolvedTool => Boolean(item))
-        .map((item) => ({ rowKey: `pin-${item.key}`, item }));
-      if (rows.length > 0) {
-        list.push({ id: "pinned", label: t("common.pinnedTools"), icon: <PushpinFilled aria-hidden />, rows });
-      }
-    }
-
     if (mounted && recentTools.length > 0) {
-      const pinnedSet = new Set(pinnedTools);
       const rows = recentTools
-        .filter((k) => !pinnedSet.has(k))
         .map((k) => byKey.get(k))
         .filter((item): item is ResolvedTool => Boolean(item))
         .slice(0, 4)
@@ -142,7 +129,7 @@ export function CommandPalette({ open, onClose, standaloneTool }: CommandPalette
     }
 
     return list;
-  }, [allTools, byKey, mounted, pinnedTools, query, recentTools, t]);
+  }, [allTools, byKey, mounted, query, recentTools, t]);
 
   const flatRows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   const safeActiveIndex = flatRows.length === 0 ? 0 : Math.min(activeIndex, flatRows.length - 1);

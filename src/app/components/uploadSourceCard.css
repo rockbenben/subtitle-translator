@@ -20,14 +20,7 @@
   display: flex;
   flex-direction: column;
 }
-.upload-source-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--border-default);
-  display: inline-block;
-  flex-shrink: 0;
-}
+
 .upload-source-files-empty {
   height: 0;
   overflow: hidden;

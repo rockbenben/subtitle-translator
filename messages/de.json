@@ -132,13 +132,7 @@
     "searchToolsPlaceholder": "Tools oder Formate suchen (SRT, Markdown, JSON)...",
     "quickJump": "Schnellzugriff",
     "recentTools": "Zuletzt verwendet",
-    "pinnedTools": "Angeheftet",
-    "pinTool": "Tool anheften",
-    "unpinTool": "Anheften aufheben",
     "featuredTranslation": "KI-Übersetzung",
-    "trustOpenSource": "Kostenlos & Open Source",
-    "trustLocalFirst": "Lokale Browser-Verarbeitung",
-    "trustMultiEngine": "30+ KI-Engines",
     "footerTagline": "Kostenlos & Open Source · Lokal zuerst",
     "commandPaletteHint": "↑↓ Wählen · Enter Öffnen · Esc Schließen"
   },

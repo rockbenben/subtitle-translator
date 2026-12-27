@@ -1,3 +1,136 @@
+.translation-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.translation-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.translation-source,
+.translation-run {
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .translation-workbench {
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 34vw, 440px);
+    gap: 20px;
+  }
+
+  .translation-source {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .translation-source > .upload-source-card,
+  .translation-source .upload-source-editor > .ant-input-affix-wrapper {
+    flex: 1;
+  }
+}
+
+.translation-panel > .ant-card-head {
+  min-height: 46px;
+  padding-inline: 14px;
+}
+
+.translation-panel > .ant-card-head .ant-card-head-title {
+  white-space: normal;
+}
+
+.translation-panel > .ant-card-body {
+  padding: 14px;
+}
+
+.translation-panel-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.translation-panel-title > .anticon {
+  color: var(--accent-text);
+}
+
+.translation-setup > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.translation-languages > div:has(> .lang-selector-grid) {
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+}
+
+.translation-setup > .ant-card-body > section {
+  margin-block-end: 0 !important;
+}
+
+.translation-action-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ant-btn.translation-start,
+.ant-btn.translation-options-jump {
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ant-btn.translation-start {
+  flex: 1;
+  font-weight: 600;
+}
+
+.ant-btn.translation-options-jump {
+  display: none;
+  max-width: 48%;
+  padding-inline: 10px;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+@media (max-width: 991px) {
+  .ant-btn.translation-options-jump {
+    display: inline-flex;
+  }
+}
+
+.translation-options {
+  scroll-margin-block-start: 68px;
+}
+
+.translation-options:target,
+.translation-options:focus-visible {
+  border-color: var(--accent-border);
+}
+
+.translation-options .ant-segmented-item {
+  min-width: 0;
+}
+
+.translation-options .ant-segmented-item-label {
+  padding-inline: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 语言选择器与 API 状态栏：纯 CSS 断点替代首屏 useIsMobile，避免 SSR/hydrate 跳动 */
 .lang-selector-grid {
   display: grid;
@@ -31,7 +164,6 @@
 .ant-btn.lang-selector-swap-btn {
   width: 34px;
   height: 34px;
-  border: 1px solid var(--ant-color-border-secondary, var(--border-subtle));
 }
 .lang-selector-target-label {
   grid-column: 3;

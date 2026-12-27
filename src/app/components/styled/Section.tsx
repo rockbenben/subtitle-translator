@@ -24,8 +24,7 @@ export const Section = ({ style, noGap, className, children }: SectionProps) => 
     <section
       className={className}
       style={{
-        background: token.colorFillQuaternary,
-        border: `1px solid ${token.colorBorderSecondary}`,
+        background: "color-mix(in srgb, var(--bg-subtle) 55%, var(--bg-surface))",
         borderRadius: token.borderRadius,
         padding: token.paddingSM,
         marginBottom: noGap ? 0 : token.marginSM,
