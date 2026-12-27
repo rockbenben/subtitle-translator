@@ -52,7 +52,7 @@ import {
 } from "@/app/lib/storage/translationHistory";
 import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
-import { detectSubtitleFormat } from "@/app/lib/translation/formats/subtitle";
+import { detectSubtitleFormat } from "@/app/lib/translation/formats/subtitleDetection";
 import { runOutput } from "@/app/lib/output";
 import { describeExport, downloadFile, splitFileName } from "@/app/utils/fileUtils";
 import { useTextStats } from "@/app/hooks/useTextStats";
