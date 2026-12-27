@@ -700,6 +700,22 @@ const stripVttInline = (s: string, preserveVoice = false): string => {
   return preserveVoice ? text : text.replace(VTT_VOICE_TAG, "");
 };
 
+// WebVTT 正文里的 & 和 < 必须写成字符引用，SRT/ASS 没有这种转义，原样带过去会显示成 "Q&amp;A"。
+const VTT_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&nbsp;": "\u00a0",
+  "&lrm;": "\u200e",
+  "&rlm;": "\u200f",
+  "&quot;": '"',
+  "&apos;": "'",
+  "&#39;": "'",
+};
+const VTT_ENTITY_REGEX = new RegExp(Object.keys(VTT_ENTITIES).join("|"), "g");
+/** 只在 VTT 转其他格式时调用，单趟替换保证 "&amp;lt;" 得到 "&lt;"。 */
+const decodeVttEntities = (s: string): string => s.replace(VTT_ENTITY_REGEX, (entity) => VTT_ENTITIES[entity]);
+
 // 与 ASS 转换共用 TIME_REGEX，接受解析器已识别的点号和逗号时间码。
 const vttTimeToSrtTime = (time: string): string => {
   const m = time.match(TIME_REGEX);
@@ -767,7 +783,7 @@ export const buildVttBilingualSrt = (lines: string[], contentIndices: number[], 
     const trans = fillEmptyTranslations(group.trans.map((line) => stripVttInline(line)), origs, group.emptiedFlags);
     const edit = reviewed?.get(timeIdx);
     const body = joinBilingualHalves(origs.join("\n"), edit ?? trans.join("\n"), isOriginalFirst, "\n", edit === undefined ? group.originalOnly : !edit.trim());
-    cues.push(`${seq}\n${normalizeVttTimeLine(lines[timeIdx].trim())}\n${body}`);
+    cues.push(`${seq}\n${normalizeVttTimeLine(lines[timeIdx].trim())}\n${decodeVttEntities(body)}`);
   }
   // 与 vttToSrt 收尾一致:合并 3+ 连续空行(空译文留下的尾随空行 + cue 间空行)
   return cues.join("\n\n").replace(/^\n+/, "").replace(/\n{3,}/g, "\n\n");
@@ -1589,9 +1605,11 @@ export const assembleSubtitleOutput = (input: {
     return buildNativeAssRebuild(lines, contentIndices, translatedLines, verbatimIndices, assStyle, sourceLanguage, exportLang, isOriginalFirst, contentLines, softFilled, emptied, assAutoWrap);
   }
   if (isBilingual && bilingualFormat === "ass" && (fileType === "srt" || fileType === "vtt")) {
-    const wrapText = assAutoWrap
-      ? (text: string, role: "translation" | "original") => wrapAssDialogueText(text, assStyle[role].fontSize)
-      : undefined;
+    // 字符引用在样式标签转换之后、包折之前还原：&lt;i&gt; 是正文，不能变成斜体，宽度也按还原后的字符算。
+    const wrapText = (text: string, role: "translation" | "original") => {
+      const plain = fileType === "vtt" ? decodeVttEntities(text) : text;
+      return assAutoWrap ? wrapAssDialogueText(plain, assStyle[role].fontSize) : plain;
+    };
     // 同时导出原生 VTT 时，contentLines 仍保有说话人标注。
     const originals = fileType === "vtt" ? contentLines.map((line) => stripVttInline(line)) : contentLines;
     return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText, reviewed)}`;
