@@ -1,4 +1,4 @@
-import { detectSubtitleFormat } from "@/app/lib/translation/formats/subtitle";
+import { detectSubtitleFormat } from "@/app/lib/translation/formats/subtitleDetection";
 import { splitTextIntoLines } from "@/app/utils/textUtils";
 import { inspectSubtitleSource } from "./subtitleCues";
 

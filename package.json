@@ -28,6 +28,7 @@
     "antd": "^6",
     "deepl-node": "^1",
     "diff": "^9",
+    "entities": "^9.0.0",
     "file-saver": "^2.0.5",
     "idb": "^8.0.4",
     "idb-keyval": "^6.3.0",
