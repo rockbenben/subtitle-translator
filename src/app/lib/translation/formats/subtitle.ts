@@ -573,42 +573,47 @@ const stripVttInline = (s: string, preserveVoice = false): string => {
 // when leaving VTT, after stripping VTT tags / converting real inline styles.
 // Keep malformed references and do not recursively decode e.g. &amp;lt;.
 const VTT_CHARACTER_REFERENCE = /&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);/g;
-const VTT_EXPORT_SYNTAX = {
-  srt: /<\/?[A-Za-z][^<>\r\n]*>|\{[^{}\r\n]*\}|\\[Nnh]/g,
-  // A lone decoded brace can pair with a delimiter from a generated style block.
-  ass: /\{[^{}\r\n]*\}|[{}]|\\[Nnh]/g,
-};
+
+// SRT players may convert styles to ASS before rendering. Protect both formats
+// against lone braces, override blocks (including their arguments) and escapes.
+const ASS_CONTROLS = /\{[^{}\r\n]*\}|[{}]|\\[Nnh]/g;
+// FFmpeg also strips paired tags whose names start with digits.
+const SRT_TAGS = /<[^\s<>][^<>\r\n]*>/g;
 
 const decodeVttForExport = (text: string, format: "srt" | "ass"): string => {
   if (!text.includes("&")) return text;
-  // Track just the references that could introduce target-format syntax.
-  // Literal tag-like text has no portable escape in SRT; retain its original
-  // reference spelling rather than silently applying a style. Likewise avoid
-  // creating ASS override blocks/line breaks by decoding literal text.
-  const syntaxReferences = new Map<number, string>();
+  const references: { start: number; end: number; raw: string }[] = [];
   let delta = 0;
-  const decoded = text.replace(VTT_CHARACTER_REFERENCE, (reference, offset: number) => {
-    // Encoded CR/LF must not create physical subtitle records or blank cues.
-    const value = decodeHTMLStrict(reference).replace(/[\r\n]/g, " ");
-    // A literal backslash can also start an escape when only the letter is encoded.
-    if (text[offset - 1] === "\\" && /^[Nnh]$/.test(value)) return reference;
-    if (/^[<>{}\\]$/.test(value)) syntaxReferences.set(offset + delta, reference);
-    delta += value.length - reference.length;
+  const decoded = text.replace(VTT_CHARACTER_REFERENCE, (raw, offset: number) => {
+    const value = decodeHTMLStrict(raw).replace(/[\r\n]/g, " ");
+    if (value === raw) return raw;
+    const start = offset + delta;
+    references.push({ start, end: start + value.length, raw });
+    delta += value.length - raw.length;
     return value;
   });
-  if (syntaxReferences.size === 0) return decoded;
-  const retained = new Map<number, string>();
-  for (const match of decoded.matchAll(VTT_EXPORT_SYNTAX[format])) {
-    for (let i = match.index; i < match.index + match[0].length; i++) {
-      const reference = syntaxReferences.get(i);
-      if (reference !== undefined) retained.set(i, reference);
+  if (!references.length || !/[{}\\<]/.test(decoded)) return decoded;
+
+  // Mark the two grammars independently: an SRT tag can overlap an ASS block.
+  // Keep the original spelling of every reference inside a control, even if
+  // it supplied only a digit. Offsets are UTF-16 indices in the decoded text.
+  const protectedText = new Uint8Array(decoded.length);
+  for (const match of decoded.matchAll(ASS_CONTROLS)) {
+    const end = match.index + match[0].length;
+    if (match[0].includes("\\")) protectedText.fill(1, match.index, end);
+    else protectedText[match.index] = protectedText[end - 1] = 1;
+  }
+  if (format === "srt") {
+    for (const match of decoded.matchAll(SRT_TAGS)) {
+      protectedText.fill(1, match.index, match.index + match[0].length);
     }
   }
   const parts: string[] = [];
   let cursor = 0;
-  for (const [index, reference] of retained) {
-    parts.push(decoded.slice(cursor, index), reference);
-    cursor = index + 1;
+  for (const { start, end, raw } of references) {
+    if (!protectedText[start]) continue;
+    parts.push(decoded.slice(cursor, start), raw);
+    cursor = end;
   }
   return parts.join("") + decoded.slice(cursor);
 };
