@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Subtitle Translator">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#15171C" stroke="#536276" stroke-width="2"/>
+  <rect x="5" y="8" width="22" height="16" rx="2" fill="#202832" stroke="#A0ADBE" stroke-width="2"/>
+  <rect x="8" y="16" width="16" height="2" rx="1" fill="#2BD4C4"/>
+  <rect x="12" y="20" width="8" height="2" rx="1" fill="#2BD4C4"/>
+</svg>
