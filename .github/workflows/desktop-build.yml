@@ -18,18 +18,13 @@
 # The release tag supplies the version in the build checkout. update-version copies
 # it into tauri.conf.json, and tauri-action uses it for the bundles and release tag.
 #
-# ---- tauri-action v1 (was v0) — what changed for THIS pipeline -----------------------
-#  * A draft run will not adopt a published release. With releaseDraft: true the action
-#    scans the release list for a DRAFT carrying this tag; on finding a published one it
-#    warns and falls through to CREATING a release for the same tag, which GitHub then
-#    rejects. Two consequences: re-running a tag you have already un-drafted needs the
-#    release deleted first, and the manual path below must not pass a tagName at all.
-#  * It rewrites an existing release's name and body only when that release is already
-#    PUBLISHED (updating a draft would move its tag and duplicate it). In the normal draft
-#    flow the first matrix job creates the draft and the other three only upload into it,
-#    so the generated notes are written once, not four times.
-#  * macOS `.app.tar.gz` assets now carry the version, like every other bundle.
-#  * latest.json download URLs now use the github.com url instead of the browser one.
+# The prepare-draft job creates a draft only when none exists and refuses a
+# published tag. Every matrix leg receives the exact draft ID, omits release
+# name/body, and uploads its assets without overwriting handwritten notes.
+# Manual builds pass neither releaseId nor tagName. Do not re-run a published
+# tag; release a new version to fix published defects.
+# Tauri v1's updater manifest points to GitHub API asset IDs; the final gate
+# also recognizes the browser URL, but only assets belonging to this draft.
 #
 # Asset names change with this release (releaseAssetNamePattern below):
 #   Subtitle.Translator_3.1.1_x64-setup.exe -> SubtitleTranslator_3.1.1_x64_setup.exe
@@ -50,13 +45,105 @@ on:
     tags:
       - "v*"
 
+# Resolve the desktop branch once; every platform builds the same tested
+# commit. Serialize uploads to the shared updater manifest.
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: ubuntu-22.04
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - name: Validate a stable release tag
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable release tag vX.Y.Z"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: feat/tauri-desktop
+      - name: Record immutable desktop revision
+        id: source
+        shell: bash
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - name: Install frontend dependencies
+        run: yarn install --frozen-lockfile
+      - name: Verify the version and run desktop regressions
+        run: |
+          node src-tauri/update-version.js --check
+          yarn test
+          yarn tsx scripts/exportDirNative.check.ts
+          yarn tsx scripts/languagePreference.check.ts
+          yarn tsx scripts/localeBoot.check.ts
+      - name: Lint and typecheck
+        run: |
+          yarn lint
+          yarn next typegen
+          yarn tsc --noEmit
+
+  prepare-draft:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'push'
+        with:
+          node-version: 24
+      - name: Run draft verification regressions
+        if: github.event_name == 'push'
+        run: node --test .github/scripts/verify-updater-feed.test.mjs
+      - name: Reuse an existing draft without touching notes, or create one
+        if: github.event_name == 'push'
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          list_releases() {
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          }
+          list_releases
+          id="$(node .github/scripts/verify-updater-feed.mjs draft "$RUNNER_TEMP/releases.json" "$tag")"
+          if [ -z "$id" ]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$tag" --generate-notes --notes "See the assets to download and install."
+            list_releases
+            id="$(node .github/scripts/verify-updater-feed.mjs draft "$RUNNER_TEMP/releases.json" "$tag")"
+          fi
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
   publish-tauri:
+    needs: [validate, prepare-draft]
     if: github.event_name == 'workflow_dispatch' || !github.event.deleted
     permissions:
       contents: write
     strategy:
       fail-fast: false
+      # tauri-action merges one shared updater manifest; serialize its writers.
+      max-parallel: 1
       matrix:
         include:
           - platform: "macos-latest" # Apple Silicon
@@ -71,9 +158,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # 桌面代码在 feat/tauri-desktop 分支上，main 只有 web 那一半。
-          # tag 打在 main，代码从这里取。
-          ref: feat/tauri-desktop
+          # All legs use the desktop commit that validate checked out and tested.
+          ref: ${{ needs.validate.outputs.commit }}
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -88,7 +174,7 @@ jobs:
           cache: yarn
 
       - name: Sync version from tag
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
         run: |
           if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -110,7 +196,19 @@ jobs:
       - name: Install frontend dependencies
         run: |
           yarn update-version
+          node src-tauri/update-version.js --check
           yarn install --frozen-lockfile
+
+      - name: Require the same unpublished draft before upload
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare-draft.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == true and .prerelease == false and .tag_name == $tag' >/dev/null
 
       - uses: tauri-apps/tauri-action@v1
         id: tauri
@@ -122,18 +220,11 @@ jobs:
           # Tag push -> create or fill the draft release. Manual run -> build only:
           # with no tagName the action skips every upload (its README's "just build"
           # mode), so testing the pipeline cannot touch a real release.
-          tagName: ${{ github.event_name == 'push' && 'v__VERSION__' || '' }}
-          # Title is the tag alone: this repo ships one app, so an app-name prefix
-          # only repeats the repo name. Matches every release before 3.3.1.
-          releaseName: ${{ github.event_name == 'push' && 'v__VERSION__' || '' }}
-          # Prepended to GitHub's generated changelog (releaseName still wins for the title).
-          releaseBody: "See the assets to download and install."
-          generateReleaseNotes: true
+          releaseId: ${{ needs.prepare-draft.outputs.release_id }}
+          tagName: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          uploadWorkflowArtifacts: ${{ github.event_name != 'push' }}
           releaseDraft: true
           prerelease: false
-          # A manual run uploads to no release, so the bundles are only reachable as
-          # workflow artifacts. On a tag push the release already carries them.
-          uploadWorkflowArtifacts: ${{ github.event_name != 'push' }}
           # Four platforms uploading a dozen assets each; a single flaky upload used to
           # cost a full re-run, which under v1's draft-matching rule is no longer free.
           retryAttempts: 2
@@ -182,23 +273,27 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "v${APP_VERSION}" "SubtitleTranslator_${APP_VERSION}_x64_portable.exe" --clobber
+          RELEASE_ID: ${{ needs.prepare-draft.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          test "v$APP_VERSION" = "$GITHUB_REF_NAME"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == true and .prerelease == false and .tag_name == $tag' >/dev/null
+          gh release upload "v${APP_VERSION}" "SubtitleTranslator_${APP_VERSION}_x64_portable.exe" --clobber
 
       # The release is published by the `publish` job at the end of this workflow, so
       # there is nothing left to do by hand here. The link is still worth putting in the
       # run summary: it is where you look right after tagging. Skipped on manual runs,
       # which create no release (the output is empty there).
       - name: Link the release in the run summary
-        if: github.event_name == 'push' && steps.tauri.outputs.releaseHtmlUrl != ''
+        if: github.event_name == 'push'
         shell: bash
         env:
-          RELEASE_URL: ${{ steps.tauri.outputs.releaseHtmlUrl }}
           APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
         run: |
           {
             echo "### Release v${APP_VERSION}"
             echo
-            echo "[Open the release]($RELEASE_URL)"
+            echo "[Open the release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME)"
             echo
             echo 'This release is published by the `publish` job at the end of this run:'
             echo 'it also points `releases/latest` at it, which is what the updater reads.'
@@ -211,11 +306,17 @@ jobs:
   publish:
     name: 发布这个 release，并把 latest 指到它
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
-    needs: publish-tauri
+    needs: [prepare-draft, publish-tauri]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       # ⚠️ **不能只发草稿了事**：草稿转成已发布时，GitHub **不会**重算
       # `releases/latest` 指向谁——2026-10-20 在 rclone-deck 上撞到过一次：release 已经是
       # `draft=false`、`prerelease=false`、`published_at` 也填上了，`releases/latest`
@@ -228,18 +329,18 @@ jobs:
       - name: 发布这个 release，并把 latest 指到它
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.prepare-draft.outputs.release_id }}
         shell: bash
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          # ⚠️ **不能用 `releases/tags/<tag>` 找这条 release**：那个端点**不返回草稿**。
-          # 草稿只能从 release 列表里捞——列表按创建时间倒序，新建的草稿总在第一页。
-          id="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-                 --jq "first(.[] | select(.tag_name == \"${tag}\") | .id)")"
-          if [ -z "$id" ]; then
-            echo "::error::没找到 tag ${tag} 对应的 release"
-            exit 1
-          fi
+          id="$RELEASE_ID"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/release.json"
+          asset_id="$(jq -r '[.assets[] | select(.name == "latest.json" and .state == "uploaded" and .size > 0)] | if length == 1 then .[0].id else empty end' "$RUNNER_TEMP/release.json")"
+          [[ "$asset_id" =~ ^[0-9]+$ ]]
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$RUNNER_TEMP/latest.json"
+          node .github/scripts/verify-updater-feed.mjs verify "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/latest.json" "$tag" "$GITHUB_REPOSITORY" "SubtitleTranslator_${tag#v}_x64_portable.exe"
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" \
             -F draft=false -f make_latest=true > /dev/null
           latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
