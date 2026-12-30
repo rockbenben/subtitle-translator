@@ -456,8 +456,8 @@ const moonshot = {
   category: "llm",
   label: "Kimi (Moonshot)",
   endpoint: "https://api.moonshot.cn/v1/chat/completions",
-  // 2026-11-30 platform.kimi.com：K3.1 Pro 输入/输出 ¥13/¥68，低于 K3 的 ¥20/¥100（每百万 token）。
-  defaultModel: "kimi-k3.1-pro",
+  // 2026-12-29: Flash is the lower-cost, lower-latency default for high-volume translation.
+  defaultModel: "kimi-k3.2-flash",
   // 无 defaultTemperature：Kimi 推理模型服务端锁定参数，不发 temperature。
   docs: "https://platform.kimi.com/docs/models",
   apiKeyUrl: "https://platform.kimi.com/console/api-keys",
@@ -471,6 +471,9 @@ const moonshot = {
   //   同代高速版 K3.1 Pro HighSpeed（官方模型列表逐字：「Kimi K3.1 Pro 的高速版模型，
   //   约为 K3.1 Pro 的 2～3 倍速度」）—— 同等智能、同一套 reasoning_effort 契约。
   models: [
+    // 2026-12-29: CN/INTL native Chat documents confirm five levels; thinking cannot be disabled.
+    // The model-specific quickstart requires omitting fixed sampling parameters.
+    { label: "Kimi K3.2 Flash", value: "kimi-k3.2-flash", thinking: required(WITH_MAX, { variants: MOONSHOT_INTL, fixedTemperature: true }) },
     { label: "Kimi K3.1 Pro", value: "kimi-k3.1-pro", thinking: moonshotK3 },
     { label: "Kimi K3.1 Pro HighSpeed", value: "kimi-k3.1-pro-highspeed", thinking: moonshotK3 },
     { label: "Kimi K3", value: "kimi-k3", thinking: moonshotK3 },
