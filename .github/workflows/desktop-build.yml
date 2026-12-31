@@ -146,6 +146,10 @@ jobs:
       max-parallel: 1
       matrix:
         include:
+          # First, so later builds can write latest.json again if this one fails.
+          - platform: "windows-11-arm"
+            args: ""
+            arch: arm64
           - platform: "macos-latest" # Apple Silicon
             args: "--target aarch64-apple-darwin"
           - platform: "macos-latest" # Intel
@@ -154,7 +158,10 @@ jobs:
             args: ""
           - platform: "windows-latest"
             args: ""
+            arch: x64
     runs-on: ${{ matrix.platform }}
+    # A failed Windows Arm64 build must not hold back the release.
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -225,7 +232,7 @@ jobs:
           uploadWorkflowArtifacts: ${{ github.event_name != 'push' }}
           releaseDraft: true
           prerelease: false
-          # Four platforms uploading a dozen assets each; a single flaky upload used to
+          # Five platforms uploading a dozen assets each; a single flaky upload used to
           # cost a full re-run, which under v1's draft-matching rule is no longer free.
           retryAttempts: 2
           # One naming scheme for every asset. Without this Tauri's own names win, and a
@@ -251,25 +258,25 @@ jobs:
       # different source, so any drift between the two would land the asset on the wrong
       # release instead of failing.
       - name: Stage portable Windows exe
-        if: matrix.platform == 'windows-latest'
+        if: startsWith(matrix.platform, 'windows')
         shell: bash
         env:
           APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
         run: |
           test -n "$APP_VERSION"
-          cp "src-tauri/target/release/SubtitleTranslator.exe" "SubtitleTranslator_${APP_VERSION}_x64_portable.exe"
+          cp "src-tauri/target/release/SubtitleTranslator.exe" "SubtitleTranslator_${APP_VERSION}_${{ matrix.arch }}_portable.exe"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
       - name: Upload portable exe as workflow artifact
-        if: matrix.platform == 'windows-latest'
+        if: startsWith(matrix.platform, 'windows')
         uses: actions/upload-artifact@v7
         with:
-          name: portable-windows
-          path: SubtitleTranslator_${{ env.APP_VERSION }}_x64_portable.exe
+          name: portable-windows${{ matrix.arch == 'arm64' && '-arm64' || '' }}
+          path: SubtitleTranslator_${{ env.APP_VERSION }}_${{ matrix.arch }}_portable.exe
           if-no-files-found: error
 
       - name: Attach portable exe to the release
-        if: matrix.platform == 'windows-latest' && github.event_name == 'push'
+        if: startsWith(matrix.platform, 'windows') && github.event_name == 'push'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -278,7 +285,7 @@ jobs:
           set -euo pipefail
           test "v$APP_VERSION" = "$GITHUB_REF_NAME"
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == true and .prerelease == false and .tag_name == $tag' >/dev/null
-          gh release upload "v${APP_VERSION}" "SubtitleTranslator_${APP_VERSION}_x64_portable.exe" --clobber
+          gh release upload "v${APP_VERSION}" "SubtitleTranslator_${APP_VERSION}_${{ matrix.arch }}_portable.exe" --clobber
 
       # The release is published by the `publish` job at the end of this workflow, so
       # there is nothing left to do by hand here. The link is still worth putting in the
@@ -301,8 +308,8 @@ jobs:
 
   # 把那条草稿发布出去，并显式把它标成 latest。
   #
-  # 单独一条 job，不放在矩阵里：矩阵有四条腿（macOS 两条、Linux、Windows），
-  # 四条腿都去发布会打架。`needs: publish-tauri` 保证产物都进去了才轮到它。
+  # 单独一条 job，不放在矩阵里：矩阵有五条腿（macOS 两条、Linux、Windows 两条），
+  # 五条腿都去发布会打架。`needs: publish-tauri` 保证产物都进去了才轮到它。
   publish:
     name: 发布这个 release，并把 latest 指到它
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
