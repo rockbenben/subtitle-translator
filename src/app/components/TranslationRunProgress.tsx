@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { useTranslationContext } from "./TranslationContext";
 import TranslationProgressStrip from "./TranslationProgressStrip";
 
-const LiveTranslationResults = dynamic(() => import("./LiveTranslationResults"), { ssr: false });
+export const loadLiveResults = () => import("./LiveTranslationResults");
+const LiveTranslationResults = dynamic(loadLiveResults, { ssr: false });
 
 interface Props {
   tool: "json-translate" | "md-translator" | "subtitle-translator";

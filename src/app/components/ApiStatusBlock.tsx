@@ -1,6 +1,7 @@
 "use client";
 
 import "./translationControls.css";
+import TinyModels from "./TinyModels";
 import { useState, useRef, useEffect } from "react";
 import { Select, Input, Button, Tag, Space, Flex, Typography, Tooltip, App, theme } from "antd";
 import { ApiOutlined, BookOutlined, DatabaseOutlined, SettingOutlined, ThunderboltOutlined } from "@ant-design/icons";
@@ -25,7 +26,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
   const tGlossary = useTranslations("TranslationGlossary");
   const { message } = App.useApp();
   const { token } = theme.useToken();
-  const { translationMethod, setTranslationMethod, getSelectedConfig, handleConfigChange, systemPrompt, userPrompt, setApiSettingsOpen, setGlossaryOpen, glossaryEnabled, activeGlossaryPreset, requestTimeoutSec, useCache, setUseCache } = useTranslationContext();
+  const { tinyPair, setReadyPair, translationMethod, setTranslationMethod, getSelectedConfig, handleConfigChange, systemPrompt, userPrompt, setApiSettingsOpen, setGlossaryOpen, glossaryEnabled, activeGlossaryPreset, requestTimeoutSec, useCache, setUseCache } = useTranslationContext();
 
   const config = getSelectedConfig();
   const methodLabel = findMethodLabel(translationMethod);
@@ -224,7 +225,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
 
       <Flex justify="space-between" align="center" wrap gap={4} style={{ marginTop: token.marginXS }}>
         <Space size="small" wrap>
-          <Button
+          {translationMethod !== "tinytranslate" && <Button
             type="text"
             size="small"
             icon={<ThunderboltOutlined aria-hidden />}
@@ -233,7 +234,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
             disabled={disabled || status === "needs-config" || status === "testing"}
             style={{ paddingInline: 4 }}>
             {t("testConnection")}
-          </Button>
+          </Button>}
           {/* 术语表主页面入口 —— 直接打开独立的术语表管理抽屉(setGlossaryOpen),
               与「翻译服务设置」分离。启用时显示词条数(绿),未启用显示灰色入口。
               仅在当前服务有模型内术语通道时展示(supportsGlossary denylist 之外)。 */}
@@ -306,6 +307,7 @@ const ApiStatusBlock = ({ disabled = false }: ApiStatusBlockProps) => {
           {t("translationServiceSettings")}
         </Button>
       </Flex>
+      {tinyPair && <TinyModels key={tinyPair} pair={tinyPair} disabled={disabled} onReady={setReadyPair} />}
     </section>
   );
 };

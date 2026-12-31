@@ -241,6 +241,26 @@ const DEEPLX_SUPPORTED: ReadonlySet<string> = new Set([
   "sl", "lv", "et", "tr",
 ]);
 
+// Pack names in dkaraush/tinytranslate models/ at 7a5531ca. A language
+// must have an embedding and both directional packs to appear in the picker.
+const TINY_LANGUAGES = new Map([
+  "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bs", "ca", "cs", "cy", "da",
+  "de", "el", "en", "es", "et", "fa", "fi", "fr", "gl", "gu", "he", "hi", "hr", "hu",
+  "hy", "id", "is", "it", "ja", "jv", "ka", "kk", "km", "kn", "ko", "ky", "lo", "lt",
+  "lv", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "or", "pa", "pl", "ps",
+  "ro", "ru", "si", "sk", "sl", "so", "sq", "sr", "sv", "ta", "te", "tg", "th", "tk",
+  "tr", "tt", "uk", "ur", "uz", "vi", "yue", "zh",
+].map(code => [code, code] as const));
+TINY_LANGUAGES.set("zh-hant", "zh").set("pt-br", "pt").set("pt-pt", "pt").set("fil", "tl").set("nb", "no").set("kmr", "ku");
+
+export const tinyLanguage = (code: string): string | undefined => TINY_LANGUAGES.get(code);
+
+export function sharesTinyPack(method: string | undefined, source: string, target: string): boolean {
+  if (method !== "tinytranslate") return false;
+  const pack = tinyLanguage(source);
+  return pack !== undefined && pack === tinyLanguage(target);
+}
+
 // MiLMMT-46 allowlist — Xiaomi's 46-language MT model (Gemma3-12B derivative).
 const MILMMT_SUPPORTED: ReadonlySet<string> = new Set([
   "ar", "az", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr",
@@ -331,7 +351,7 @@ const UNSUPPORTED_LANGS: Record<string, Set<string>> = {
  * no language-detection mode. Triggers a different error message than UNSUPPORTED_LANGS
  * — "pick a real source" rather than "language not supported".
  */
-export const REQUIRES_EXPLICIT_SOURCE: ReadonlySet<string> = new Set(["translategemma", "milmmt"]);
+export const REQUIRES_EXPLICIT_SOURCE: ReadonlySet<string> = new Set(["translategemma", "milmmt", "tinytranslate"]);
 
 // ════════════════════════════════════════════════════════════════════════════
 // Regional grouping for the multi-language picker UI.
@@ -492,6 +512,7 @@ export function isQwenMtLite(method?: string, model?: string): boolean {
  * 检查翻译方法是否支持指定语言。auto 作为源语言使用，不进目标列表。
  */
 export function isMethodSupportedForLanguage(method: string, lang: string, model?: string): boolean {
+  if (method === "tinytranslate") return TINY_LANGUAGES.has(lang);
   if (isQwenMtLite(method, model)) return lang === "auto" || QWEN_MT_LITE_LANGUAGES.has(getQwenMtLanguageCode(lang));
   return !UNSUPPORTED_LANGS[method]?.has(lang);
 }

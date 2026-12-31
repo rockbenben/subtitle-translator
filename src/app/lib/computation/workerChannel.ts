@@ -28,7 +28,7 @@ function drain() {
   }
 }
 
-export type JobOptions = { size?: number; regex?: boolean; timeoutMs?: number; scanMs?: number };
+export type JobOptions = { size?: number; exclusive?: boolean; regex?: boolean; timeoutMs?: number; scanMs?: number };
 
 export class WorkerUnavailableError extends Error {}
 
@@ -47,7 +47,7 @@ export async function runWithLocalFallback<C extends WorkerChannel, T, U>(
 }
 
 export class WorkerChannel {
-  constructor(private createWorker: () => Worker) {}
+  constructor(private createWorker: () => Worker, private onIdle?: (worker: Worker) => void) {}
 
   private worker?: Worker;
   private cancel?: () => void;
@@ -57,6 +57,13 @@ export class WorkerChannel {
     clearTimeout(this.idle);
     this.worker?.terminate();
     this.worker = undefined;
+  }
+
+  releaseIdle() {
+    clearTimeout(this.idle);
+    if (this.cancel) return;
+    if (!this.onIdle) this.close();
+    else if (this.worker) this.onIdle(this.worker);
   }
 
   dispose() {
@@ -91,7 +98,7 @@ export class WorkerChannel {
       const unavailable = () => fail(new WorkerUnavailableError("Background worker unavailable"));
       const timeout = () => fail(new DOMException("Background computation timed out", "TimeoutError"));
       const job: Job = {
-        slots: heavy ? WORKER_LIMITS.parallel : 1,
+        slots: heavy || options.exclusive ? WORKER_LIMITS.parallel : 1,
         start: (done) => {
           release = done;
           clearTimeout(this.idle);
@@ -110,10 +117,10 @@ export class WorkerChannel {
                 return;
               }
               if (data?.unavailable) return unavailable();
-              if (!data?.ok) return fail(new Error("Background computation failed"));
+              if (!data?.ok) return fail(new Error(typeof data?.error === "string" ? data.error : "Background computation failed"));
               cleanup();
               if (heavy) this.close();
-              else this.idle = setTimeout(this.close.bind(this), WORKER_LIMITS.idleMs);
+              else this.idle = setTimeout(() => this.releaseIdle(), WORKER_LIMITS.idleMs);
               resolve(data.value);
               done();
             };

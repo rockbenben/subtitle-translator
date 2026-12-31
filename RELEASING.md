@@ -6,7 +6,7 @@
 
 ## 步骤
 
-1. **确认桌面分支通过 CI**。更新 `feat/tauri-desktop` 后，等待 Desktop CI
+1. **确认桌面分支通过 CI**。发布工作流还会固定一个桌面提交 SHA 复验，四个平台不会重复读取分支头；已有草稿标题和说明不改动。更新 `feat/tauri-desktop` 后，等待 Desktop CI
    的 lint、typecheck、三个跨仓契约检查、Rust 测试和 Clippy 全部通过。
 2. **在包含发布工作流的 `main` 提交上打 tag 并推送**。
    例如 `git tag v3.3.0` 后执行 `git push origin v3.3.0`。
@@ -47,8 +47,7 @@
   不等于跳过,只有「Skip This Version」按钮会永久静音该版本。
 - **macOS 未签名、未公证**:dmg/app 只能手动下载、右键打开,更新体验不保证。
 - **Linux 只有 AppImage**,更新支持受限。
-- 已 publish 的 tag 重跑流水线前要先删掉对应 release(tauri-action v1 的
-  draft 匹配规则,见工作流头注释)。
+- 已发布的 tag 不重跑、不删除；修复已发布的问题使用新版本。
 
 ## 用户报 bug 时要的日志
 

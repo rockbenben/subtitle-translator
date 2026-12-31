@@ -1,21 +1,21 @@
 // 用于匹配 VTT/SRT 时间行（支持默认小时省略、多位数小时以及 1 到 3 位毫秒值）。
 // 分隔符两侧按 WebVTT 规范允许「一个或多个空格/Tab」—— 单空格硬编码曾把
 // Tab/双空格分隔的合法 VTT 整文件判为"无内容"。
-export const VTT_SRT_TIME = /^(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}[ \t]+-->[ \t]+(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}/;
-// LRC 格式的时间标记正则表达式
-export const LRC_TIME_REGEX = /^\[\d{2}:\d{2}(\.\d{2,3})?\]/;
+export const VTT_SRT_TIME = /^(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}[ \t]+-->[ \t]+(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}(?=[ \t]|$)/;
+// LRC 以累计分钟计时，识别、提取和校对写回共用标签语法。
+export const LRC_TIME_TAG = /\[\d{1,3}:\d{2}(?:\.\d{1,3})?\]/;
+export const LRC_TIME_REGEX = new RegExp("^" + LRC_TIME_TAG.source);
 export const LRC_METADATA_REGEX = /^\[(ar|ti|al|au|by|offset|re|ve|length|id|la):/i;
 // YouTube SBV 时间行:`0:00:01.000,0:00:03.500`(逗号分隔 start,end,无 --> 箭头)。
 // 整行锚定 —— cue 文本里出现类似片段不会误判;ms 容忍 1-3 位(YouTube 固定输出 3 位)。
-export const SBV_TIME_REGEX = /^\d+:\d{2}:\d{2}\.\d{1,3},\d+:\d{2}:\d{2}\.\d{1,3}$/;
+export const SBV_TIME_REGEX = /^\d+:\d{2}:\d{2}\.\d{1,3}[ \t]*,[ \t]*\d+:\d{2}:\d{2}\.\d{1,3}$/;
 // 「纯秒」时间行:`0.00 --> 29.98`、`60.00 --> 89.98`、`90 --> 120`(部分语音转写/
 // 剪辑工具导出的 SRT 变体,时间码是裸秒数而非 HH:MM:SS,mmm)。标准时间码含冒号,
 // 此分支不会碰到;尾部允许 VTT 风格 cue settings。
 export const BARE_SECONDS_TIME_REGEX = /^\d+(?:\.\d+)?[ \t]+-->[ \t]+\d+(?:\.\d+)?(?:[ \t].*)?$/;
-// 省略毫秒的冒号时间行:`00:30 --> 01:00`(MM:SS)或 `1:00:30 --> 1:01:00`
-// (H:MM:SS)。VTT_SRT_TIME 强制 [,.] 小数位,这类行此前一票都计不上。
-// 与规范时间码互斥(规范行必含逗号/点 + 小数),不会重复计票。
-export const COLON_TIME_NO_MS_REGEX = /^(?:\d{1,2}:)?\d{1,2}:\d{2}[ \t]+-->[ \t]+(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[ \t].*)?$/;
+// 一端或两端都可能省略毫秒。带小数的端点仍要求两位分钟。
+const COLON_ENDPOINT = /(?:\d+:)?(?:\d{1,2}:\d{2}|\d{2}:\d{2}[,.]\d{1,3})/.source;
+export const COLON_TIME_REGEX = new RegExp("^" + COLON_ENDPOINT + "[ \\t]+-->[ \\t]+" + COLON_ENDPOINT + "(?=[ \\t]|$)");
 // LRC veto 专用(不计票):行首(允许一个序号式前缀)即时间码形态 token
 // (裸秒/冒号任一,位数与小数位数不设上限,逗号/点/分号小数都算——分号
 // 覆盖 `00:00:01;000` 这类 drop-frame 写法),token 可被 []/<> 包裹,紧跟
@@ -63,7 +63,8 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
     // 如果第一行是 WEBVTT 标识，则为 VTT 格式
     if (i === 0 && /^WEBVTT($|\s)/i.test(trimmed)) return "vtt";
 
-    if (/^dialogue:\s*\d+,[^,]*,[^,]*,/i.test(trimmed)) {
+    // SSA v4 的首列为 Marked=0/1，粘贴对白时可能没有 [Script Info]。
+    if (/^dialogue:\s*(?:marked\s*=\s*)?\d+,[^,]*,[^,]*,/i.test(trimmed)) {
       assCount++;
     }
     if (ARROW_TIMECODE_VETO_REGEX.test(trimmed)) {
@@ -76,6 +77,8 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
       } else if (trimmed.includes(".")) {
         vttCount++;
       }
+    } else if (COLON_TIME_REGEX.test(trimmed)) {
+      srtCount++;
     }
     // 检测LRC格式的时间标记
     if (LRC_TIME_REGEX.test(trimmed)) {
@@ -90,11 +93,6 @@ export const detectSubtitleFormat = (lines: string[]): "ass" | "vtt" | "srt" | "
     // 裸秒时间码(0.00 --> 29.98)是 SRT 社区变体,按 srt 计票。
     // 标准时间码含冒号,不会被这条正则碰上。
     if (BARE_SECONDS_TIME_REGEX.test(trimmed)) {
-      srtCount++;
-    }
-    // 省略毫秒的冒号时间码(00:30 --> 01:00)同样按 srt 计票;
-    // 与规范行互斥(规范行秒段后必跟逗号/点)。
-    if (COLON_TIME_NO_MS_REGEX.test(trimmed)) {
       srtCount++;
     }
   }

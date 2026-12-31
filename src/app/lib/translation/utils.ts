@@ -1,4 +1,4 @@
-import { languages, isMethodSupportedForLanguage, isQwenMtLite, REQUIRES_EXPLICIT_SOURCE } from "./languages-data";
+import { languages, isMethodSupportedForLanguage, isQwenMtLite, REQUIRES_EXPLICIT_SOURCE, sharesTinyPack } from "./languages-data";
 import { findMethodLabel } from "./registry";
 import type { TranslationMethod } from "./types";
 
@@ -65,6 +65,9 @@ export const checkLanguageSupport = (translationMethod: TranslationMethod, sourc
     };
   }
 
+  if (sharesTinyPack(translationMethod, sourceLanguage, targetLanguage)) {
+    return { supported: false, errorMessage: `${methodLabel} requires different language packs for ${sourceName} and ${targetName}.` };
+  }
   return { supported: true };
 };
 
