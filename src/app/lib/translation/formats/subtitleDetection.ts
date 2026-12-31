@@ -3,7 +3,7 @@
 // Tab/双空格分隔的合法 VTT 整文件判为"无内容"。
 export const VTT_SRT_TIME = /^(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}[ \t]+-->[ \t]+(?:\d+:)?\d{2}:\d{2}[,.]\d{1,3}/;
 // LRC 格式的时间标记正则表达式
-export const LRC_TIME_REGEX = /^\[\d{2}:\d{2}(\.\d{2,3})?\]/;
+export const LRC_TIME_REGEX = /^\[\d{1,3}:\d{2}(\.\d{2,3})?\]/;
 export const LRC_METADATA_REGEX = /^\[(ar|ti|al|au|by|offset|re|ve|length|id|la):/i;
 // YouTube SBV 时间行:`0:00:01.000,0:00:03.500`(逗号分隔 start,end,无 --> 箭头)。
 // 整行锚定 —— cue 文本里出现类似片段不会误判;ms 容忍 1-3 位(YouTube 固定输出 3 位)。
