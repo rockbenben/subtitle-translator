@@ -306,7 +306,7 @@ export const replaceCueText = (text: string, format: string, newTextByIndex: Map
 // ─── 对照校对行(行级视图,含 lrc)──────────────────────────────────────────
 
 // LRC 行首时间标签串(可多个,卡拉 OK 行):写回时保留为前缀
-const LRC_LEADING_TAGS = /^(?:\s*\[\d{2}:\d{2}(?:\.\d{2,3})?\])*/;
+const LRC_LEADING_TAGS = /^(?:\s*\[\d{1,3}:\d{2}(?:\.\d{2,3})?\])*/;
 
 /** Rows in translated-only output retain the order of timing records, including empty cues. */
 export interface ReviewRow {
