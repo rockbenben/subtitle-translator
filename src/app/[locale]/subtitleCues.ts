@@ -4,7 +4,7 @@
 
 import { diffChars } from "diff";
 import { splitTextIntoLines } from "@/app/utils";
-import { ASS_DRAWING_MODE_REGEX, filterSubLines, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
+import { ASS_DRAWING_MODE_REGEX, filterSubLines, LRC_LEADING_TAGS, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
 
 export interface SubtitleCue {
   /** 1-based 展示序号(按出现顺序重排,与源文件 cue 序号无关) */
@@ -17,7 +17,7 @@ export interface SubtitleCue {
 }
 
 // SRT/VTT/SBV 时间码 → ms。小数部分是【毫秒】(右补零到 3 位):
-// ".5" = 500ms,".78" = 780ms,".783" = 783ms。小时可省(VTT)或两位(SRT)。
+// ".5" = 500ms,".78" = 780ms,".783" = 783ms。小时可省或超过两位。
 const SRT_VTT_TIME = /^(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})$/;
 export const parseSrtVttTimeToMs = (tc: string): number | null => {
   const m = tc.trim().match(SRT_VTT_TIME);
@@ -304,9 +304,6 @@ export const replaceCueText = (text: string, format: string, newTextByIndex: Map
 };
 
 // ─── 对照校对行(行级视图,含 lrc)──────────────────────────────────────────
-
-// LRC 行首时间标签串(可多个,卡拉 OK 行):写回时保留为前缀
-const LRC_LEADING_TAGS = /^(?:\s*\[\d{1,3}:\d{2}(?:\.\d{2,3})?\])*/;
 
 /** Rows in translated-only output retain the order of timing records, including empty cues. */
 export interface ReviewRow {

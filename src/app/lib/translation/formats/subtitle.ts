@@ -1,7 +1,7 @@
 import { decodeHTMLStrict } from "entities/decode";
 import { collectEmptiedSlots, transformSkippingSoftFilled } from "../softFill";
 import { applyRemoveCharsToLines, splitBySpaces } from "@/app/utils/textUtils";
-import { BARE_SECONDS_TIME_REGEX, COLON_TIME_NO_MS_REGEX, LRC_METADATA_REGEX, LRC_TIME_REGEX, SBV_TIME_REGEX, VTT_SRT_TIME } from "./subtitleDetection";
+import { BARE_SECONDS_TIME_REGEX, COLON_TIME_REGEX, LRC_METADATA_REGEX, LRC_TIME_REGEX, LRC_TIME_TAG, SBV_TIME_REGEX, VTT_SRT_TIME } from "./subtitleDetection";
 
 export { detectSubtitleFormat, SBV_TIME_REGEX, VTT_SRT_TIME } from "./subtitleDetection";
 
@@ -18,11 +18,8 @@ export const SUBTITLE_DEFAULTS: { contextAware: boolean; assAutoWrap: boolean } 
 
 // 时间行的 start/end 拆分(与上面同样的分隔符容忍度)
 export const TIME_ARROW_SPLIT = /[ \t]+-->[ \t]+/;
-// Same pattern with global flag — for `.match` / `.replace` across a line that
-// may have multiple time tags (e.g. karaoke lines). Pre-compiled at module
-// scope so the bilingual-output loop in SubtitleTranslator doesn't `new
-// RegExp()` per line × per call (was 2× per LRC line on every export).
-const LRC_TIME_REGEX_GLOBAL = /\[\d{1,3}:\d{2}(?:\.\d{2,3})?\]/g;
+// 只把连续的行首方括号标签作为时间轴，歌词中的方括号内容原位保留。
+export const LRC_LEADING_TAGS = new RegExp("^(?:\\s*" + LRC_TIME_TAG.source + ")*");
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
@@ -40,13 +37,14 @@ const bareSecondsTokenToTimecode = (token: string, sep: "," | "."): string => {
   return `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}${sep}${String(mmm).padStart(3, "0")}`;
 };
 
-// 无毫秒冒号 token(`00:30` / `1:00:30`)→ 标准时间码,小数段补 000。
-// 无法识别(超出两位、含小数点)时返回 null —— 调用方保留原行。
+// 分别补齐两端的小时和毫秒，保留已有的小数精度。
+// 小时可超过两位。无法识别时返回 null，调用方保留原行。
 const colonTokenToTimecode = (token: string, sep: "," | "."): string | null => {
-  const m = token.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+  const m = token.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[,.](\d{1,3}))?$/);
   if (!m) return null;
-  const hh = m[1] ? parseInt(m[1], 10) : 0;
-  return `${pad2(hh)}:${pad2(parseInt(m[2], 10))}:${m[3]}${sep}000`;
+  const hh = (m[1] ?? "0").padStart(2, "0");
+  const ms = (m[4] ?? "").padEnd(3, "0");
+  return `${hh}:${m[2].padStart(2, "0")}:${m[3]}${sep}${ms}`;
 };
 
 /**
@@ -75,7 +73,7 @@ export const normalizeSrtVariantTimecodes = (lines: string[], fileType: string):
     const trimmed = line.trim();
     // 规范时间行(含毫秒小数段,可能带 cue settings)一字不动
     if (VTT_SRT_TIME.test(trimmed)) return line;
-    if (!BARE_SECONDS_TIME_REGEX.test(trimmed) && !COLON_TIME_NO_MS_REGEX.test(trimmed)) return line;
+    if (!BARE_SECONDS_TIME_REGEX.test(trimmed) && !COLON_TIME_REGEX.test(trimmed)) return line;
     const match = trimmed.match(/^(\S+)[ \t]+-->[ \t]+(\S+)(.*)$/);
     if (!match) return line;
     const start = toTimecode(match[1]);
@@ -207,12 +205,25 @@ export const getOutputFileExtension = (fileType: string, bilingualSubtitle: bool
 // 预编译正则表达式用于检测纯数字行(SRT 的 cue 序号)
 const INTEGER_REGEX = /^\d+$/;
 
+// 只读 [Events] 第一条对白前的格式声明，不能借用后续样式区的 Format。
+const assEventsLayout = (lines: string[]) => {
+  const events = lines.findIndex((line) => /^\[events\]$/i.test(line.trim()));
+  if (events < 0) return { bodyStart: 0, textColumn: undefined };
+  for (let i = events + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (/^(?:\[|dialogue:)/i.test(line)) break;
+    if (/^format:/i.test(line) && /,\s*text$/i.test(line)) {
+      return { bodyStart: i + 1, textColumn: line.split(",").length - 1 };
+    }
+  }
+  return { bodyStart: events + 1, textColumn: undefined };
+};
+
 export const filterSubLines = (lines: string[], fileType: string, preserveVttVoiceTags = false) => {
   const contentLines: string[] = [];
   const contentIndices: number[] = [];
   let startExtracting = false;
   let assContentStartIndex = 9;
-  let formatFound = false;
   // NOTE/STYLE/REGION 块状态:这些块是多行的(到下一个空行结束),只跳过首行会把
   // 注释正文当 cue 文本送翻译并聚合进上一个 cue。
   let inMetaBlock = false;
@@ -236,24 +247,23 @@ export const filterSubLines = (lines: string[], fileType: string, preserveVttVoi
   }
 
   if (fileType === "ass") {
-    const eventIndex = lines.findIndex((line) => /^\[events\]$/i.test(line.trim()));
-    if (eventIndex !== -1) {
-      for (let i = eventIndex; i < lines.length; i++) {
-        if (/^format:/i.test(lines[i])) {
-          const formatLine = lines[i];
-          assContentStartIndex = formatLine.split(",").length - 1;
-          formatFound = true;
+    const { textColumn } = assEventsLayout(lines);
+    if (textColumn !== undefined) {
+      assContentStartIndex = textColumn;
+    } else {
+      // 标准 ASS/SSA 前九个逗号后都是正文（含逗号和样式参数）。
+      // 仅当样本全是简写对白时才推断更短的前缀，残缺行不能改变标准行的列数。
+      let shortest = assContentStartIndex;
+      for (const line of lines) {
+        if (!/^dialogue:/i.test(line.trimStart())) continue;
+        const count = line.split(",", assContentStartIndex + 1).length - 1;
+        if (count === assContentStartIndex) {
+          shortest = assContentStartIndex;
           break;
         }
+        if (count >= 3) shortest = Math.min(shortest, count);
       }
-    }
-
-    if (!formatFound) {
-      const dialogueLines = lines.filter((line) => /^dialogue:/i.test(line)).slice(0, 100);
-      if (dialogueLines.length > 0) {
-        const commaCounts = dialogueLines.map((line) => line.split(",").length - 1);
-        assContentStartIndex = Math.min(...commaCounts);
-      }
+      assContentStartIndex = shortest;
     }
   }
 
@@ -303,14 +313,17 @@ export const filterSubLines = (lines: string[], fileType: string, preserveVttVoi
             else if (isTimecode) inMetaBlock = false;
           }
           if (!inMetaBlock && !(atBlockBoundary && /^(NOTE|STYLE|REGION)(\s|$)/.test(trimmedLine))) {
-            const isWebVTTHeader = trimmedLine.startsWith("WEBVTT");
+            const isWebVTTHeader = atBlockBoundary && /^WEBVTT(?:\s|$)/i.test(trimmedLine);
             // HLS 级联段的元数据头(X-TIMESTAMP-MAP=...)不是 cue 文本
-            const isHlsHeader = trimmedLine.startsWith("X-TIMESTAMP-MAP");
+            const isHlsHeader = /^X-TIMESTAMP-MAP\s*=/i.test(trimmedLine);
             isContent = trimmedLine !== "" && !isSeqNumber && !isTimecode && !isWebVTTHeader && !isHlsHeader && !cueIdIndices.has(index);
           }
           // Strip YouTube VTT inline tags — 必须用带类名的形式(<c.colorE5E5E5>
           // 是 YouTube 的标准输出),裸 <c> 正则会留下不成对的开标签污染译文。
           extractedContent = stripVttInline(line, preserveVttVoiceTags);
+          // 单独成行的时间戳、说话人和类标记留在原位，不占翻译槽位或校对文本行。
+          const dialogue = preserveVttVoiceTags ? extractedContent.replace(VTT_VOICE_TAG, "") : extractedContent;
+          if (!dialogue.trim()) isContent = false;
         } else {
           isContent = trimmedLine !== "" && !isSeqNumber && !isTimecode;
           extractedContent = line;
@@ -336,7 +349,7 @@ export const filterSubLines = (lines: string[], fileType: string, preserveVttVoi
       if (startExtracting && !LRC_METADATA_REGEX.test(trimmedLine)) {
         // 增强 LRC(A2)的逐词时间戳 <mm:ss.xx> 与 VTT 卡拉 OK 时间戳同形同命:
         // 译文词序全变,逐词戳无从还原,送引擎只会被挪位/改写 —— 同 VTT 分支剥掉。
-        extractedContent = trimmedLine.replace(LRC_TIME_REGEX_GLOBAL, "").replace(VTT_INLINE_TIMESTAMP, "").trim();
+        extractedContent = trimmedLine.replace(LRC_LEADING_TAGS, "").replace(VTT_INLINE_TIMESTAMP, "").trim();
         // 只有当去除时间标记后内容不为空时，才认为是有效内容
         // (纯时间标记行如 "[01:23.45]" 是 LRC 的间奏锚点,不应送 LLM 翻译)。
         // 只判非空,不复用 isValidSubtitleLine:它的整数过滤是给 SRT cue 序号
@@ -1415,13 +1428,7 @@ export const buildNativeAssRebuild = (
 ): string => {
   const header = buildAssHeader(config, sourceLang, targetLang);
 
-  // 源 [Events] 正文起点:[Events] 行后第一条 Format: 行之后。
-  const evIdx = lines.findIndex((l) => /^\[Events\]/i.test(l.trim()));
-  let bodyStart = 0;
-  if (evIdx !== -1) {
-    const fmtIdx = lines.findIndex((l, i) => i > evIdx && /^Format:/i.test(l.trim()));
-    bodyStart = fmtIdx !== -1 ? fmtIdx + 1 : evIdx + 1;
-  }
+  const { bodyStart } = assEventsLayout(lines);
 
   // 行号 → {译文, 原文文本}
   const byIndex = new Map<number, { trans: string; orig: string; slot: number }>();
@@ -1431,7 +1438,13 @@ export const buildNativeAssRebuild = (
   });
 
   const out: string[] = [];
+  let skipSourceHeader = false;
   for (let i = bodyStart; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (/^\[.+\]$/.test(line)) skipSourceHeader = /^\[(?:script info|v4\+* styles)\]$/i.test(line);
+    // 粘贴的片段可能没有 [Events]，首条 Dialogue 仍是正文起点。
+    if (skipSourceHeader && /^dialogue:/i.test(line)) skipSourceHeader = false;
+    if (skipSourceHeader) continue;
     const entry = byIndex.get(i);
     if (entry && !verbatimIndices.has(i)) {
       const parts = lines[i].split(",");
@@ -1540,7 +1553,7 @@ export const assembleSubtitleOutput = (input: {
   const outputLines: (string | null)[] = [...lines];
 
   contentIndices.forEach((index, i) => {
-    // 译文为空(VTT 纯内联标签行剥完即空、模型返空、软失败填空)时回退
+    // 译文为空(模型返空、软失败填空)时回退
     // 原文行(与失败面板"保留原文"同语义):仅译文模式下空行会让该 cue 失去
     // 唯一内容行 —— 重新解析丢 cue,对照校对面板源/译按序数硬配对整体后移
     // 错位,用户"修正"的译文写回到另一个 cue。
@@ -1587,13 +1600,12 @@ export const assembleSubtitleOutput = (input: {
       }
     } else if (fileType === "lrc") {
       const originalLine = lines[index];
-      // 提取原始行中的所有时间标记
-      const timeMatches = originalLine.match(LRC_TIME_REGEX_GLOBAL) || [];
-      const timePrefix = timeMatches.join("");
+      const leading = originalLine.match(LRC_LEADING_TAGS)?.[0] ?? "";
+      const timePrefix = leading.replace(/\s+/g, "");
 
       if (isBilingual) {
         const translatedLine = translatedLines[i];
-        const originalContent = originalLine.replace(LRC_TIME_REGEX_GLOBAL, "").trim();
+        const originalContent = originalLine.slice(leading.length).trim();
         // 空译文回退原文(判据见 orElseSource,此处回退目标带时间戳前缀,故就地
         // 早退):拼上去会留下一个孤零零的 " / " 和空的一半。
         if (translatedLine.trim() === "") {
