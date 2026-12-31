@@ -26,6 +26,7 @@ import { LLM_MODELS, deriveThinkingParams, findMethodLabel, getDefaultConfig } f
 import { InvalidTranslationResponseError, isGtxLegacyEndpoint } from "./services/shared";
 
 const loadTranslationServices = async () => (await import("./services")).translationServices;
+import { withRelease } from "./tiny/files";
 import { generateCacheKey, generateCacheSuffix } from "./cache";
 import { cleanTranslatedText, ensurePromptInput, splitTextIntoChunks } from "./utils";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
@@ -1228,7 +1229,7 @@ async function translateByLine({ contentLines, config, cacheSuffix, ctx, documen
     signal: run.signal,
     count: pending.length,
     concurrency: positiveInt(config.batchSize, DEFAULT_BATCH_SIZE),
-    delayMs: config.delayTime || 200,
+    delayMs: config.translationMethod === "tinytranslate" ? 0 : config.delayTime || 200,
   }, async i => {
     const task = pending[i];
     const { index, raw } = task;
@@ -1352,7 +1353,10 @@ export const translateLines = async (
   const recordServiceUsage = deps.onTiming ? (used: boolean) => { usedService ||= used; } : undefined;
   let outcome: PipelineOutcome | undefined;
   try {
-    outcome = await runTranslateLines(contentLines, config, deps, documentType, meta, recordServiceUsage);
+    const run = () => runTranslateLines(contentLines, config, deps, documentType, meta, recordServiceUsage);
+    outcome = config.translationMethod === "tinytranslate" && typeof caches !== "undefined"
+      ? await withRelease("shared", run, deps.signal)
+      : await run();
   } finally {
     if (deps.onTiming && contentLines.length) {
       const elapsedMs = performance.now() - startedAt;
@@ -1450,6 +1454,11 @@ const runTranslateLines = async (
   // Cache lookups and service calls use the same effective input-bearing template.
   const userPrompt = isLlm ? ensurePromptInput(baseUserPrompt, Boolean(isLlmSubtitle || contextBatch)) : baseUserPrompt;
   const runtimeConfig: PipelineRuntimeConfig = { ...config, systemPrompt, userPrompt };
+  if (config.translationMethod === "tinytranslate") {
+    runtimeConfig.batchSize = 1;
+    runtimeConfig.retryCount = 0;
+    runtimeConfig.chunkSize = undefined;
+  }
 
   try {
     // ${fullText} explicitly opts into the complete document. The context
@@ -1472,7 +1481,7 @@ const runTranslateLines = async (
     const job = { contentLines, config: runtimeConfig, cacheSuffix, ctx, documentType, fullText, meta };
     const legacyGtx = config.translationMethod === "gtxFreeAPI" && isGtxLegacyEndpoint(config.url);
     if (contextBatch) await translateWithContext(job);
-    else if (config.independent || taggedSubtitle || config.chunkSize === undefined || legacyGtx) await translateByLine(job, taggedSubtitle);
+    else if (config.independent || taggedSubtitle || runtimeConfig.chunkSize === undefined || legacyGtx) await translateByLine(job, taggedSubtitle);
     else await translateChunks(job);
     checkRun(runController.signal);
     return outcome;

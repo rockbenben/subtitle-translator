@@ -412,6 +412,19 @@ h6 {
   outline-offset: 2px;
 }
 
+/* Ant Design inputs, numbers and selects already paint their own focus border/ring;
+   skip the global outline on them so clicking or tabbing never draws two boxes. */
+:root :where(
+  .ant-input-outlined,
+  .ant-input-filled,
+  .ant-input-underlined,
+  .ant-input-affix-wrapper > .ant-input,
+  .ant-input-number-input,
+  .ant-select-input
+):focus-visible {
+  outline: none;
+}
+
 /* 禁用态主导出按钮退为无框浅灰文字，避免在空态结果栏里突兀地画一个灰框。 */
 .ant-btn.ant-btn-variant-solid.result-export-btn:disabled {
   background: transparent;

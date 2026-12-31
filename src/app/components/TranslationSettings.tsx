@@ -63,6 +63,7 @@ import { DEFAULT_PROMPT_PRESET_ID } from "@/app/hooks/usePromptPresets";
 import { describeError } from "@/app/utils";
 import { useTranslations } from "next-intl";
 import GlobalPromptsPanel from "@/app/components/GlobalPromptsPanel";
+import { TinyModelManager } from "@/app/components/TinyModels";
 import { useIsMobile } from "@/app/hooks/useIsMobile";
 import { useShowHiddenProviders } from "@/app/hooks/translation/useShowHiddenProviders";
 import styles from "./translationSettings.module.css";
@@ -1110,7 +1111,19 @@ const TranslationSettings = () => {
 
         <div className={styles.detailPane}>
           {activeTab === "service" ? (
-            <ServiceSettingsForm key={translationMethod} service={translationMethod} topBarLeft={tabSwitcher} />
+            translationMethod === "tinytranslate" ? (
+              (() => {
+                const tinyProvider = TRANSLATION_PROVIDERS.find((p) => p.value === "tinytranslate");
+                return (
+                  <TinyModelManager
+                    topBarLeft={tabSwitcher}
+                    serviceLabel={tinyProvider?.label ?? "TinyTranslate (Beta)"}
+                    docsUrl={typeof tinyProvider?.docs === "string" ? tinyProvider.docs : undefined}
+                    docsLabel={`API ${t("docs")}`}
+                  />
+                );
+              })()
+            ) : <ServiceSettingsForm key={translationMethod} service={translationMethod} topBarLeft={tabSwitcher} />
           ) : (
             <>
               <div className={styles.detailTopBar}>{tabSwitcher}</div>

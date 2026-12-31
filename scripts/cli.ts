@@ -371,7 +371,7 @@ const main = async (): Promise<number> => {
     // (/api/opencode → /api/opencodeZen)。
     console.log(
       Object.keys(defaultConfigs)
-        .filter((k) => !isUiHiddenMethod(k))
+        .filter((k) => k !== "tinytranslate" && !isUiHiddenMethod(k))
         .map((k) => `${k}\t${findMethodLabel(k)}`)
         .join("\n"),
     );
@@ -429,7 +429,7 @@ const main = async (): Promise<number> => {
   const sourceLanguage = args.from ?? settings.sourceLanguage ?? "auto";
   const removeChars = (settings.removeChars ?? "").trim();
 
-  if (!getDefaultConfig(method)) {
+  if (method === "tinytranslate" || !getDefaultConfig(method)) {
     console.error(`error: unknown method "${method}". Use --list-methods.`);
     return 2;
   }

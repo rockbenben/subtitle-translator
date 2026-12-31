@@ -31,11 +31,14 @@ export interface ZipEntry<Content extends string | Blob = string> {
   mimeType?: string;
 }
 
+function createZipChannel() {
+  return new WorkerChannel(() => new Worker(new URL("./zipWorker.ts", import.meta.url), { type: "module" }));
+}
+
 export async function buildBatchZip(entries: readonly ZipEntry<string | Blob>[], format?: SplitterFormat) {
   const size = entries.reduce((n, { content }) => n + (typeof content === "string" ? content.length : content.size), 0);
   if (shouldExportInWorker(size, entries.length)) {
-    const channel = new WorkerChannel(() => new Worker(new URL("./zipWorker.ts", import.meta.url), { type: "module" }));
-    return runWithLocalFallback(channel, worker => {
+    return runWithLocalFallback(createZipChannel(), worker => {
       const files = entries.map(({ name, content }) => ({ name, content }));
       const bytes = files.reduce((n, { content }) => n + (typeof content === "string" ? textBytes(content) : content.size), 0);
       return worker.request<Blob>("zip", [files, format], undefined, { size: bytes });

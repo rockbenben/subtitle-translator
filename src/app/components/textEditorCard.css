@@ -36,14 +36,13 @@
   max-width: 100%;
   min-width: 0;
 }
-.text-editor-card .ant-input-affix-wrapper-borderless,
 .text-editor-card .ant-input-borderless {
   padding: 0;
   background: transparent;
   box-shadow: none;
 }
 .text-editor-card .ant-input-borderless:focus-visible,
-.text-editor-card .ant-input-affix-wrapper-borderless:focus-within {
+.text-editor-card .ant-input-borderless:focus-within {
   outline: none;
   box-shadow: none;
 }

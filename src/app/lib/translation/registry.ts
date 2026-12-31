@@ -234,7 +234,7 @@ export const LLM_MODELS: string[] = Object.entries(PROVIDERS)
  * 入口会让用户误以为有完整执行能力。其余服务默认支持;新增无术语通道的 MT
  * 服务时在这里登记。
  */
-export const GLOSSARY_UNSUPPORTED: ReadonlySet<string> = new Set(["gtxFreeAPI", "edgeFreeAPI", "google", "deepl", "deeplx", "azure", "translategemma", "milmmt"]);
+export const GLOSSARY_UNSUPPORTED: ReadonlySet<string> = new Set(["gtxFreeAPI", "edgeFreeAPI", "tinytranslate", "google", "deepl", "deeplx", "azure", "translategemma", "milmmt"]);
 
 /** Whether the glossary feature should surface (and enforce) for a method. */
 export const supportsGlossary = (method: string): boolean => method in PROVIDERS && !GLOSSARY_UNSUPPORTED.has(method);
@@ -258,8 +258,8 @@ export const URL_IS_PRIMARY_CRED: ReadonlySet<string> = new Set(["llm", "transla
 // 与中转开关互不干涉：开着就经中转转发到它，关着就直连过去。
 
 /**
- * Services that work with zero user configuration because they fall back to a
- * public/shared endpoint when no credentials are supplied:
+ * Services that need no credentials:
+ *   - tinytranslate: runs locally after the user downloads the selected language packs
  *   - gtxFreeAPI: hits Google's translate-pa gateway with the public te_lib key
  *   - edgeFreeAPI: hits Microsoft Edge's free translator (keyless /translatetext — no auth, no JWT)
  *   - deeplx: empty URL falls back to our public THIRD_PARTY_ENDPOINTS.deeplx
@@ -269,7 +269,6 @@ export const URL_IS_PRIMARY_CRED: ReadonlySet<string> = new Set(["llm", "transla
  * 200(2026-08-06),看起来完美符合。但 console 的免费档本来就很容易 429(实测撞到过
  * FreeUsageLimitError、Retry-After 77681 秒 ≈21.6 小时),而这个集合的语义是
  * 「零配置也能直接用」—— 一次成功的探测不等于这条路可依赖。
- * 三个留下的成员没有这个问题：各自要么公共端点无额度概念，要么按请求放行。
  *
  * 退出本集合是【两个壳一起退出】的：凭证门 getConfigStatus 由网页与 CLI 共用，
  * 所以 `yarn cli -m opencode` 也会要 key(实测 exit 2)。想按平台/按 useRelay
@@ -282,7 +281,7 @@ export const URL_IS_PRIMARY_CRED: ReadonlySet<string> = new Set(["llm", "transla
  * Do NOT add services here unless an empty config is genuinely functional
  * end-to-end without any user setup.
  */
-export const NO_CRED_REQUIRED: ReadonlySet<string> = new Set(["gtxFreeAPI", "edgeFreeAPI", "deeplx"]);
+export const NO_CRED_REQUIRED: ReadonlySet<string> = new Set(["gtxFreeAPI", "edgeFreeAPI", "deeplx", "tinytranslate"]);
 
 /**
  * Methods that get a live pre-flight reachability probe in validate() before bulk
@@ -308,8 +307,8 @@ export const NO_CRED_REQUIRED: ReadonlySet<string> = new Set(["gtxFreeAPI", "edg
  * cascade (isAuthError → abortControllerRef.abort()). Probing them would instead
  * spend the user's tokens/quota on a "Hello world" health check every cold run.
  *
- * Invariants (registry.test.ts): NO_CRED_REQUIRED ⊆ this set (free methods are
- * always cheap to probe), and the only LLM-category methods here are the
+ * Invariants (registry.test.ts): probe all free network services (TinyTranslate
+ * has no endpoint), and the only LLM-category methods here are the
  * self-hosted `llm` (no paid cloud LLM is probed). validate()'s smart gate still
  * PROCEEDS (not blocks) on transient 429/5xx from these — the probe only
  * HARD-blocks definitive failures.

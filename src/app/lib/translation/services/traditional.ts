@@ -2,7 +2,7 @@
 
 import type { TranslateTextParams, TranslationService } from "../types";
 import { defaultConfigs } from "../registry";
-import { getQwenMtLanguageCode, isMethodSupportedForLanguage, isQwenMtLite } from "../languages-data";
+import { getQwenMtLanguageCode, isMethodSupportedForLanguage, isQwenMtLite, tinyLanguage } from "../languages-data";
 import { getLanguageName, getQwenMtLiteLanguageError, isValidLanguageValue } from "../utils";
 import { fetchJSON, formatHttpError, parseRetryAfterMs, requireApiKey, requireUrl, completeOpenAICompatUrl, PROXY_ENDPOINTS, THIRD_PARTY_ENDPOINTS, getOpenAICompatContent, isGtxLegacyEndpoint } from "./shared";
 
@@ -393,6 +393,53 @@ export const qwenMt: TranslationService = async (params) => {
     signal: params.signal,
   });
   return getOpenAICompatContent(data, "Qwen-MT");
+};
+
+function tinyHtmlTags(line: string) {
+  if (!line.includes("<") || /[{}%\r\n]|~~/.test(line)) return;
+  const tags = line.match(/<[^<>]*>|[<>]/g);
+  if (!tags || !/\p{L}/u.test(line.replace(/<[^<>]*>/g, ""))) return;
+  const stack: string[] = [];
+  for (const tag of tags) {
+    const match = /^<(\/?)(b|i|u|s|spoiler|blockquote|code|pre|a|emoji)>$/.exec(tag);
+    if (/^<a href="[^"]*">$/.test(tag)) stack.push("a");
+    else if (!match) return;
+    else if (!match[1]) stack.push(match[2]);
+    else if (stack.pop() !== match[2]) return;
+  }
+  if (!stack.length) return tags;
+}
+
+export const tinytranslate: TranslationService = async ({ sourceLanguage, targetLanguage, text, signal }) => {
+  const source = tinyLanguage(sourceLanguage);
+  const target = tinyLanguage(targetLanguage);
+  if (!source || !target || source === target) throw new Error(`TinyTranslate does not support ${sourceLanguage} → ${targetLanguage}`);
+  const { translate } = await import("../tiny");
+  const variant = targetLanguage === "zh-hant" || targetLanguage === "pt-pt" ? 1 : 0;
+  const infer = async (content: string) => (await translate(source, target, content, signal, variant)).trim();
+  const lines = text.split(/(\r\n?|\n)/);
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i];
+    const tags = tinyHtmlTags(line);
+    if (tags) {
+      const result = await infer(line.trim());
+      const outputTags = tinyHtmlTags(result);
+      if (outputTags?.length === tags.length && tags.every((tag, j) => tag === outputTags[j])) {
+        lines[i] = line.replace(line.trim(), () => result);
+        continue;
+      }
+    }
+    const parts = line.split(/(~~|<\/?[a-zA-Z][^<>]*>)/);
+    for (let j = 0; j < parts.length; j += 2) {
+      const content = parts[j].trim();
+      if (!/\p{L}/u.test(content)) continue;
+      const result = await infer(content);
+      if (!result || /[\r\n]|<\/?[a-zA-Z][^<>]*>/.test(result)) throw new Error("Invalid TinyTranslate line");
+      parts[j] = parts[j].replace(content, () => result);
+    }
+    lines[i] = parts.join("");
+  }
+  return lines.join("");
 };
 
 // ─── TranslateGemma ─────────────────────────────────────────────────────────

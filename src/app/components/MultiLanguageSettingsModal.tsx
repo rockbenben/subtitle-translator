@@ -4,7 +4,7 @@ import PreviewTextArea from "@/app/components/PreviewTextArea";
 import { useState } from "react";
 import { Modal, Button, Flex, Space, App, Typography, theme } from "antd";
 import { useTranslations, useLocale } from "next-intl";
-import { getQwenMtLiteLanguageError, isMethodSupportedForLanguage, isQwenMtLite, languages, LANGUAGE_PRESETS } from "@/app/lib/translation";
+import { getQwenMtLiteLanguageError, isMethodSupportedForLanguage, isQwenMtLite, languages, LANGUAGE_PRESETS, sharesTinyPack } from "@/app/lib/translation";
 import { getDocUrl, isChineseLocale } from "@/app/utils/localeUtils";
 import { collidesWithSource } from "@/app/utils/sourceLanguageRule";
 
@@ -36,7 +36,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
   const locale = useLocale();
   const { message } = App.useApp();
   const { token } = theme.useToken();
-  const restrictToModel = isQwenMtLite(translationMethod, translationModel);
+  const restrictToModel = translationMethod === "tinytranslate" || isQwenMtLite(translationMethod, translationModel);
 
   const [inputValue, setInputValue] = useState(() => (open ? targetLanguages.join(", ") : ""));
 
@@ -48,6 +48,8 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
     setPrevOpen(open);
     if (open) setInputValue(targetLanguages.join(", "));
   }
+
+  const matchesSource = (code: string) => collidesWithSource(code, sourceLanguage) || sharesTinyPack(translationMethod, sourceLanguage, code);
 
   const handleApply = () => {
     // Parse input: split by comma (English/Chinese) or space
@@ -81,8 +83,8 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
     // 应用」，用户得到的是空目标列表 + 绿灯，下一次点翻译才见「至少选择一种目标
     // 语言」。剔掉哪一个，就得让用户看得见哪一个。判据与写入口同一份
     // (utils/sourceLanguageRule)。
-    const sourceCodes = uniqueLangs.filter((lang) => collidesWithSource(lang, sourceLanguage));
-    const applicable = uniqueLangs.filter((lang) => !collidesWithSource(lang, sourceLanguage));
+    const sourceCodes = uniqueLangs.filter(matchesSource);
+    const applicable = uniqueLangs.filter((lang) => !matchesSource(lang));
 
     if (applicable.length === 0) {
       message.warning(tTranslation("noTargetLanguage"));
@@ -94,7 +96,13 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
       return;
     }
 
-    if (restrictToModel) {
+    if (translationMethod === "tinytranslate") {
+      const unsupported = applicable.filter((code) => !isMethodSupportedForLanguage(translationMethod, code));
+      if (unsupported.length) {
+        message.warning(tTranslation("unrecognizedLangCodes", { codes: unsupported.join(", ") }));
+        return;
+      }
+    } else if (restrictToModel) {
       for (const lang of applicable) {
         const error = getQwenMtLiteLanguageError("auto", lang);
         if (error) {
@@ -164,7 +172,7 @@ const MultiLanguageSettingsModal = ({ open, onClose, targetLanguages, setTargetL
                   .split(/[\s,]+/)
                   .map((s) => s.trim().toLowerCase())
                   .filter(Boolean);
-                const preset = restrictToModel ? p.codes.filter((code) => isMethodSupportedForLanguage("qwenMt", code, translationModel)) : p.codes;
+                const preset = restrictToModel && translationMethod ? p.codes.filter((code) => !matchesSource(code) && isMethodSupportedForLanguage(translationMethod, code, translationModel)) : p.codes;
                 const merged = [...new Set([...existing, ...preset])];
                 setInputValue(merged.join(", "));
               }}>

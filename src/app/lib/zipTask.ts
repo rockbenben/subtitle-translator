@@ -2,8 +2,10 @@ import { lazyImport } from "./autoReload";
 import type { ZipEntry } from "./buildBatchZip";
 import { encodeSplitExport, type SplitterFormat } from "./outputEncoding";
 
+export const loadZip = () => lazyImport(() => import("jszip"));
+
 export async function generateZip(entries: readonly ZipEntry<string | Blob>[], format?: SplitterFormat) {
-  const JSZip = (await lazyImport(() => import("jszip"))).default;
+  const JSZip = (await loadZip()).default;
   const zip = new JSZip();
   for (const { name, content } of entries) {
     const data = format && typeof content === "string" ? encodeSplitExport([content], format, "") : content;

@@ -1,4 +1,5 @@
 import SparkMD5 from "spark-md5";
+import { active as tinyRelease } from "./tiny/files";
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
 import { LLM_MODELS, defaultConfigs, deriveThinkingParams, hasFixedTemperature } from "./registry";
 import type { GlossaryTerm } from "./glossary";
@@ -72,6 +73,7 @@ export const generateCacheSuffix = ({ sourceLanguage, targetLanguage, translatio
     }
   }
   const base = `${targetLanguage}_${sourceLanguage}_${translationMethod}${endpointHash}`;
+  if (translationMethod === "tinytranslate") return `${base}_${tinyRelease.version}_html1`;
   const terms = hashableTerms(glossaryTerms);
 
   if (LLM_MODELS.includes(translationMethod)) {

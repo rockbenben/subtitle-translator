@@ -98,6 +98,14 @@ const edgeFreeAPI = {
 
 // #endregion
 
+const tinytranslate = {
+  kind: "custom",
+  category: "machine-translation",
+  label: "TinyTranslate (Beta)",
+  docs: "https://github.com/dkaraush/tinytranslate",
+  defaults: { batchSize: 1 },
+} satisfies CatalogProvider;
+
 // #region Google Translate
 
 const google = {
@@ -1292,6 +1300,7 @@ const alibaba = {
 export const catalog = {
   gtxFreeAPI,
   edgeFreeAPI,
+  tinytranslate,
   google,
   deepl,
   deeplx,

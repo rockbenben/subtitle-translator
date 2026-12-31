@@ -127,6 +127,7 @@ const SubtitleTranslator = () => {
     exportSettings,
     importSettings,
     translationMethod,
+    modelPending,
     getSelectedConfig,
     translateBatch,
     runTranslation,
@@ -693,7 +694,7 @@ const SubtitleTranslator = () => {
                   size="large"
                   icon={<GlobalOutlined aria-hidden />}
                   className="translation-start"
-                  disabled={exporting || isFileProcessing}
+                  disabled={exporting || isFileProcessing || modelPending}
                   onClick={handleStartTranslate}>
                   {multiLanguageMode ? `${tTranslation("translate")} | ${joinLanguageCount(tTranslation("totalLanguages"), targetLanguages.length || 0)}` : tTranslation("translate")}
                 </Button>

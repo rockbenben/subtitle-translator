@@ -48,6 +48,7 @@ const rawServices: Record<TranslationMethod, TranslationService> = {
   // Traditional APIs
   gtxFreeAPI: traditional.gtxFreeAPI,
   edgeFreeAPI: traditional.edgeFreeAPI,
+  tinytranslate: traditional.tinytranslate,
   google: traditional.google,
   deepl: traditional.deepl,
   deeplx: traditional.deeplx,

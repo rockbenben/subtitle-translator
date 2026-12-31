@@ -102,6 +102,11 @@ const useTranslationState = () => {
   // 多语言目标列表同步剔除源语言，保证读边界绝对干净，无需 1 帧延迟的 useEffect 归一。
   const targetLanguages = withoutSourceLanguage(storedTargetLanguages, sourceLanguage);
 
+  const configuredTargets = multiLanguageMode ? targetLanguages : [targetLanguage];
+  const tinyPair = translationMethod === "tinytranslate" ? [sourceLanguage, ...configuredTargets].join(",") : "";
+  const [readyPair, setReadyPair] = useState("");
+  const modelPending = Boolean(tinyPair && tinyPair !== readyPair);
+
   const setTargetLanguages = useCallback(
     (langs: string[] | ((prev: string[]) => string[])) => {
       if (typeof langs === "function") {
@@ -543,6 +548,11 @@ const useTranslationState = () => {
       } else if (syncResult.errorMessage) {
         message.error({ content: syncResult.errorMessage, duration: 10 });
       }
+      return false;
+    }
+
+    if (modelPending) {
+      message.warning(tTranslation("tiny.required"));
       return false;
     }
 
@@ -1111,7 +1121,6 @@ const useTranslationState = () => {
   };
 
   const completedSingleLangsRef = useRef(new Set<string>());
-  const configuredTargets = multiLanguageMode ? targetLanguages : [targetLanguage];
   const isScopedRetry = () => retryTargetLangsRef.current !== null;
   const getActiveTargetLangs = () => batchTaskRef.current?.langs ?? retryTargetLangsRef.current ?? configuredTargets;
 
@@ -1371,6 +1380,9 @@ const useTranslationState = () => {
   return {
     exportSettings,
     importSettings,
+    tinyPair,
+    setReadyPair,
+    modelPending,
     translationMethod,
     setTranslationMethod,
     translationConfigs,
