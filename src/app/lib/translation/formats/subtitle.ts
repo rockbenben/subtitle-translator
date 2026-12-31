@@ -22,7 +22,7 @@ export const TIME_ARROW_SPLIT = /[ \t]+-->[ \t]+/;
 // may have multiple time tags (e.g. karaoke lines). Pre-compiled at module
 // scope so the bilingual-output loop in SubtitleTranslator doesn't `new
 // RegExp()` per line × per call (was 2× per LRC line on every export).
-const LRC_TIME_REGEX_GLOBAL = /\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g;
+const LRC_TIME_REGEX_GLOBAL = /\[\d{1,3}:\d{2}(?:\.\d{2,3})?\]/g;
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
@@ -562,7 +562,7 @@ export const buildAssBilingualBody = (
 const VTT_INLINE_C_TAG = /<\/?c\b[^>]*>/gi;
 const VTT_VOICE_TAG = /<\/?v(?:\.[^\s.>]+)*(?:[ \t]+[^>]*)?>/gi;
 const VTT_VOICE_BOUNDARY = new RegExp(`(?:^[ \\t]*)?${VTT_VOICE_TAG.source}(?:[ \\t]*${VTT_VOICE_TAG.source})*(?:[ \\t]*$)?`, "gi");
-const VTT_INLINE_TIMESTAMP = /<\d{1,2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?>/g;
+const VTT_INLINE_TIMESTAMP = /<\d{1,3}:\d{2}(?::\d{2})?(?:\.\d{1,3})?>/g;
 /** 说话人名属于 VTT 标注。提取对白和转其他格式时去掉标注，原生 VTT 可保留。 */
 const stripVttInline = (s: string, preserveVoice = false): string => {
   const text = s.replace(VTT_INLINE_C_TAG, "").replace(VTT_INLINE_TIMESTAMP, "");
