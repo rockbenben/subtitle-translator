@@ -29,7 +29,7 @@ const loadTranslationServices = async () => (await import("./services")).transla
 import { withRelease } from "./tiny/files";
 import { generateCacheKey, generateCacheSuffix } from "./cache";
 import { cleanTranslatedText, ensurePromptInput, splitTextIntoChunks } from "./utils";
-import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT } from "./config";
+import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, resolveUserPrompt } from "./config";
 import { applyGlossaryToText, buildGlossaryPromptBlock, buildStrictGlossaryPromptBlock, filterTermsMatchingText, findGlossaryViolations, type GlossaryTerm } from "./glossary";
 import { getRetryConfig, rateLimitGate, abortableSleep, isAuthError, DEFAULT_BATCH_SIZE, DEFAULT_RETRY_COUNT, DEFAULT_RETRY_TIMEOUT } from "./retry";
 // 自托管的那几家（llm / translategemma / milmmt）跑在本地运行时上，超时的主导
@@ -1446,9 +1446,9 @@ const runTranslateLines = async (
   // Effective prompts: empty/whitespace input falls back to defaults — same
   // trim-fallback the hook applies before building its runtime config.
   const systemPrompt = config.systemPrompt?.trim() ? config.systemPrompt : DEFAULT_SYSTEM_PROMPT;
-  const baseUserPrompt = config.userPrompt?.trim() ? config.userPrompt : DEFAULT_USER_PROMPT;
   const isLlm = LLM_MODELS.includes(config.translationMethod);
   const isLlmSubtitle = isLlm && documentType === "subtitle";
+  const baseUserPrompt = resolveUserPrompt(config.userPrompt, isLlmSubtitle);
   const contextBatch = documentType && meta?.contextAware !== false && !config.independent && isLlm && contentLines.length > 1;
   const taggedSubtitle = isLlmSubtitle && !contextBatch;
   // Cache lookups and service calls use the same effective input-bearing template.

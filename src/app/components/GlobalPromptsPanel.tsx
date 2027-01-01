@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import PreviewTextArea from "@/app/components/PreviewTextArea";
+import { DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, resolveUserPrompt } from "@/app/lib/translation/config";
 import { textAreaSizing } from "@/app/lib/largeTextPolicy";
 import { Alert, Card, Form, Typography } from "antd";
 import { useTranslations } from "next-intl";
@@ -22,7 +24,11 @@ const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
   const t = useTranslations("TranslationSettings");
   const tTranslation = useTranslations("translation");
   const isMobile = useIsMobile();
-  const { systemPrompt, setSystemPrompt, userPrompt, setUserPrompt } = useTranslationContext();
+  const { systemPrompt, setSystemPrompt, userPrompt, setUserPrompt, isSubtitle } = useTranslationContext();
+  // Let users clear the field and type a replacement without reinserting the default mid-edit.
+  const [editing, setEditing] = useState<"system" | "user" | null>(null);
+  const systemText = editing === "system" || systemPrompt.trim() ? systemPrompt : DEFAULT_SYSTEM_PROMPT;
+  const userText = editing === "user" && !userPrompt.trim() ? userPrompt : resolveUserPrompt(userPrompt, isSubtitle);
 
   const hint = <Text type="secondary">{t("globalPromptsExtra")}</Text>;
 
@@ -31,13 +37,32 @@ const GlobalPromptsPanel = ({ embedded = false }: GlobalPromptsPanelProps) => {
       <PromptPresetPicker />
       <Form layout="vertical">
         <Form.Item label={t("systemPrompt")} extra={t("systemPromptExtra")} style={{ marginBottom: 12 }}>
-          <PreviewTextArea value={systemPrompt} onEdit={setSystemPrompt} {...textAreaSizing(systemPrompt, 2, 10)} aria-label={t("systemPrompt")} />
+          <PreviewTextArea
+            value={systemText}
+            onEdit={(value) => {
+              setEditing("system");
+              setSystemPrompt(value);
+            }}
+            onBlur={() => setEditing(null)}
+            {...textAreaSizing(systemText, 2, 10)}
+            aria-label={t("systemPrompt")}
+          />
         </Form.Item>
         <Form.Item
           label={t("userPrompt")}
           extra={`${t("userPromptExtra")}: \${sourceLanguage} ${t("for")} ${tTranslation("sourceLanguage")}, \${targetLanguage} ${t("for")} ${tTranslation("targetLanguage")}, \${content} ${t("for")} ${t("textToTranslate")}, \${fullText} ${t("for")} ${t("fullText")}`}
           style={{ marginBottom: 0 }}>
-          <PreviewTextArea value={userPrompt} onEdit={setUserPrompt} {...textAreaSizing(userPrompt, 3, 16)} aria-label={t("userPrompt")} />
+          <PreviewTextArea
+            value={userText}
+            onEdit={(value) => {
+              setEditing("user");
+              // Undoing an edit back to the tool default must not pin it globally.
+              setUserPrompt(value === resolveUserPrompt(undefined, isSubtitle) ? DEFAULT_USER_PROMPT : value);
+            }}
+            onBlur={() => setEditing(null)}
+            {...textAreaSizing(userText, 3, 16)}
+            aria-label={t("userPrompt")}
+          />
         </Form.Item>
       </Form>
     </>

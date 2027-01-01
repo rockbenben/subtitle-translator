@@ -4,6 +4,14 @@ import type { TranslationConfig } from "./types";
 
 export const DEFAULT_SYSTEM_PROMPT = "You are a professional translator. Respond only with the content, either translated or rewritten. Do not add explanations, comments, or any extra text.";
 export const DEFAULT_USER_PROMPT = "Please respect the original meaning, maintain the original format, and rewrite the following content in ${targetLanguage}.\n\n${content}";
+export const DEFAULT_SUBTITLE_USER_PROMPT =
+  "Translate the subtitles into natural ${targetLanguage}. Use the surrounding dialogue to interpret idioms, cultural references and specialized terms. Match each speaker's tone and register. Be concise without losing details, negation, uncertainty or timing. Translate all dialogue, preserving formatting and keeping names and terms consistent.\n\n${content}";
+
+// Older settings and presets store the generic template literally to mean "default".
+export function resolveUserPrompt(prompt: string | undefined, isSubtitle: boolean): string {
+  if (prompt?.trim() && prompt !== DEFAULT_USER_PROMPT) return prompt;
+  return isSubtitle ? DEFAULT_SUBTITLE_USER_PROMPT : DEFAULT_USER_PROMPT;
+}
 
 // Fields to preserve when resetting config to defaults (user credentials should not be lost).
 // region (Azure Translate / OpenAI Azure-host) and folderId (Yandex) are effectively

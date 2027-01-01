@@ -16,7 +16,7 @@ const ClientPage = () => {
   const userGuideUrl = getDocUrl("guide/translation/subtitle-translator/index.html", locale);
 
   return (
-    <TranslationProvider>
+    <TranslationProvider isSubtitle>
       <ToolPage showExportFolder icon={<VideoCameraOutlined />} toolKey="subtitleTranslator" description={tSubtitle("clientDescription")} guideUrl={userGuideUrl} extra={<TranslationHistory tool="subtitle" />}>
         <SubtitleTranslator />
       </ToolPage>
