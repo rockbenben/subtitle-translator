@@ -75,9 +75,7 @@ export function verifyUpdaterFeed(release, feed, { tag, repo }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const readJson = file => JSON.parse(readFileSync(file, "utf8"));
   const [mode, ...args] = process.argv.slice(2);
-  if (mode === "draft") {
-    console.log(selectDraft(readJson(args[0]).flat(), args[1]));
-  } else if (mode === "verify") {
+  if (mode === "verify") {
     const [releaseFile, feedFile, tag, repo] = args;
     verifyUpdaterFeed(readJson(releaseFile), readJson(feedFile), { tag, repo });
     console.log("Verified required updater platforms, signed assets, portable executables and exact draft");

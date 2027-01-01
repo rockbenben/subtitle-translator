@@ -19,7 +19,7 @@ jobs:
           node-version: 24
           cache: yarn
       - run: yarn install --frozen-lockfile --non-interactive
-      - run: node --test .github/scripts/verify-updater-feed.test.mjs
+      - run: node --test .github/scripts/*.test.mjs
       - run: yarn test
       - run: yarn next typegen
       - run: yarn tsc --noEmit

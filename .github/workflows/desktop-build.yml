@@ -112,28 +112,14 @@ jobs:
           node-version: 24
       - name: Run draft verification regressions
         if: github.event_name == 'push'
-        run: node --test .github/scripts/verify-updater-feed.test.mjs
+        run: node --test .github/scripts/*.test.mjs
       - name: Reuse an existing draft without touching notes, or create one
         if: github.event_name == 'push'
         id: draft
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          list_releases() {
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          }
-          list_releases
-          id="$(node .github/scripts/verify-updater-feed.mjs draft "$RUNNER_TEMP/releases.json" "$tag")"
-          if [ -z "$id" ]; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$tag" --generate-notes --notes "See the assets to download and install."
-            list_releases
-            id="$(node .github/scripts/verify-updater-feed.mjs draft "$RUNNER_TEMP/releases.json" "$tag")"
-          fi
-          [[ "$id" =~ ^[0-9]+$ ]]
-          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+          DRAFT_NOTES: See the assets to download and install.
+        run: node .github/scripts/prepare-draft.mjs
 
   publish-tauri:
     needs: [validate, prepare-draft]
