@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const requiredPlatforms = ["windows-x86_64", "darwin-x86_64", "darwin-aarch64", "linux-x86_64"];
-const packageType = {
-  windows: /(?:[-_]setup\.exe|\.nsis\.zip|\.msi(?:\.zip)?)$/i,
-  darwin: /\.app\.tar\.gz$/i,
-  linux: /\.AppImage(?:\.tar\.gz)?$/i,
+const windowsArchitectures = { x86_64: "x64", aarch64: "arm64" };
+const requiredPlatforms = [
+  ...Object.keys(windowsArchitectures).flatMap(arch =>
+    ["", "-nsis", "-msi"].map(suffix => "windows-" + arch + suffix)),
+  "darwin-x86_64", "darwin-aarch64", "linux-x86_64",
+];
+const bundles = {
+  windows: { default: "nsis", nsis: /(?:[-_]setup\.exe|\.nsis\.zip)$/i, msi: /\.msi(?:\.zip)?$/i },
+  darwin: { default: "app", app: /\.app\.tar\.gz$/i },
+  linux: { default: "appimage", appimage: /\.AppImage(?:\.tar\.gz)?$/i, deb: /\.deb$/i, rpm: /\.rpm$/i },
 };
 const requireValue = (condition, error) => { if (!condition) throw new Error(error); };
 
@@ -21,17 +26,20 @@ export function selectDraft(releases, tag) {
   return String(release.id);
 }
 
-export function verifyUpdaterFeed(release, feed, { tag, repo, portable }) {
+export function verifyUpdaterFeed(release, feed, { tag, repo }) {
   requireValue(selectDraft([release], tag), "Expected exact stable draft");
   requireValue(feed.version === tag.slice(1), "Updater version differs from release tag");
   const assets = new Map(release.assets.map(asset => [asset.name, asset]));
   const uploaded = name => assets.get(name)?.state === "uploaded" && assets.get(name)?.size > 0;
-  requireValue(uploaded("latest.json") && uploaded(portable), "Missing update feed or portable executable");
+  requireValue(uploaded("latest.json"), "Missing update feed");
+  for (const arch of Object.values(windowsArchitectures)) {
+    requireValue(uploaded(`SubtitleTranslator_${feed.version}_${arch}_portable.exe`), "Missing portable executable: " + arch);
+  }
   for (const key of requiredPlatforms) {
     requireValue(Object.hasOwn(feed.platforms ?? {}, key), "Missing updater platform: " + key);
   }
   for (const [platform, entry] of Object.entries(feed.platforms)) {
-    const match = /^(windows|darwin|linux)-(x86_64|aarch64)(?:-(nsis|msi|app|appimage))?$/.exec(platform);
+    const match = /^(windows|darwin|linux)-(x86_64|aarch64)(?:-(nsis|msi|app|appimage|deb|rpm))?$/.exec(platform);
     requireValue(match, "Unexpected updater platform: " + platform);
     const url = new URL(entry.url);
     requireValue(url.protocol === "https:" && !url.port && !url.username && !url.password &&
@@ -52,13 +60,12 @@ export function verifyUpdaterFeed(release, feed, { tag, repo, portable }) {
         "Updater URL points away from this release: " + platform);
       name = decodeURIComponent(url.pathname.slice(browserPrefix.length));
     }
-    requireValue(!/[\\/]/.test(name) && packageType[match[1]].test(name), "Unexpected update bundle: " + name);
+    const types = bundles[match[1]];
+    const type = match[3] ?? types.default;
+    requireValue(!/[\\/]/.test(name) && types[type]?.test(name), "Updater installer type mismatch: " + platform);
     const arm = /(^|[-_.])(arm64|aarch64)([-_.]|$)/i.test(name);
     const x64 = /(^|[-_.])(amd64|x64|x86_64)([-_.]|$)/i.test(name);
     requireValue(arm !== x64 && arm === (match[2] === "aarch64"), "Updater architecture mismatch: " + platform);
-    const bundleTypes = { nsis: /(?:[-_]setup\.exe|\.nsis\.zip)$/i, msi: /\.msi(?:\.zip)?$/i,
-      app: /\.app\.tar\.gz$/i, appimage: /\.AppImage(?:\.tar\.gz)?$/i };
-    requireValue(!match[3] || bundleTypes[match[3]].test(name), "Updater installer type mismatch: " + platform);
     requireValue(uploaded(name) && uploaded(name + ".sig") &&
       typeof entry.signature === "string" && entry.signature.trim(),
       "Missing signed update assets: " + platform);
@@ -71,8 +78,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (mode === "draft") {
     console.log(selectDraft(readJson(args[0]).flat(), args[1]));
   } else if (mode === "verify") {
-    const [releaseFile, feedFile, tag, repo, portable] = args;
-    verifyUpdaterFeed(readJson(releaseFile), readJson(feedFile), { tag, repo, portable });
-    console.log("Verified required updater platforms, signed assets, portable executable and exact draft");
+    const [releaseFile, feedFile, tag, repo] = args;
+    verifyUpdaterFeed(readJson(releaseFile), readJson(feedFile), { tag, repo });
+    console.log("Verified required updater platforms, signed assets, portable executables and exact draft");
   } else throw new Error("Unknown verification mode");
 }

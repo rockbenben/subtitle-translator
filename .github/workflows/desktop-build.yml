@@ -146,7 +146,6 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          # First, so later builds can write latest.json again if this one fails.
           - platform: "windows-11-arm"
             args: ""
             arch: arm64
@@ -160,8 +159,6 @@ jobs:
             args: ""
             arch: x64
     runs-on: ${{ matrix.platform }}
-    # A failed Windows Arm64 build must not hold back the release.
-    continue-on-error: ${{ matrix.arch == 'arm64' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -347,7 +344,7 @@ jobs:
           asset_id="$(jq -r '[.assets[] | select(.name == "latest.json" and .state == "uploaded" and .size > 0)] | if length == 1 then .[0].id else empty end' "$RUNNER_TEMP/release.json")"
           [[ "$asset_id" =~ ^[0-9]+$ ]]
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$RUNNER_TEMP/latest.json"
-          node .github/scripts/verify-updater-feed.mjs verify "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/latest.json" "$tag" "$GITHUB_REPOSITORY" "SubtitleTranslator_${tag#v}_x64_portable.exe"
+          node .github/scripts/verify-updater-feed.mjs verify "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/latest.json" "$tag" "$GITHUB_REPOSITORY"
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" \
             -F draft=false -f make_latest=true > /dev/null
           latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
