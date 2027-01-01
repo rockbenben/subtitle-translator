@@ -996,7 +996,7 @@ export const hexToAssColor = (hex: string): string => {
 // ⚠ sample 与 font 必须同表:它俩都按 script 索引,分开放就会漂 —— 已经漂过一次
 // (he 曾并进 arabic 桶,字体没事,预览却给希伯来语用户显示一句阿拉伯语)。
 // 类型是必填字段,新增 script 时编译器会问你要示例句,不会再静默回落到拉丁句。
-const SCRIPT_INFO: Record<string, { font: string; covers: string[]; sample: string }> = {
+const SCRIPT_INFO = {
   latin: { font: "Arial", covers: ["latin"], sample: "The quick brown fox" },
   hans: { font: "Microsoft YaHei", covers: ["hans", "latin"], sample: "敏捷的棕色狐狸" },
   hant: { font: "Microsoft JhengHei", covers: ["hant", "latin"], sample: "敏捷的棕色狐狸" },
@@ -1005,12 +1005,31 @@ const SCRIPT_INFO: Record<string, { font: string; covers: string[]; sample: stri
   arabic: { font: "Arial", covers: ["arabic", "latin"], sample: "الثعلب البني السريع" },
   hebrew: { font: "Arial", covers: ["hebrew", "latin"], sample: "השועל החום הזריז" },
   devanagari: { font: "Nirmala UI", covers: ["devanagari", "latin"], sample: "तेज़ भूरी लोमड़ी" },
+  bengali: { font: "Nirmala UI", covers: ["bengali", "latin"], sample: "বাংলা ভাষা" },
+  telugu: { font: "Nirmala UI", covers: ["telugu", "latin"], sample: "తెలుగు భాష" },
+  tamil: { font: "Nirmala UI", covers: ["tamil", "latin"], sample: "தமிழ் மொழி" },
+  gujarati: { font: "Nirmala UI", covers: ["gujarati", "latin"], sample: "ગુજરાતી ભાષા" },
+  kannada: { font: "Nirmala UI", covers: ["kannada", "latin"], sample: "ಕನ್ನಡ ಭಾಷೆ" },
+  gurmukhi: { font: "Nirmala UI", covers: ["gurmukhi", "latin"], sample: "ਪੰਜਾਬੀ ਭਾਸ਼ਾ" },
+  malayalam: { font: "Nirmala UI", covers: ["malayalam", "latin"], sample: "മലയാളം ഭാഷ" },
+  sinhala: { font: "Nirmala UI", covers: ["sinhala", "latin"], sample: "සිංහල භාෂාව" },
+  odia: { font: "Nirmala UI", covers: ["odia", "latin"], sample: "ଓଡ଼ିଆ ଭାଷା" },
+  thaana: { font: "MV Boli", covers: ["thaana", "latin"], sample: "ދިވެހި ބަސް" },
+  lao: { font: "Leelawadee UI", covers: ["lao", "latin"], sample: "ພາສາລາວ" },
+  khmer: { font: "Leelawadee UI", covers: ["khmer", "latin"], sample: "ភាសាខ្មែរ" },
+  myanmar: { font: "Myanmar Text", covers: ["myanmar", "latin"], sample: "မြန်မာဘာသာ" },
+  ethiopic: { font: "Ebrima", covers: ["ethiopic", "latin"], sample: "አማርኛ ቋንቋ" },
+  georgian: { font: "Sylfaen", covers: ["georgian", "latin"], sample: "ქართული ენა" },
+  armenian: { font: "Arial", covers: ["armenian", "latin"], sample: "Հայերեն լեզու" },
+  greek: { font: "Arial", covers: ["greek", "latin"], sample: "Ελληνική γλώσσα" },
+  cyrillic: { font: "Arial", covers: ["cyrillic", "latin"], sample: "Быстрая лиса" },
   thai: { font: "Leelawadee UI", covers: ["thai", "latin"], sample: "สุนัขจิ้งจอกสีน้ำตาล" },
-};
+} satisfies Record<string, { font: string; covers: string[]; sample: string }>;
 
 
-// 语言码 → 文字系统;未列出(en/fr/ru/…)与 "auto" 一律 latin。
-const LANG_SCRIPT: Record<string, string> = {
+// 语言码按项目语言表的默认文字映射。未列出(en/fr/…)与 "auto" 一律 latin。
+type Script = keyof typeof SCRIPT_INFO;
+const LANG_SCRIPT: Record<string, Script> = {
   zh: "hans",
   yue: "hans",
   "zh-hant": "hant",
@@ -1031,9 +1050,7 @@ const LANG_SCRIPT: Record<string, string> = {
   // 但预览示例文字按 script 取 —— 混进 arabic 会让希伯来语用户看到阿拉伯语示例。
   he: "hebrew",
   yi: "hebrew",
-  // 马拉地语/博杰普尔语/迈蒂利语/尼泊尔语/孔卡尼语/梵语同印地语用天城文书写。
-  // 漏登记会落到 latin,跟中文配对时 resolveBilingualFonts 判定 YaHei 覆盖 latin
-  // → 整条天城文字幕被指派 Microsoft YaHei(无天城文字形)→ 导出即豆腐块。
+  // 同用 Nirmala UI 的文字仍需分开登记，预览按文字系统选取样例。
   hi: "devanagari",
   mr: "devanagari",
   bho: "devanagari",
@@ -1041,10 +1058,40 @@ const LANG_SCRIPT: Record<string, string> = {
   ne: "devanagari",
   gom: "devanagari",
   sa: "devanagari",
+  bn: "bengali",
+  as: "bengali",
+  te: "telugu",
+  ta: "tamil",
+  gu: "gujarati",
+  kn: "kannada",
+  pa: "gurmukhi",
+  ml: "malayalam",
+  si: "sinhala",
+  or: "odia",
+  dv: "thaana",
+  lo: "lao",
+  km: "khmer",
+  my: "myanmar",
+  am: "ethiopic",
+  ka: "georgian",
+  hy: "armenian",
+  el: "greek",
+  ru: "cyrillic",
+  uk: "cyrillic",
+  sr: "cyrillic",
+  bg: "cyrillic",
+  be: "cyrillic",
+  mk: "cyrillic",
+  kk: "cyrillic",
+  ky: "cyrillic",
+  tg: "cyrillic",
+  mn: "cyrillic",
+  ba: "cyrillic",
+  tt: "cyrillic",
   th: "thai",
 };
 
-export const scriptOf = (lang: string): string => LANG_SCRIPT[lang] ?? "latin";
+export const scriptOf = (lang: string): Script => Object.hasOwn(LANG_SCRIPT, lang) ? LANG_SCRIPT[lang] : "latin";
 /** 样式预览用的示例句:按语言的文字系统取,让预览真正展示该字体的渲染。 */
 export const sampleForLang = (lang: string): string => SCRIPT_INFO[scriptOf(lang)].sample;
 
