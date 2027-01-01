@@ -6,7 +6,7 @@
 
 ## 步骤
 
-1. **确认桌面分支通过 CI**。发布工作流还会固定一个桌面提交 SHA 复验，四个平台不会重复读取分支头；已有草稿标题和说明不改动。更新 `feat/tauri-desktop` 后，等待 Desktop CI
+1. **确认桌面分支通过 CI**。发布工作流还会固定一个桌面提交 SHA 复验，五个平台不会重复读取分支头；已有草稿标题和说明不改动。更新 `feat/tauri-desktop` 后，等待 Desktop CI
    的 lint、typecheck、三个跨仓契约检查、Rust 测试和 Clippy 全部通过。
 2. **在包含发布工作流的 `main` 提交上打 tag 并推送**。
    例如 `git tag v3.3.0` 后执行 `git push origin v3.3.0`。
@@ -14,11 +14,10 @@
    `Build and Push Docker Image` 从 tag 对应的提交构建 Web 镜像，并将
    `linux/amd64` 和 `linux/arm64` 发布到 Docker Hub 与 GHCR。
    例如 `v3.3.0` 会生成 `3.3.0`、`3.3`、`3` 和 `latest` 四个镜像标签。
-4. **等四个平台矩阵跑完**,会得到一条 release:
-   - NSIS setup(`SubtitleTranslator_X.Y.Z_x64_setup.exe`)、MSI、
-     macOS 两套 `.app.tar.gz`、Linux AppImage,全部带 `.sig`;
-   - `latest.json`(updater 清单);
-   - 便携版 `SubtitleTranslator_X.Y.Z_x64_portable.exe`(单独挂上去,**不自更新**)。
+4. **等五个平台全部构建成功**。任一平台失败都会阻止发布。发布前会核对草稿中的 `latest.json`、更新包和签名文件。
+   - Windows x64 和 Arm64 各提供 NSIS 安装包、MSI 和便携版，文件名分别含 `_x64` 和 `_arm64`。默认更新包为 NSIS，便携版不自更新。
+   - macOS 提供 Intel 和 Apple Silicon 两套 `.app.tar.gz`。
+   - Linux 默认更新包为 AppImage。清单中的 deb 和 rpm 条目也必须指向各自的已签名安装包。
 5. **`publish` job 接手**:矩阵跑完后它把那条 release 发布出去,并一次 PATCH 带上
    `draft=false` 与 `make_latest=true`,然后**自己查 API 确认** `releases/latest`
    指着这个 tag——指错就让这一趟红。
