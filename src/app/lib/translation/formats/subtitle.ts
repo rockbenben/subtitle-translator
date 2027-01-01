@@ -1031,7 +1031,16 @@ const LANG_SCRIPT: Record<string, string> = {
   // 但预览示例文字按 script 取 —— 混进 arabic 会让希伯来语用户看到阿拉伯语示例。
   he: "hebrew",
   yi: "hebrew",
+  // 马拉地语/博杰普尔语/迈蒂利语/尼泊尔语/孔卡尼语/梵语同印地语用天城文书写。
+  // 漏登记会落到 latin,跟中文配对时 resolveBilingualFonts 判定 YaHei 覆盖 latin
+  // → 整条天城文字幕被指派 Microsoft YaHei(无天城文字形)→ 导出即豆腐块。
   hi: "devanagari",
+  mr: "devanagari",
+  bho: "devanagari",
+  mai: "devanagari",
+  ne: "devanagari",
+  gom: "devanagari",
+  sa: "devanagari",
   th: "thai",
 };
 
