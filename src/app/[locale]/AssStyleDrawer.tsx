@@ -99,12 +99,13 @@ interface Props {
   isOriginalFirst: boolean;
   sourceLang: string;
   targetLang: string;
+  sourceSample?: string | readonly string[];
   /** ASS 宽度自适应换行(#69)。刻意不进 AssStyleConfig:它是导出行为不是样式,预设切换不该带走。 */
   autoWrap: boolean;
   onAutoWrapChange: (v: boolean) => void;
 }
 
-const AssStyleDrawer = ({ open, onClose, config, preset, customStyle, onChange, isOriginalFirst, sourceLang, targetLang, autoWrap, onAutoWrapChange }: Props) => {
+const AssStyleDrawer = ({ open, onClose, config, preset, customStyle, onChange, isOriginalFirst, sourceLang, targetLang, sourceSample, autoWrap, onAutoWrapChange }: Props) => {
   const t = useTranslations("SubtitleTranslator");
   const isMobile = useIsMobile();
   const { message } = App.useApp();
@@ -348,7 +349,7 @@ const AssStyleDrawer = ({ open, onClose, config, preset, customStyle, onChange, 
       {isMobile ? (
         <>
           <div style={{ marginBottom: token.marginMD }}>
-            <AssStylePreview config={config} isOriginalFirst={isOriginalFirst} sourceLang={sourceLang} targetLang={targetLang} />
+            <AssStylePreview config={config} isOriginalFirst={isOriginalFirst} sourceLang={sourceLang} targetLang={targetLang} sourceSample={sourceSample} />
           </div>
           {controlsContent}
         </>
@@ -361,7 +362,7 @@ const AssStyleDrawer = ({ open, onClose, config, preset, customStyle, onChange, 
               background: token.colorBgElevated,
               borderBottom: `1px solid ${token.colorBorderSecondary}`,
             }}>
-            <AssStylePreview config={config} isOriginalFirst={isOriginalFirst} sourceLang={sourceLang} targetLang={targetLang} />
+            <AssStylePreview config={config} isOriginalFirst={isOriginalFirst} sourceLang={sourceLang} targetLang={targetLang} sourceSample={sourceSample} />
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: `${token.paddingMD}px ${token.paddingLG}px ${token.paddingLG}px` }}>
             {controlsContent}

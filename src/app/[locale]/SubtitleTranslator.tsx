@@ -38,6 +38,7 @@ import {
   normalizeSrtVariantTimecodes,
   getOutputFileExtension,
   filterSubLines,
+  isAutoAssSource,
   ASS_STYLE_PRESETS,
   prepareSubtitleForTranslation,
   restoreSubtitleTags,
@@ -240,6 +241,14 @@ const SubtitleTranslator = () => {
   const [advancedOpen, setAdvancedOpen] = useLocalStorage<boolean>("subtitle-translator-advancedOpen", false);
   const [multiLangModalOpen, setMultiLangModalOpen] = useState(false);
   const [assStyleOpen, setAssStyleOpen] = useState(false);
+  const assPreviewSourceSample = useMemo(() => {
+    if (!assStyleOpen || !isAutoAssSource(sourceLanguage) || uploadMode !== "single" || !deferredSourceText) return undefined;
+    const rawLines = splitTextIntoLines(deferredSourceText);
+    const fileType = detectSubtitleFormat(rawLines);
+    if (fileType === "error") return undefined;
+    const lines = normalizeSrtVariantTimecodes(rawLines, fileType);
+    return filterSubLines(lines, fileType, false).contentLines;
+  }, [assStyleOpen, sourceLanguage, uploadMode, deferredSourceText]);
   // 提取出的纯文本预览 — 只在 SubtitleTranslator 和 MDTranslator 用,
   // 不应该污染 TranslationProvider 的共享 state。
   const [extractedText, setExtractedText] = useState("");
@@ -1061,6 +1070,7 @@ const SubtitleTranslator = () => {
           isOriginalFirst={isOriginalFirst}
           sourceLang={sourceLanguage}
           targetLang={targetLanguage}
+          sourceSample={assPreviewSourceSample}
           autoWrap={assAutoWrap}
           onAutoWrapChange={setAssAutoWrap}
         />

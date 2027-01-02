@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { resolveBilingualFonts, sampleForLang, type AssStyleConfig, type AssLineStyle } from "@/app/lib/translation/formats/subtitle";
+import { resolveAssPreview, type AssStyleConfig, type AssLineStyle } from "@/app/lib/translation/formats/subtitle";
 import styles from "./assStylePreview.module.css";
 
 
@@ -52,12 +52,27 @@ const lineStyle = (s: AssLineStyle, font: string): React.CSSProperties => ({
   ...(s.boxed ? { backgroundColor: hexToRgba(s.outlineColor), padding: "0 0.3em", textShadow: "none" } : { textShadow: textEffectShadow(s.outlineColor, s.outline, s.shadow) }),
 });
 
-const AssStylePreview = ({ config, isOriginalFirst, sourceLang, targetLang }: { config: AssStyleConfig; isOriginalFirst: boolean; sourceLang: string; targetLang: string }) => {
+const AssStylePreview = ({
+  config,
+  isOriginalFirst,
+  sourceLang,
+  targetLang,
+  sourceSample,
+}: {
+  config: AssStyleConfig;
+  isOriginalFirst: boolean;
+  sourceLang: string;
+  targetLang: string;
+  sourceSample?: string | readonly string[];
+}) => {
   const t = useTranslations("SubtitleTranslator");
-  const fonts = resolveBilingualFonts(sourceLang, targetLang, config.fontName);
+  const { fonts, translation, original } = React.useMemo(
+    () => resolveAssPreview(sourceLang, targetLang, config.fontName, sourceSample),
+    [sourceLang, targetLang, config.fontName, sourceSample],
+  );
   // 样式按角色固定:译文恒用 config.translation,原文恒用 config.original。
-  const translationLine = { style: config.translation, font: fonts.translation, label: t("previewTranslation"), text: sampleForLang(targetLang) };
-  const originalLine = { style: config.original, font: fonts.original, label: t("previewOriginal"), text: sampleForLang(sourceLang) };
+  const translationLine = { style: config.translation, font: fonts.translation, label: t("previewTranslation"), text: translation };
+  const originalLine = { style: config.original, font: fonts.original, label: t("previewOriginal"), text: original };
   // isOriginalFirst 只决定谁在上面那行。
   const [top, bottom] = isOriginalFirst ? [originalLine, translationLine] : [translationLine, originalLine];
 

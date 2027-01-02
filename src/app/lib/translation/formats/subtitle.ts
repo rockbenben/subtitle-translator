@@ -739,7 +739,7 @@ const ASS_SPAN_TOKEN_REGEX = /#{1,3} ?(\d+) ?#{1,3}/g;
 
 // 绘图模式检测:{\p1}..{\p9}(含小数 \p1.5 等)开启矢量绘图,其后的"文本"
 // 是坐标指令(m 0 0 l 100 0 …),不是语言内容。
-export const ASS_DRAWING_MODE_REGEX = /\{[^}]*\\p\s*[1-9]/;
+export const ASS_DRAWING_MODE_REGEX = /\{[^{}]*\\p\s*[1-9]/;
 
 export interface SubtitleTagMap {
   /** 行首的 VTT 说话人标注或 ASS 覆盖标签，如 "{\an8}" */
@@ -1091,32 +1091,178 @@ const LANG_SCRIPT: Record<string, Script> = {
   th: "thai",
 };
 
-export const scriptOf = (lang: string): Script => Object.hasOwn(LANG_SCRIPT, lang) ? LANG_SCRIPT[lang] : "latin";
-/** 样式预览用的示例句:按语言的文字系统取,让预览真正展示该字体的渲染。 */
-export const sampleForLang = (lang: string): string => SCRIPT_INFO[scriptOf(lang)].sample;
+const SCRIPT_DETECT_REGEX: Record<Exclude<Script, "latin" | "hant">, RegExp> = {
+  hans: /\p{Script=Han}/gu,
+  jp: /\p{Script=Hiragana}|\p{Script=Katakana}/gu,
+  kr: /\p{Script=Hangul}/gu,
+  arabic: /\p{Script=Arabic}/gu,
+  hebrew: /\p{Script=Hebrew}/gu,
+  devanagari: /\p{Script=Devanagari}/gu,
+  bengali: /\p{Script=Bengali}/gu,
+  telugu: /\p{Script=Telugu}/gu,
+  tamil: /\p{Script=Tamil}/gu,
+  gujarati: /\p{Script=Gujarati}/gu,
+  kannada: /\p{Script=Kannada}/gu,
+  gurmukhi: /\p{Script=Gurmukhi}/gu,
+  malayalam: /\p{Script=Malayalam}/gu,
+  sinhala: /\p{Script=Sinhala}/gu,
+  odia: /\p{Script=Oriya}/gu,
+  thaana: /\p{Script=Thaana}/gu,
+  lao: /\p{Script=Lao}/gu,
+  khmer: /\p{Script=Khmer}/gu,
+  myanmar: /\p{Script=Myanmar}/gu,
+  ethiopic: /\p{Script=Ethiopic}/gu,
+  georgian: /\p{Script=Georgian}/gu,
+  armenian: /\p{Script=Armenian}/gu,
+  greek: /\p{Script=Greek}/gu,
+  cyrillic: /\p{Script=Cyrillic}/gu,
+  thai: /\p{Script=Thai}/gu,
+};
 
+// 只识别完整标记，保留 x < 3、y > 4 等正文。未闭合标签不能跨下一个起始符反复回溯。
+const SCRIPT_MARKUP_REGEX = /\{[^{}]*\}|<\/?(?:[ibuscv]|font|lang|ruby|rt|br|span)(?=[\s./>])[^<>]*>|\\[nh]|&(?:#\d+|#x[\da-f]+|[a-z]+);/gi;
+const SCRIPT_SAMPLE_LIMIT = 65536;
 
-// 双语字体解析(按角色):返回译文/原文各自字体。位置无关。
-//  1) 用户填了具体字体 → 两者都用它
-//  2) 否则译文按目标语言、原文按源语言取脚本字体;若一个字体能覆盖另一脚本 → 两者统一用它
-//  3) 都覆盖不了 → 各用各自
+// 在原行上定位标记，只取窗口与各段正文的交集。切口本身不提供标签是否闭合的信息。
+const sliceScriptLine = (line: string, start: number, end: number) => {
+  if (start === 0 && end >= line.length) return line.replace(SCRIPT_MARKUP_REGEX, "");
+  let cursor = start;
+  let text = "";
+  for (const match of line.matchAll(SCRIPT_MARKUP_REGEX)) {
+    if (match.index >= end) break;
+    if (match.index > cursor) text += line.slice(cursor, match.index);
+    cursor = Math.max(cursor, match.index + match[0].length);
+    if (cursor >= end) return text;
+  }
+  return text + line.slice(cursor, end);
+};
+
+const collectScriptSample = (sample: string | readonly string[]): string => {
+  const lines = typeof sample === "string" ? [sample] : sample;
+  const length = lines.reduce((sum, line) => sum + line.length, 0);
+  // 普通文件全读。超长文件按字符位置取五个连续窗口，避免固定行步长只读到双行字幕的第一行。
+  const windows = length > SCRIPT_SAMPLE_LIMIT ? 5 : 1;
+  const width = Math.floor(SCRIPT_SAMPLE_LIMIT / windows);
+  const parts: string[] = [];
+  let index = 0;
+  let offset = 0;
+  for (let i = 0; i < windows; i++) {
+    const start = windows === 1 ? 0 : Math.floor(i * (length - width) / (windows - 1));
+    const end = start + width;
+    while (index < lines.length && offset < end) {
+      const line = lines[index];
+      const next = offset + line.length;
+      // 普通对白整行读取且只计一次，避免切断标签。每个窗口最多多读两行。
+      const whole = line.length <= 1024;
+      if (next > start && line && !ASS_DRAWING_MODE_REGEX.test(line)) {
+        parts.push(sliceScriptLine(line, whole ? 0 : Math.max(0, start - offset), whole ? line.length : end - offset));
+      }
+      if (!whole && next > end) break;
+      offset = next;
+      index++;
+    }
+  }
+  return parts.join("");
+};
+
+export const scriptOf = (lang: string): Script => (Object.hasOwn(LANG_SCRIPT, lang) ? LANG_SCRIPT[lang] : "latin");
+
+export const isAutoAssSource = (lang: string) => !lang.trim() || lang.trim().toLowerCase() === "auto";
+
+/** 只为 ASS 选字体和示例句，不推断语言码或改写翻译请求。 */
+const dominantScript = (text: string): Script | undefined => {
+  if (!text) return undefined;
+  const latin = /\p{Script=Latin}/u.test(text);
+  if (/^\p{Script=Latin}+$/u.test(text)) return "latin";
+
+  const counts = new Map<Script, number>();
+  for (const [script, re] of Object.entries(SCRIPT_DETECT_REGEX) as [Script, RegExp][]) {
+    const count = text.match(re)?.length;
+    if (count) counts.set(script, count);
+  }
+  // 有足够假名时汉字并入日文。纯汉字无法可靠区分简繁和日文。
+  const han = counts.get("hans") ?? 0;
+  const kana = counts.get("jp") ?? 0;
+  if (kana && kana / (han + kana) >= 0.05) {
+    counts.set("jp", han + kana);
+    counts.delete("hans");
+  }
+  // 英文中的孤立希腊字母常用作数学符号。
+  if (latin && counts.get("greek") === 1) counts.delete("greek");
+
+  // 所有候选字体都覆盖拉丁字母。按同一字体能覆盖的非拉丁字符总数选字体，
+  // 再用其中最多的文字系统作预览；一个样式只写一个字体，其余字形仍依赖播放器回退。
+  const coverage = new Map<string, number>();
+  for (const [script, count] of counts) {
+    const font = SCRIPT_INFO[script].font;
+    coverage.set(font, (coverage.get(font) ?? 0) + count);
+  }
+  let best: Script | undefined;
+  let score = 0;
+  for (const [script, count] of counts) {
+    const total = coverage.get(SCRIPT_INFO[script].font)!;
+    if (total > score || (total === score && best && count > counts.get(best)!)) {
+      best = script;
+      score = total;
+    }
+  }
+  return best ?? (latin ? "latin" : undefined);
+};
+
+const scriptFromLetters = (text: string) => dominantScript(text.replace(/[^\p{L}]/gu, ""));
+
+export const detectScriptFromText = (sample?: string | readonly string[]): Script | undefined =>
+  sample ? scriptFromLetters(collectScriptSample(sample)) : undefined;
+
+const resolveScript = (lang: string, sample?: string | readonly string[], target?: Script): Script => {
+  if (!isAutoAssSource(lang)) return scriptOf(lang);
+  const text = sample ? collectScriptSample(sample) : "";
+  const detected = scriptFromLetters(text);
+  // 地区数字只补足字形需求，不改变正文的文字系统。通用数字不匹配脚本表。
+  if (!detected || detected === "latin") {
+    return dominantScript(text.replace(/[^\p{Nd}]|\d/gu, "")) ?? "latin";
+  }
+  // 只有汉字证据时沿用繁中目标字体，不把 Han 当作简体判据。
+  return detected === "hans" && target === "hant" ? "hant" : detected;
+};
+
+export const sampleForLang = (lang: string, sample?: string | readonly string[]): string =>
+  SCRIPT_INFO[resolveScript(lang, sample)].sample;
+
+const fontsForScripts = (os: Script, ts: Script, explicitFont: string) => {
+  const explicit = explicitFont.trim();
+  if (explicit) return { translation: explicit, original: explicit };
+  const ti = SCRIPT_INFO[ts];
+  const oi = SCRIPT_INFO[os];
+  if (ti.font === oi.font || ti.covers.includes(os)) return { translation: ti.font, original: ti.font };
+  if (oi.covers.includes(ts)) return { translation: oi.font, original: oi.font };
+  return { translation: ti.font, original: oi.font };
+};
+
 export const resolveBilingualFonts = (
   sourceLang: string,
   targetLang: string,
-  explicitFont: string
-): { translation: string; original: string } => {
-  const explicit = explicitFont.trim();
-  if (explicit) return { translation: explicit, original: explicit };
+  explicitFont: string,
+  sourceSample?: string | readonly string[]
+) => {
+  const target = scriptOf(targetLang);
+  const source = resolveScript(sourceLang, explicitFont.trim() ? undefined : sourceSample, target);
+  return fontsForScripts(source, target, explicitFont);
+};
 
-  const ts = scriptOf(targetLang); // 译文
-  const os = scriptOf(sourceLang); // 原文
-  const ti = SCRIPT_INFO[ts];
-  const oi = SCRIPT_INFO[os];
-
-  if (ti.font === oi.font) return { translation: ti.font, original: oi.font };
-  if (ti.covers.includes(os)) return { translation: ti.font, original: ti.font };
-  if (oi.covers.includes(ts)) return { translation: oi.font, original: oi.font };
-  return { translation: ti.font, original: oi.font };
+export const resolveAssPreview = (
+  sourceLang: string,
+  targetLang: string,
+  explicitFont: string,
+  sourceSample?: string | readonly string[]
+) => {
+  const target = scriptOf(targetLang);
+  const source = resolveScript(sourceLang, sourceSample, target);
+  return {
+    fonts: fontsForScripts(source, target, explicitFont),
+    original: SCRIPT_INFO[source].sample,
+    translation: SCRIPT_INFO[target].sample,
+  };
 };
 
 // ── ASS 双语样式:结构化配置 + 头部生成器 ───────────────────────
@@ -1194,8 +1340,13 @@ const buildStyleLine = (name: "Default" | "Secondary", font: string, s: AssLineS
   )},&H000000FF,${outlineColour},&H00000000,0,0,0,0,100,100,0,0,${borderStyle},${s.outline},${s.shadow},${config.alignment},${ASS_STYLE_MARGIN_L},${ASS_STYLE_MARGIN_R},${config.marginV},1`;
 };
 
-export const buildAssHeader = (config: AssStyleConfig, sourceLang: string, targetLang: string): string => {
-  const fonts = resolveBilingualFonts(sourceLang, targetLang, config.fontName);
+export const buildAssHeader = (
+  config: AssStyleConfig,
+  sourceLang: string,
+  targetLang: string,
+  sourceSample?: string | readonly string[]
+): string => {
+  const fonts = resolveBilingualFonts(sourceLang, targetLang, config.fontName, sourceSample);
   return `[Script Info]
 Title: Bilingual Subtitles
 ScriptType: v4.00+
@@ -1482,16 +1633,21 @@ export const buildNativeAssRebuild = (
   // 排在末位,避免位置实参错位。
   autoWrap?: boolean
 ): string => {
-  const header = buildAssHeader(config, sourceLang, targetLang);
-
-  const { bodyStart } = assEventsLayout(lines);
+  const { bodyStart, textColumn } = assEventsLayout(lines);
+  const textCol = textColumn ?? 9;
+  const sourceSamples: string[] | undefined = isAutoAssSource(sourceLang) && !config.fontName.trim() ? [] : undefined;
 
   // 行号 → {译文, 原文文本}
   const byIndex = new Map<number, { trans: string; orig: string; slot: number }>();
   // slot = translatedLines 的下标 —— 软填集合按它计,而外层循环走的是物理行号。
   contentIndices.forEach((idx, i) => {
+    if (sourceSamples && !verbatimIndices.has(idx)) {
+      const raw = lines[idx];
+      sourceSamples.push(cleanedContents?.[i] ?? (/^dialogue:/i.test(raw.trimStart()) ? raw.split(",").slice(textCol).join(",") : raw));
+    }
     byIndex.set(idx, { trans: translatedLines[i], orig: cleanedContents?.[i] ?? lines[idx], slot: i });
   });
+  const header = buildAssHeader(config, sourceLang, targetLang, sourceSamples);
 
   const out: string[] = [];
   let skipSourceHeader = false;
@@ -1598,7 +1754,7 @@ export const assembleSubtitleOutput = (input: {
       : undefined;
     // 同时导出原生 VTT 时，contentLines 仍保有说话人标注。
     const originals = fileType === "vtt" ? contentLines.map((line) => stripVttInline(line)) : contentLines;
-    return `${buildAssHeader(assStyle, sourceLanguage, exportLang)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText, reviewed)}`;
+    return `${buildAssHeader(assStyle, sourceLanguage, exportLang, originals)}\n${buildAssBilingualBody(lines, contentIndices, translatedLines, isOriginalFirst, originals, softFilled, emptied, wrapText, reviewed)}`;
   }
   if (isBilingual && fileType === "vtt" && bilingualFormat === "srt") {
     // 按源 cue 结构生成 SRT，正文里形似时间码的行也属于当前 cue。
