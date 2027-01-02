@@ -206,24 +206,41 @@ export const getOutputFileExtension = (fileType: string, bilingualSubtitle: bool
 const INTEGER_REGEX = /^\d+$/;
 
 // 只读 [Events] 第一条对白前的格式声明，不能借用后续样式区的 Format。
+// Format 定义 Dialogue 的字段顺序:Text 必须在末位,Start/End 却未必是
+// 字段 1/2(如 Layer, Style, Start, End, ...)—— 三个列号都从声明读,
+// 缺声明时调用方回退标准顺序。列号与 Dialogue 行按逗号 split 的下标对齐
+// (字段 0 带 "Dialogue:" 前缀,取 Start/End 时须剥掉,见 assDialogueField)。
 const assEventsLayout = (lines: string[]) => {
   const events = lines.findIndex((line) => /^\[events\]$/i.test(line.trim()));
-  if (events < 0) return { bodyStart: 0, textColumn: undefined };
+  if (events < 0) return { bodyStart: 0, textColumn: undefined, startColumn: undefined, endColumn: undefined };
   for (let i = events + 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (/^(?:\[|dialogue:)/i.test(line)) break;
     if (/^format:/i.test(line) && /,\s*text$/i.test(line)) {
-      return { bodyStart: i + 1, textColumn: line.split(",").length - 1 };
+      const fields = line.replace(/^format:/i, "").split(",").map((field) => field.trim().toLowerCase());
+      const columnOf = (name: string) => {
+        const index = fields.indexOf(name);
+        return index >= 0 ? index : undefined;
+      };
+      return { bodyStart: i + 1, textColumn: fields.length - 1, startColumn: columnOf("start"), endColumn: columnOf("end") };
     }
   }
-  return { bodyStart: events + 1, textColumn: undefined };
+  return { bodyStart: events + 1, textColumn: undefined, startColumn: undefined, endColumn: undefined };
 };
+
+// Dialogue 行按逗号 split 后取某列的值;字段 0 形如 "Dialogue: 0"(Start
+// 排首位时是 "Dialogue: 0:00:01.00"),须剥掉前缀才是字段本身。
+export const assDialogueField = (parts: string[], column: number): string =>
+  (column === 0 ? (parts[0] ?? "").replace(/^\s*dialogue:/i, "") : parts[column] ?? "").trim();
 
 export const filterSubLines = (lines: string[], fileType: string, preserveVttVoiceTags = false) => {
   const contentLines: string[] = [];
   const contentIndices: number[] = [];
   let startExtracting = false;
   let assContentStartIndex = 9;
+  // ASS Start/End 列号:标准顺序 1/2,[Events] Format 重排时按声明(见 assEventsLayout)。
+  let assStartColumn = 1;
+  let assEndColumn = 2;
   // NOTE/STYLE/REGION 块状态:这些块是多行的(到下一个空行结束),只跳过首行会把
   // 注释正文当 cue 文本送翻译并聚合进上一个 cue。
   let inMetaBlock = false;
@@ -247,7 +264,9 @@ export const filterSubLines = (lines: string[], fileType: string, preserveVttVoi
   }
 
   if (fileType === "ass") {
-    const { textColumn } = assEventsLayout(lines);
+    const { textColumn, startColumn, endColumn } = assEventsLayout(lines);
+    if (startColumn !== undefined) assStartColumn = startColumn;
+    if (endColumn !== undefined) assEndColumn = endColumn;
     if (textColumn !== undefined) {
       assContentStartIndex = textColumn;
     } else {
@@ -386,7 +405,7 @@ export const filterSubLines = (lines: string[], fileType: string, preserveVttVoi
     }
   });
 
-  return { contentLines, contentIndices, assContentStartIndex };
+  return { contentLines, contentIndices, assContentStartIndex, assStartColumn, assEndColumn };
 };
 
 /**
@@ -1613,7 +1632,8 @@ const stripAllAssTags = (s: string): string => s.replace(/\{[^}]*\}/g, "");
  * 重建头部,把每条可译 Dialogue 重排成 Default(译文)/Secondary(原文) 两行;非对白/verbatim
  * 行原样保留(它们引用的源具名样式已不存在 → libass 回退 Default)。仅用于双语。
  *
- * 时间取自源 Dialogue 行的字段 1/2(ASS/SSA 通用),无需转换。
+ * 时间取自源 Dialogue 行的 Start/End 字段(列号按 [Events] Format 声明,
+ * 缺声明时标准顺序 1/2),无需转换。
  */
 export const buildNativeAssRebuild = (
   lines: string[],
@@ -1633,7 +1653,7 @@ export const buildNativeAssRebuild = (
   // 排在末位,避免位置实参错位。
   autoWrap?: boolean
 ): string => {
-  const { bodyStart, textColumn } = assEventsLayout(lines);
+  const { bodyStart, textColumn, startColumn, endColumn } = assEventsLayout(lines);
   const textCol = textColumn ?? 9;
   const sourceSamples: string[] | undefined = isAutoAssSource(sourceLang) && !config.fontName.trim() ? [] : undefined;
 
@@ -1660,8 +1680,8 @@ export const buildNativeAssRebuild = (
     const entry = byIndex.get(i);
     if (entry && !verbatimIndices.has(i)) {
       const parts = lines[i].split(",");
-      const start = parts[1]?.trim() ?? "0:00:00.00";
-      const end = parts[2]?.trim() ?? "0:00:00.00";
+      const start = assDialogueField(parts, startColumn ?? 1) || "0:00:00.00";
+      const end = assDialogueField(parts, endColumn ?? 2) || "0:00:00.00";
       const origText = stripAllAssTags(entry.orig);
       const lineEmptied = isEmptiedSlot(entry.slot, emptied);
       // 有意清空(removeChars 删光)→ 译文文本留白,不许 orElseSource 填回带 ♪ 的原文。
