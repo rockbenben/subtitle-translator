@@ -41,3 +41,25 @@ it("parses and rewrites cues whose Format order moves Start/End", () => {
     "Dialogue: 0,Default,0:00:01.00,0:00:03.50,,0000,0000,0000,,Edited",
   );
 });
+
+it.each([
+  ["Start, End", "0:00:01.00,0:00:03.50"],
+  ["End, Start", "0:00:03.50,0:00:01.00"],
+])("handles indented Dialogue with %s first", (fields, times) => {
+  const prefix = `\t  Dialogue: ${times},0,Default,,0000,0000,0000,,`;
+  const lines = [
+    "[Events]",
+    `Format: ${fields}, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text`,
+    prefix + "Hello, world",
+    prefix.trimStart() + "Next",
+  ];
+  const text = lines.join("\n");
+  expect(parseCues(text, "ass")).toEqual([
+    { index: 1, startMs: 1000, endMs: 3500, text: "Hello, world" },
+    { index: 2, startMs: 1000, endMs: 3500, text: "Next" },
+  ]);
+  expect(replaceCueText(text, "ass", new Map([[1, "Edited"]]))).toBe(text.replace("Hello, world", "Edited"));
+  const { contentIndices, contentLines } = filterSubLines(lines, "ass");
+  const out = buildNativeAssRebuild(lines, contentIndices, ["你好", "下一句"], new Set(), ASS_STYLE_PRESETS.default, "en", "zh", false, contentLines);
+  expect(out.match(/^Dialogue: 0,0:00:01\.00,0:00:03\.50,/gm)).toHaveLength(4);
+});

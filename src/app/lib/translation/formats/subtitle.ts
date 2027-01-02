@@ -231,7 +231,7 @@ const assEventsLayout = (lines: string[]) => {
 // Dialogue 行按逗号 split 后取某列的值;字段 0 形如 "Dialogue: 0"(Start
 // 排首位时是 "Dialogue: 0:00:01.00"),须剥掉前缀才是字段本身。
 export const assDialogueField = (parts: string[], column: number): string =>
-  (column === 0 ? (parts[0] ?? "").replace(/^dialogue:/i, "") : parts[column] ?? "").trim();
+  (column === 0 ? (parts[0] ?? "").replace(/^\s*dialogue:/i, "") : parts[column] ?? "").trim();
 
 export const filterSubLines = (lines: string[], fileType: string, preserveVttVoiceTags = false) => {
   const contentLines: string[] = [];
