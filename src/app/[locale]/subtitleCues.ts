@@ -4,7 +4,7 @@
 
 import { diffChars } from "diff";
 import { splitTextIntoLines } from "@/app/utils";
-import { ASS_DRAWING_MODE_REGEX, filterSubLines, LRC_LEADING_TAGS, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
+import { ASS_DRAWING_MODE_REGEX, assDialogueField, filterSubLines, LRC_LEADING_TAGS, normalizeSrtVariantTimecodes, VTT_SRT_TIME, SBV_TIME_REGEX, TIME_ARROW_SPLIT } from "@/app/lib/translation/formats/subtitle";
 
 export interface SubtitleCue {
   /** 1-based 展示序号(按出现顺序重排,与源文件 cue 序号无关) */
@@ -103,17 +103,18 @@ const parseTimedCues = (lines: string[], format: string, includeEmpty: boolean):
 
 /** ass:Dialogue 行直接 split(时间在行内,非独立时间行) */
 const parseAssCues = (lines: string[], includeEmpty: boolean): SubtitleCue[] => {
-  // assContentStartIndex = Text 字段起始列(format 行逗号数;默认 9)
-  const { assContentStartIndex } = filterSubLines(lines, "ass");
+  // assContentStartIndex = Text 字段起始列(format 行逗号数;默认 9);
+  // Start/End 列号同样按 [Events] Format 声明(默认 1/2)。
+  const { assContentStartIndex, assStartColumn, assEndColumn } = filterSubLines(lines, "ass");
   const cues: SubtitleCue[] = [];
   let n = 0;
   for (const line of lines) {
     if (!/^dialogue:/i.test(line.trim())) continue;
     const parts = line.split(",");
     if (parts.length <= assContentStartIndex) continue;
-    // ASS Dialogue: Layer(0),Start(1),End(2),Style(3),...,Text(assContentStartIndex+)
-    const startMs = parseAssTimeToMs(parts[1] ?? "");
-    const endMs = parseAssTimeToMs(parts[2] ?? "");
+    // ASS Dialogue 字段顺序由 [Events] Format 声明,Start/End 列号见上。
+    const startMs = parseAssTimeToMs(assDialogueField(parts, assStartColumn));
+    const endMs = parseAssTimeToMs(assDialogueField(parts, assEndColumn));
     if (startMs === null || endMs === null) continue;
     const raw = parts.slice(assContentStartIndex).join(",").trim();
     const text = raw.replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
@@ -268,14 +269,14 @@ const editAssDialogue = (original: string, edited: string): string => {
 
 /** ass:替换 Dialogue 的 Text 字段，保留前缀字段。 */
 const replaceAssCueText = (lines: string[], newTextByIndex: Map<number, string>, includeEmpty: boolean): string => {
-  const { assContentStartIndex } = filterSubLines(lines, "ass");
+  const { assContentStartIndex, assStartColumn, assEndColumn } = filterSubLines(lines, "ass");
   let n = 0;
   return lines
     .map((line) => {
       if (!/^dialogue:/i.test(line.trim())) return line;
       const parts = line.split(",");
       if (parts.length <= assContentStartIndex) return line;
-      if (parseAssTimeToMs(parts[1] ?? "") === null || parseAssTimeToMs(parts[2] ?? "") === null) return line;
+      if (parseAssTimeToMs(assDialogueField(parts, assStartColumn)) === null || parseAssTimeToMs(assDialogueField(parts, assEndColumn)) === null) return line;
       const original = parts.slice(assContentStartIndex).join(",").trim();
       const text = original.replace(ASS_ALL_TAGS, "").replace(ASS_NEWLINE, "\n").trim();
       if (!includeEmpty && text === "") return line; // 同 parseAssCues 跳过,保持 index 对齐
